@@ -1,0 +1,85 @@
+/* Оболочка холста и компоновка экранов. Цвета и размеры только из tokens.css. */
+body { min-width: 320px; }
+.cv-top { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--gutter); background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+.cv-top h1 { font: 800 var(--fs-18)/1 var(--font-display); text-transform: uppercase; letter-spacing: .04em; margin-right: auto; }
+.cv-nav { display: flex; gap: var(--sp-1); overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.cv-nav a { white-space: nowrap; padding: 0 var(--sp-3); min-height: var(--tap); display: inline-flex; align-items: center; border-radius: var(--r-pill); text-decoration: none; color: var(--text-muted); font-size: var(--fs-14); font-weight: 600; }
+@media (hover: hover) { .cv-nav a:hover { background: var(--surface-2); color: var(--text); } }
+.cv-main { padding: var(--sp-6) var(--gutter) var(--sp-10); max-width: 1480px; margin: 0 auto; display: grid; gap: var(--sp-9); }
+.board { display: grid; gap: var(--sp-5); scroll-margin-top: 96px; }
+.board__head { display: grid; gap: var(--sp-2); max-width: 70ch; }
+.board__head p { color: var(--text-muted); }
+.grid { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: flex-start; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-5); display: grid; gap: var(--sp-4); align-content: start; flex: 1 1 300px; min-width: 0; }
+.panel > h3 { font: 700 var(--fs-14)/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.demo { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
+.demo--col { display: grid; gap: var(--sp-3); align-items: start; }
+.lbl { font-size: var(--fs-12); color: var(--text-faint); font-family: var(--font-mono); }
+.cell { display: grid; gap: var(--sp-2); justify-items: start; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--sp-3); }
+.sw { display: grid; gap: 4px; font-size: var(--fs-12); }
+.sw i { display: block; height: 56px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--c); }
+.sw b { font-family: var(--font-mono); font-weight: 600; } .sw span { color: var(--text-faint); font-family: var(--font-mono); }
+.sp-bars { display: grid; gap: var(--sp-2); }
+.sp-bars div { display: flex; align-items: center; gap: var(--sp-3); font: 600 var(--fs-12)/1 var(--font-mono); color: var(--text-faint); }
+.sp-bars i { display: block; height: 12px; width: var(--w); background: var(--accent); border-radius: 3px; }
+.rad { display: flex; gap: var(--sp-3); flex-wrap: wrap; } .rad i { width: 64px; height: 64px; background: var(--surface-3); border: 1px solid var(--border-strong); border-radius: var(--r); display: grid; place-items: center; font: 600 var(--fs-12)/1 var(--font-mono); font-style: normal; color: var(--text-muted); }
+.moon-row { display: flex; flex-wrap: wrap; gap: var(--sp-5); }
+.moon-row figure { margin: 0; display: grid; justify-items: center; gap: var(--sp-2); width: 88px; text-align: center; }
+.moon-row figcaption { font-size: var(--fs-12); color: var(--text-muted); }
+#toast-host { position: fixed; left: 50%; bottom: var(--sp-5); transform: translateX(-50%); display: grid; gap: var(--sp-2); width: min(92vw, 380px); z-index: var(--z-toast); }
+
+/* ── Телефон ── */
+.phone-cell { display: grid; gap: var(--sp-2); justify-items: center; }
+.phone-cell > .lbl { max-width: 100%; text-align: center; }
+.phone { --pw: 390px; position: relative; width: var(--pw); max-width: 100%; height: 780px; border-radius: 36px; border: 1px solid var(--border-strong); overflow: hidden; box-shadow: var(--shadow-3); display: flex; flex-direction: column; background: var(--bg); }
+.phone--320 { --pw: 320px; } .phone--768 { --pw: 768px; height: 780px; } .phone--short { height: 560px; }
+.app { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--gutter) var(--sp-6); display: grid; gap: var(--sp-5); align-content: start; scrollbar-width: none; }
+.scroll--center { align-content: center; justify-items: center; text-align: center; }
+.col { width: 100%; max-width: var(--col-max); margin: 0 auto; display: grid; gap: var(--sp-5); }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; z-index: var(--z-modal); }
+.overlay > .scrim { position: absolute; inset: 0; }
+.overlay > .sheet { position: relative; }
+.overlay--center { justify-content: center; padding: var(--gutter); }
+.overlay--center > .card { position: relative; }
+
+/* ── Экран «Моя Луна» ── */
+.hero { display: grid; justify-items: center; gap: var(--sp-3); text-align: center; padding-top: var(--sp-2); }
+.hero__phase { display: grid; gap: 2px; }
+.hero__next { width: 100%; display: grid; gap: var(--sp-2); }
+.hero__next-row { display: flex; justify-content: space-between; font-size: var(--fs-12); color: var(--text-muted); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.stat { display: grid; gap: 2px; padding: var(--sp-4); }
+.stat__v { font: 800 var(--fs-28)/1 var(--font-display); display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.stat__v .ic { color: var(--accent); }
+.visit-cta { display: grid; gap: var(--sp-3); justify-items: center; text-align: center; }
+.visit-done { display: flex; gap: var(--sp-3); align-items: center; }
+.visit-done .ic { color: var(--success); }
+.tasks { display: grid; gap: var(--sp-2); }
+.task { display: grid; grid-template-columns: auto 1fr auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3); border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
+.task.is-done { border-color: var(--success); background: var(--success-bg); }
+.task__mark { width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--border-strong); display: grid; place-items: center; color: transparent; }
+.task.is-done .task__mark { border: 0; background: var(--success); color: var(--on-accent); }
+.reward { display: grid; gap: var(--sp-3); padding: var(--sp-5); text-align: center; justify-items: center; }
+.reward__code { font: 800 var(--fs-48)/1 var(--font-mono); letter-spacing: .2em; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
+.timer { font: 700 var(--fs-22)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.welcome { display: grid; gap: var(--sp-5); justify-items: center; text-align: center; padding-top: var(--sp-7); }
+.logo-ring { width: 120px; height: 120px; border-radius: 50%; background: var(--night-950); border: 2px solid var(--moon-500); display: grid; place-items: center; box-shadow: var(--glow-md); }
+.wordmark { display: grid; justify-items: center; line-height: .95; font: 800 var(--fs-36)/.95 var(--font-display); color: var(--moon-500); text-transform: uppercase; }
+.wordmark span { display: inline-flex; align-items: center; }
+.wordmark .o { display: inline-block; width: .8em; height: .8em; margin: 0 .02em; --moon-size: 100%; }
+.wordmark .o .moon { filter: none; }
+.team-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
+.team-card__head { display: flex; align-items: center; gap: var(--sp-3); }
+.team-card.is-mine { border-color: var(--chip-c); box-shadow: 0 0 18px color-mix(in srgb, var(--chip-c) 30%, transparent); }
+.post { display: grid; gap: var(--sp-3); padding: var(--sp-5); background: var(--night-950); color: #F6EFD8; border: 1px solid var(--moon-500); border-radius: var(--r-lg); font-family: var(--font-body); }
+.post h3 { font: 800 var(--fs-22)/1.1 var(--font-display); text-transform: uppercase; color: var(--moon-500); }
+.post li { display: flex; gap: var(--sp-3); }
+.post ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.baristа-note { font-size: var(--fs-12); color: var(--warning); }
+.err-list { display: grid; gap: var(--sp-5); }
+.skel-row { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); }
+.skel-row > div:last-child { flex: 1; display: grid; gap: var(--sp-2); }
+.long-demo { max-width: 100%; }
+@media (min-width: 1041px) { .cv-main { padding-inline: var(--sp-8); } }

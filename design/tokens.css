@@ -1,0 +1,161 @@
+/* Токены дизайн-системы «Луна Кофе». Единственный источник цветов, отступов, размеров, движения.
+   Приложение берёт значения только отсюда. Тёмная тема основная (как логотип: чёрный круг и золото). */
+
+:root {
+  color-scheme: dark;
+
+  /* ── Палитра: бренд (из логотипа кофейни) ── */
+  --moon-50:  #FFF7D6;
+  --moon-100: #FFEB99;
+  --moon-300: #FFD84D;
+  --moon-500: #FFC70F;   /* жёлтый логотипа */
+  --moon-600: #E0A800;
+  --moon-700: #A87A00;
+  --moon-900: #3D2D00;
+
+  /* ── Палитра: ночь (тёплый чёрный) ── */
+  --night-950: #050506;
+  --night-900: #0B0B0E;
+  --night-850: #121216;
+  --night-800: #1A1A20;
+  --night-700: #25252C;
+  --night-600: #35353F;
+  --night-500: #4C4C59;
+  --night-300: #8D8D9B;
+  --night-200: #B9B9C6;
+  --night-100: #E4E1D6;
+
+  /* ── Палитра: бумага (светлая тема) ── */
+  --paper-50:  #FFFBEF;
+  --paper-100: #FAF2DA;
+  --paper-200: #F0E4BE;
+  --paper-300: #DCCB98;
+
+  /* ── Созвездия (командные цвета; всегда с иконкой и названием, не только цветом) ── */
+  --team-orion:  #6FA8FF;
+  --team-lyra:   #B58CFF;
+  --team-cygnus: #4FD8B4;
+  --team-draco:  #FF8A6B;
+
+  /* ── Смысловые токены (тёмная тема) ── */
+  --bg:            var(--night-900);
+  --bg-sunken:     var(--night-950);
+  --surface:       var(--night-850);
+  --surface-2:     var(--night-800);
+  --surface-3:     var(--night-700);
+  --glass:         rgb(26 26 32 / .62);
+  --border:        rgb(255 247 214 / .10);
+  --border-strong: rgb(255 247 214 / .22);
+  --text:          #F6EFD8;
+  --text-muted:    var(--night-200);
+  --text-faint:    var(--night-300);
+  --accent:        var(--moon-500);
+  --accent-hover:  var(--moon-300);
+  --accent-press:  var(--moon-600);
+  --accent-text:   var(--moon-500);   /* акцент как цвет текста */
+  --on-accent:     #1A1300;
+  --focus:         #FFE27A;
+  --success:       #5BD38A;  --success-bg: rgb(91 211 138 / .14);
+  --danger:        #FF7A6B;  --danger-bg:  rgb(255 122 107 / .14);
+  --warning:       #FFB347;  --warning-bg: rgb(255 179 71 / .14);
+  --info:          #7FB4FF;  --info-bg:    rgb(127 180 255 / .14);
+  --scrim:         rgb(5 5 6 / .72);
+  --skeleton-a:    rgb(255 247 214 / .05);
+  --skeleton-b:    rgb(255 247 214 / .11);
+
+  /* свечение и тени */
+  --glow-sm: 0 0 12px rgb(255 199 15 / .28);
+  --glow-md: 0 0 28px rgb(255 199 15 / .34);
+  --glow-lg: 0 0 64px rgb(255 199 15 / .30);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .5);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / .45);
+  --shadow-3: 0 20px 56px rgb(0 0 0 / .6);
+  --moon-dark: #1B1912;        /* неосвещённая часть луны */
+  --sky-halo:  rgb(255 199 15 / .10);
+
+  /* ── Типографика ── */
+  --font-display: "Rubik", "Montserrat", "Arial Black", system-ui, sans-serif; /* заголовки, как в логотипе: тяжёлые заглавные */
+  --font-body:    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-script:  "Marck Script", "Segoe Script", "Brush Script MT", cursive;    /* рукописные подписи, как круг логотипа */
+  --font-mono:    ui-monospace, "Cascadia Mono", Consolas, monospace;           /* коды */
+
+  --fs-12: .75rem;   --lh-12: 1.35;
+  --fs-14: .875rem;  --lh-14: 1.45;
+  --fs-16: 1rem;     --lh-16: 1.5;
+  --fs-18: 1.125rem; --lh-18: 1.45;
+  --fs-22: 1.375rem; --lh-22: 1.3;
+  --fs-28: 1.75rem;  --lh-28: 1.2;
+  --fs-36: 2.25rem;  --lh-36: 1.1;
+  --fs-48: 3rem;     --lh-48: 1.05;
+
+  /* ── Отступы, радиусы, размеры ── */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-7: 32px; --sp-8: 40px; --sp-9: 56px; --sp-10: 80px;
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px; --r-pill: 999px;
+  --gutter: 16px;              /* боковое поле экрана */
+  --col-max: 480px;            /* ширина колонки игры на широких экранах */
+  --tap: 44px;                 /* минимальная зона нажатия (≤1040 и на сенсорных) */
+  --z-base: 0; --z-raised: 10; --z-sticky: 20; --z-sheet: 40; --z-modal: 50; --z-toast: 60;
+
+  /* ── Движение ── */
+  --dur-fast: 120ms; --dur-base: 220ms; --dur-slow: 420ms; --dur-lunar: 1400ms;
+  --ease-out:    cubic-bezier(.2, .8, .2, 1);
+  --ease-inout:  cubic-bezier(.65, 0, .35, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --stagger: 60ms;             /* задержка между соседними элементами при появлении */
+}
+
+/* Мышь на широком экране: зона нажатия меньше (≥32 px по правилам проекта) */
+@media (pointer: fine) and (min-width: 1041px) {
+  :root { --tap: 32px; }
+}
+
+/* ── Светлая тема («день»): по выбору гостя или по системе ── */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: var(--paper-50); --bg-sunken: var(--paper-100);
+  --surface: #FFFFFF; --surface-2: var(--paper-100); --surface-3: var(--paper-200);
+  --glass: rgb(255 255 255 / .7);
+  --border: rgb(61 45 0 / .14); --border-strong: rgb(61 45 0 / .30);
+  --text: #1B1708; --text-muted: #5C5640; --text-faint: #6F6850;
+  --accent: var(--moon-500); --accent-hover: var(--moon-300); --accent-press: var(--moon-600);
+  --accent-text: #8A6200; --on-accent: #1A1300; --focus: #8A6200;
+  --success: #1F7A45; --success-bg: rgb(31 122 69 / .12);
+  --danger:  #B3261E; --danger-bg:  rgb(179 38 30 / .10);
+  --warning: #9A5B00; --warning-bg: rgb(154 91 0 / .12);
+  --info:    #1F5FBF; --info-bg:    rgb(31 95 191 / .10);
+  --scrim: rgb(27 23 8 / .55);
+  --skeleton-a: rgb(61 45 0 / .06); --skeleton-b: rgb(61 45 0 / .13);
+  --glow-sm: 0 0 10px rgb(224 168 0 / .30); --glow-md: 0 0 22px rgb(224 168 0 / .32); --glow-lg: 0 0 48px rgb(224 168 0 / .26);
+  --shadow-1: 0 1px 2px rgb(61 45 0 / .18);
+  --shadow-2: 0 8px 22px rgb(61 45 0 / .16);
+  --shadow-3: 0 20px 50px rgb(61 45 0 / .22);
+  --moon-dark: #D9CDA4;
+  --sky-halo: rgb(255 199 15 / .22);
+  --team-orion: #1F5FBF; --team-lyra: #6B3FBF; --team-cygnus: #0F7A62; --team-draco: #B8431F;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: var(--paper-50); --bg-sunken: var(--paper-100);
+    --surface: #FFFFFF; --surface-2: var(--paper-100); --surface-3: var(--paper-200);
+    --glass: rgb(255 255 255 / .7);
+    --border: rgb(61 45 0 / .14); --border-strong: rgb(61 45 0 / .30);
+    --text: #1B1708; --text-muted: #5C5640; --text-faint: #6F6850;
+    --accent-text: #8A6200; --focus: #8A6200;
+    --success: #1F7A45; --success-bg: rgb(31 122 69 / .12);
+    --danger:  #B3261E; --danger-bg:  rgb(179 38 30 / .10);
+    --warning: #9A5B00; --warning-bg: rgb(154 91 0 / .12);
+    --info:    #1F5FBF; --info-bg:    rgb(31 95 191 / .10);
+    --scrim: rgb(27 23 8 / .55);
+    --skeleton-a: rgb(61 45 0 / .06); --skeleton-b: rgb(61 45 0 / .13);
+    --glow-sm: 0 0 10px rgb(224 168 0 / .30); --glow-md: 0 0 22px rgb(224 168 0 / .32); --glow-lg: 0 0 48px rgb(224 168 0 / .26);
+    --shadow-1: 0 1px 2px rgb(61 45 0 / .18);
+    --shadow-2: 0 8px 22px rgb(61 45 0 / .16);
+    --shadow-3: 0 20px 50px rgb(61 45 0 / .22);
+    --moon-dark: #D9CDA4;
+    --sky-halo: rgb(255 199 15 / .22);
+    --team-orion: #1F5FBF; --team-lyra: #6B3FBF; --team-cygnus: #0F7A62; --team-draco: #B8431F;
+  }
+}

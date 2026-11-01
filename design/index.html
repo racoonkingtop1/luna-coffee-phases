@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Луна Кофе — дизайн-система и холст</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="system.css">
+<link rel="stylesheet" href="canvas.css">
+<script src="moon.js" defer></script>
+</head>
+<body>
+
+<!-- Иконки (спрайт): все штриховые, 24×24, цвет = currentColor -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7L12 3Z"/></symbol>
+  <symbol id="i-star-f" viewBox="0 0 24 24"><path d="m12 3 2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7L12 3Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8Z"/><path d="M16 9h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2M12 3v2"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/></symbol>
+  <symbol id="i-const" viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.6"/><circle cx="17" cy="5" r="1.6"/><circle cx="13" cy="13" r="1.6"/><circle cx="6" cy="19" r="1.6"/><circle cx="19" cy="18" r="1.6"/><path d="M7.4 7.7 11.8 12M14.2 12 16 6.4M7 17.8l5-4M14 14l4 3"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M3 7h18v3H3zM12 7v13M12 7c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.500-2-5 1Z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-nfc" viewBox="0 0 24 24"><path d="M7 6a8 8 0 0 1 0 12M11 8.500a4.500 4.500 0 0 1 0 7M15 11a1 1 0 0 1 0 2"/><rect x="17" y="4" width="4" height="16" rx="1.500"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.500 4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 2.500 20h19L12 4Z"/><path d="M12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M3 3l18 18M5 10a10 10 0 0 1 4-2.500M19 10a10 10 0 0 0-5-2.800M8.500 14a5 5 0 0 1 3-1.500M15.500 14a5 5 0 0 0-1-.9M12 18v.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.300 5.700M20 4v7h-7"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h3v3M20 14v.5M14 20h2M18 18h2v2"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.500 6a4 4 0 0 0 4.900 4.900L20 11l-9 9a2.100 2.100 0 0 1-3-3l9-9Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10 6.200A9 9 0 0 1 12 6c5 0 8.500 4 9.500 6a14 14 0 0 1-3 3.500M6.500 7.500A14 14 0 0 0 2.500 12c1 2 4.500 6 9.500 6 1.200 0 2.300-.3 3.300-.7"/></symbol>
+</svg>
+
+<header class="cv-top">
+  <h1>Луна Кофе · дизайн-система</h1>
+  <nav class="cv-nav" aria-label="Разделы холста">
+    <a href="#found">Основы</a><a href="#moon">Луна</a><a href="#comp">Компоненты</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#barista">Бариста и пост</a><a href="#adapt">Адаптив</a>
+  </nav>
+  <div class="seg" aria-label="Тема"><button type="button" data-set-theme="dark" aria-pressed="true">Ночь</button><button type="button" data-set-theme="light" aria-pressed="false">День</button></div>
+  <div class="seg" aria-label="Анимации"><button type="button" data-set-motion="on" aria-pressed="true">Анимации</button><button type="button" data-set-motion="off" aria-pressed="false">Без</button></div>
+</header>
+
+<main class="cv-main">
+
+<!-- ═════════ ОСНОВЫ ═════════ -->
+<section class="board" id="found">
+  <div class="board__head"><h2 class="t-h1">Основы</h2><p>Всё берётся из <code>tokens.css</code>. Тёмная тема основная: как логотип, чёрный фон и золото. Светлая тема («День») нужна для яркого света и для тех, у кого так выбрано в системе. Мобильная версия главная: колонка до 480 px по центру на широких экранах.</p></div>
+  <div class="grid">
+    <div class="panel"><h3>Бренд (из логотипа)</h3>
+      <div class="swatches">
+        <div class="sw" data-token="--moon-300"></div><div class="sw" data-token="--moon-500"></div><div class="sw" data-token="--moon-600"></div><div class="sw" data-token="--moon-700"></div><div class="sw" data-token="--moon-900"></div>
+      </div></div>
+    <div class="panel"><h3>Смысловые (меняются с темой)</h3>
+      <div class="swatches">
+        <div class="sw" data-token="--bg"></div><div class="sw" data-token="--surface"></div><div class="sw" data-token="--surface-2"></div><div class="sw" data-token="--surface-3"></div><div class="sw" data-token="--text"></div><div class="sw" data-token="--text-muted"></div><div class="sw" data-token="--accent"></div><div class="sw" data-token="--accent-text"></div><div class="sw" data-token="--success"></div><div class="sw" data-token="--danger"></div><div class="sw" data-token="--warning"></div><div class="sw" data-token="--info"></div>
+      </div></div>
+    <div class="panel"><h3>Созвездия (всегда с названием и значком)</h3>
+      <div class="swatches"><div class="sw" data-token="--team-orion"></div><div class="sw" data-token="--team-lyra"></div><div class="sw" data-token="--team-cygnus"></div><div class="sw" data-token="--team-draco"></div></div>
+      <div class="demo"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="chip" style="--chip-c:var(--team-lyra)"><span class="chip__dot"></span>Лира</span><span class="chip" style="--chip-c:var(--team-cygnus)"><span class="chip__dot"></span>Лебедь</span><span class="chip" style="--chip-c:var(--team-draco)"><span class="chip__dot"></span>Дракон</span></div>
+      <p class="t-small">Контраст текста на фоне (замерено): ночь — основной 17.1, приглушённый 10.1, слабый 6.0; день — 17.3, 7.1, 5.4. Цвета состояний и созвездий не ниже 5.0 в обеих темах.</p></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h3>Типографика</h3>
+      <div class="cell"><span class="lbl">display · 36/1.1 · 800 · заглавные</span><p class="t-display">Фазы Луны</p></div>
+      <div class="cell"><span class="lbl">h1 · 28 · 800 · заглавные</span><p class="t-h1">Моя Луна</p></div>
+      <div class="cell"><span class="lbl">h2 · 22 · 700</span><p class="t-h2">Рейтинг сезона</p></div>
+      <div class="cell"><span class="lbl">h3 · 18 · 700</span><p class="t-h3">Задания недели</p></div>
+      <div class="cell"><span class="lbl">body · 16/1.5</span><p class="t-body">Приложи телефон к метке на стойке, и визит засчитается.</p></div>
+      <div class="cell"><span class="lbl">small · 14</span><p class="t-small">Звёзды идут в рейтинг, штампы копятся на награду.</p></div>
+      <div class="cell"><span class="lbl">caption · 12 · заглавные</span><p class="t-cap">Сезон 3 · день 12</p></div>
+      <div class="cell"><span class="lbl">script · 22 · рукописный (как круг на логотипе)</span><p class="t-script">твоя любимая кофейня в городе</p></div>
+      <div class="cell"><span class="lbl">mono · коды</span><p class="t-mono">K7QM-2XD9-HP4T</p></div>
+      <p class="t-small">Шрифты: заголовки — тяжёлый гротеск (рекомендую Rubik 800, ближе всего к логотипу), текст — системный, рукописный — Marck Script. <strong>Подключение веб-шрифтов — новая зависимость, жду вашего согласия.</strong> Пока холст показывает запасные системные шрифты.</p>
+    </div>
+    <div class="panel"><h3>Отступы (шаг 4 px)</h3>
+      <div class="sp-bars"><div><span style="width:44px">sp-1</span><i style="--w:4px"></i>4</div><div><span style="width:44px">sp-2</span><i style="--w:8px"></i>8</div><div><span style="width:44px">sp-3</span><i style="--w:12px"></i>12</div><div><span style="width:44px">sp-4</span><i style="--w:16px"></i>16</div><div><span style="width:44px">sp-5</span><i style="--w:20px"></i>20</div><div><span style="width:44px">sp-6</span><i style="--w:24px"></i>24</div><div><span style="width:44px">sp-7</span><i style="--w:32px"></i>32</div><div><span style="width:44px">sp-8</span><i style="--w:40px"></i>40</div><div><span style="width:44px">sp-9</span><i style="--w:56px"></i>56</div></div>
+      <h3>Радиусы</h3>
+      <div class="rad"><i style="--r:var(--r-xs)">xs 6</i><i style="--r:var(--r-sm)">sm 10</i><i style="--r:var(--r-md)">md 14</i><i style="--r:var(--r-lg)">lg 20</i><i style="--r:var(--r-xl)">xl 28</i><i style="--r:var(--r-pill)">pill</i></div>
+      <h3>Зоны нажатия</h3>
+      <p class="t-small">≥ 44 px на сенсорных и при ширине ≤ 1040; ≥ 32 px на мыши. Текст не мельче 12 px. Боковое поле 16 px.</p></div>
+    <div class="panel"><h3>Тени и свечение</h3>
+      <div class="demo"><div class="card" style="box-shadow:var(--shadow-1)"><span class="lbl">shadow-1</span></div><div class="card" style="box-shadow:var(--shadow-2)"><span class="lbl">shadow-2</span></div><div class="card" style="box-shadow:var(--shadow-3)"><span class="lbl">shadow-3</span></div></div>
+      <div class="demo"><div class="card" style="box-shadow:var(--glow-sm)"><span class="lbl">glow-sm</span></div><div class="card" style="box-shadow:var(--glow-md)"><span class="lbl">glow-md</span></div><div class="card" style="box-shadow:var(--glow-lg)"><span class="lbl">glow-lg</span></div></div>
+      <h3>Движение</h3>
+      <p class="t-small t-num">fast 120 мс (нажатие) · base 220 (смена состояния) · slow 420 (появление) · lunar 1400 (луна). Кривые: out — появление, in-out — смена, spring — «пружинка» для наград. Задержка между соседями 60 мс. Всё отключается при «уменьшить движение» в системе и кнопкой «Без» вверху.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════ ЛУНА ═════════ -->
+<section class="board" id="moon">
+  <div class="board__head"><h2 class="t-h1">Луна</h2><p>Главный герой. Золотой диск с кратерами, как «О» в логотипе. Рисуется кодом (<code>moon.js</code>), поэтому фаза любая от 0 до 100 %, а не восемь картинок. В игре 8 фаз по визитам сезона; светится и «дышит».</p></div>
+  <div class="grid">
+    <div class="panel" style="flex-basis:100%"><h3>Восемь фаз личной Луны</h3>
+      <div class="moon-row" id="eight-moons"></div></div>
+    <div class="panel sky" style="min-height:320px;justify-items:center"><h3>Ползунок фазы</h3>
+      <div class="moon-wrap"><div class="orbit"></div><div id="phase-scrub-moon" style="--moon-size:150px"></div></div>
+      <label class="field" style="width:100%"><span class="field__label"><span>Фаза</span><span id="phase-scrub-val" class="field__counter">0%</span></span><input id="phase-scrub" type="range" min="0" max="1" step="0.01" value="0.4"></label>
+      <div class="shooting-star"></div></div>
+    <div class="panel"><h3>Лоадер «затмение»</h3><div class="demo"><span data-loader="72"></span><span data-loader="40"></span><span data-loader="24"></span></div><p class="t-small">Тёмный диск проезжает по золотому туда и обратно. Три размера: экран, блок, строка.</p>
+      <h3>Особые луны</h3><div class="demo"><div class="cell"><span class="lbl">полнолуние (значок)</span><div data-moon=".5" data-size="72"></div></div><div class="cell"><span class="lbl">зал славы</span><div style="--moon-size:72px;position:relative"><div data-moon=".5" data-size="72"></div><svg class="ic" style="position:absolute;right:-6px;bottom:-6px;color:var(--moon-500)"><use href="#i-trophy"/></svg></div></div></div></div>
+  </div>
+  <div class="grid">
+    <div class="panel sky" style="min-height:240px"><h3>Фон-небо</h3><p class="t-small">Звёзды мерцают двумя слоями, сверху мягкое золотое гало, изредка пролетает «падающая звезда». В светлой теме звёзды почти не видны, остаётся тёплое гало.</p><div class="shooting-star" style="animation-delay:0s"></div></div>
+  </div>
+</section>
+
+<!-- ═════════ КОМПОНЕНТЫ ═════════ -->
+<section class="board" id="comp">
+  <div class="board__head"><h2 class="t-h1">Компоненты и состояния</h2><p>У каждого: обычное, наведение (только мышь), нажатие, фокус с клавиатуры, недоступно, идёт действие, готово, ошибка. Подписи под образцами показывают состояние.</p></div>
+
+  <div class="grid">
+    <div class="panel" style="flex-basis:100%"><h3>Кнопки</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:var(--sp-4);align-items:center">
+        <span class="lbl">обычное</span><span class="lbl">наведение</span><span class="lbl">нажатие</span><span class="lbl">фокус</span><span class="lbl">недоступно</span><span class="lbl">идёт действие</span>
+        <button class="btn btn--primary">Основная</button><button class="btn btn--primary is-hover">Основная</button><button class="btn btn--primary is-active">Основная</button><button class="btn btn--primary is-focus">Основная</button><button class="btn btn--primary" disabled>Основная</button><button class="btn btn--primary" aria-busy="true"><span>Основная</span></button>
+        <button class="btn btn--secondary">Вторая</button><button class="btn btn--secondary is-hover">Вторая</button><button class="btn btn--secondary is-active">Вторая</button><button class="btn btn--secondary is-focus">Вторая</button><button class="btn btn--secondary" disabled>Вторая</button><button class="btn btn--secondary" aria-busy="true"><span>Вторая</span></button>
+        <button class="btn btn--ghost">Текстовая</button><button class="btn btn--ghost is-hover">Текстовая</button><button class="btn btn--ghost is-active">Текстовая</button><button class="btn btn--ghost is-focus">Текстовая</button><button class="btn btn--ghost" disabled>Текстовая</button><button class="btn btn--ghost" aria-busy="true"><span>Текстовая</span></button>
+        <button class="btn btn--danger">Удалить</button><button class="btn btn--danger is-hover">Удалить</button><button class="btn btn--danger is-active">Удалить</button><button class="btn btn--danger is-focus">Удалить</button><button class="btn btn--danger" disabled>Удалить</button><button class="btn btn--danger" aria-busy="true"><span>Удалить</span></button>
+      </div>
+      <div class="demo"><button class="btn btn--primary btn--lg"><svg class="ic"><use href="#i-gift"/></svg>Получить награду</button><button class="btn btn--primary btn--sm">Малая</button><button class="btn btn--secondary btn--icon" aria-label="Копировать"><svg class="ic"><use href="#i-copy"/></svg></button><button class="btn btn--primary is-done"><svg class="ic"><use href="#i-check"/></svg>Готово</button><button class="btn btn--primary" data-busy-demo>Нажми: загрузка → готово</button></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="panel"><h3>Ссылки</h3>
+      <div class="demo"><a href="#comp">Обычная</a><a href="#comp" class="is-hover">Наведение</a><a href="#comp" class="is-focus">Фокус</a><a href="#comp" class="is-visited">Посещённая</a></div>
+      <h3>Переключатели</h3>
+      <div class="demo--col">
+        <label class="switch"><input type="checkbox" checked><span class="switch__track"></span>Показывать меня в постах ВК</label>
+        <label class="switch"><input type="checkbox"><span class="switch__track"></span>Выключено</label>
+        <label class="switch"><input type="checkbox" disabled><span class="switch__track"></span>Недоступно</label>
+        <label class="check"><input type="checkbox" checked><span class="check__box"><svg class="ic ic--sm"><use href="#i-check"/></svg></span>Я сохранил код восстановления</label>
+        <label class="check"><input type="checkbox"><span class="check__box"><svg class="ic ic--sm"><use href="#i-check"/></svg></span>Не отмечено</label>
+        <label class="check"><input type="radio" name="r" checked><span class="check__box"><svg class="ic ic--sm"><use href="#i-check"/></svg></span>Выбрано</label>
+        <label class="check"><input type="checkbox" disabled><span class="check__box"><svg class="ic ic--sm"><use href="#i-check"/></svg></span>Недоступно</label>
+      </div>
+      <h3>Сегменты</h3>
+      <div class="seg"><button type="button" aria-pressed="true">Сезон</button><button type="button" aria-pressed="false">Неделя</button><button type="button" aria-pressed="false">Сегодня</button></div></div>
+
+    <div class="panel"><h3>Поля ввода</h3>
+      <label class="field"><span class="field__label">Ник <span class="field__counter">0/16</span></span><input class="input" placeholder="Например, МедовыйКот"><span class="field__hint">Не используй настоящее имя. Ник виден другим игрокам.</span></label>
+      <label class="field"><span class="field__label">Наведение</span><input class="input is-hover" value="МедовыйКот"></label>
+      <label class="field"><span class="field__label">Фокус</span><input class="input is-focus" value="МедовыйКот"></label>
+      <label class="field is-success"><span class="field__label">Свободен <span class="field__counter">10/16</span></span><input class="input" value="МедовыйКот"><span class="field__hint"><svg class="ic ic--sm"><use href="#i-check"/></svg>Ник свободен</span></label>
+      <label class="field is-error"><span class="field__label">Занят <span class="field__counter">8/16</span></span><input class="input" value="Орионыч" aria-invalid="true"><span class="field__hint"><svg class="ic ic--sm"><use href="#i-alert"/></svg>Ник занят. Попробуй: Орионыч_7, Орионыч-луна</span></label>
+      <label class="field"><span class="field__label">Недоступно</span><input class="input" value="Ник нельзя менять до следующего сезона" disabled></label></div>
+
+    <div class="panel"><h3>Код (слоты)</h3>
+      <div class="cell" style="width:100%"><span class="lbl">код заявки: пусто / ввод</span>
+        <div class="code-slots"><div class="code-slot is-active"></div><div class="code-slot"></div><div class="code-slot"></div><div class="code-slot"></div></div>
+        <span class="lbl">заполнено частично</span>
+        <div class="code-slots"><div class="code-slot is-filled">7</div><div class="code-slot is-filled">K</div><div class="code-slot is-active"></div><div class="code-slot"></div></div>
+        <span class="lbl">ошибка</span>
+        <div class="code-slots is-error"><div class="code-slot is-filled">7</div><div class="code-slot is-filled">K</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">Q</div></div>
+        <span class="lbl">код восстановления (12 знаков, группами)</span>
+        <p class="t-mono t-accent" style="font-size:var(--fs-22)">K7QM·2XD9·HP4T</p></div>
+      <h3>Чипы</h3>
+      <div class="demo"><span class="chip">Обычный</span><button class="chip chip--select" style="--chip-c:var(--team-orion)" aria-pressed="false"><span class="chip__dot"></span>Орион</button><button class="chip chip--select is-hover" style="--chip-c:var(--team-lyra)" aria-pressed="false"><span class="chip__dot"></span>Лира</button><button class="chip chip--select" style="--chip-c:var(--team-cygnus)" aria-pressed="true"><span class="chip__dot"></span>Лебедь</button></div>
+      <h3>Значки и теги</h3>
+      <div class="demo"><span class="badge">3</span><span class="badge badge--soft">12</span><span class="badge badge--success">Выдана</span><span class="badge badge--danger">Истекла</span><span class="badge badge--new">Новое</span><span class="tag"><svg class="ic ic--sm"><use href="#i-clock"/></svg>до 04:00</span></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel"><h3>Аватар</h3>
+      <div class="demo"><span data-avatar="4" data-size="sm"></span><span data-avatar="2"></span><span data-avatar="9" data-size="lg"></span></div>
+      <h3>Выбор аватара (12 значков)</h3><div class="avatar-pick" data-avatar-pick></div>
+      <h3>Подсказка</h3>
+      <div class="demo"><span class="tooltip"><button class="btn btn--secondary btn--icon is-hover" aria-label="Что такое штампы"><svg class="ic"><use href="#i-info"/></svg></button><span class="tooltip__tip" role="tooltip">Штампы копятся на награду</span></span><span class="t-small">наведи или сфокусируй кнопку</span></div></div>
+    <div class="panel"><h3>Карточки</h3>
+      <div class="card"><span class="lbl">обычная</span></div>
+      <div class="card card--glass"><span class="lbl">стекло (поверх неба)</span></div>
+      <div class="card card--glow"><span class="lbl">свечение (особое)</span></div>
+      <div class="card card--press" tabindex="0"><span class="lbl">нажимаемая</span></div>
+      <div class="card card--press is-hover"><span class="lbl">наведение</span></div></div>
+    <div class="panel"><h3>Строки рейтинга</h3><div id="rows-demo"></div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel"><h3>Прогресс</h3>
+      <div class="cell" style="width:100%"><span class="lbl">до следующей фазы</span><div class="progress" style="width:100%"><i style="--w:60%"></i></div></div>
+      <div class="cell" style="width:100%"><span class="lbl">без значения</span><div class="progress progress--indeterminate" style="width:100%"><i></i></div></div>
+      <div class="cell" style="width:100%"><span class="lbl">командный счёт</span><div class="team-bar" style="--chip-c:var(--team-cygnus);width:100%"><i style="--w:72%"></i></div></div>
+      <h3>Штампы (8 = награда)</h3>
+      <div class="stamps" style="width:100%"><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-reward"><svg class="ic"><use href="#i-gift"/></svg></span></div>
+      <h3>Шаги</h3><div class="stepper"><i class="is-on"></i><i class="is-on"></i><i></i></div></div>
+    <div class="panel"><h3>Навигация</h3>
+      <nav class="tabbar" data-tabbar="home" style="border-radius:var(--r-lg);border:1px solid var(--border)"></nav>
+      <div class="topbar card" style="padding:0 var(--gutter)"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12</span></div>
+      <h3>Раскрывашка (правила)</h3>
+      <details class="accordion" open><summary>Как начисляются звёзды<svg class="ic"><use href="#i-chev"/></svg></summary><div class="accordion__body">Одна звезда за подтверждённый визит в день. Сумма чека не важна.</div></details>
+      <details class="accordion"><summary>Что такое штампы<svg class="ic"><use href="#i-chev"/></svg></summary><div class="accordion__body">Копятся на награду.</div></details></div>
+    <div class="panel"><h3>Тосты (нажми)</h3>
+      <div class="demo"><button class="btn btn--secondary btn--sm" data-toast="success|Визит засчитан|+1 звезда и +1 штамп">Успех</button><button class="btn btn--secondary btn--sm" data-toast="error|Не удалось проверить|Открой страницу ещё раз">Ошибка</button><button class="btn btn--secondary btn--sm" data-toast="info|Код скопирован|Сохрани его в надёжном месте">Инфо</button></div>
+      <div class="toast toast--success" style="animation:none"><svg class="ic"><use href="#i-check"/></svg><div class="toast__body"><strong>Визит засчитан</strong><span class="t-small">+1 звезда и +1 штамп</span></div></div>
+      <div class="toast toast--error" style="animation:none"><svg class="ic"><use href="#i-alert"/></svg><div class="toast__body"><strong>Не удалось проверить</strong><span class="t-small">Открой страницу ещё раз</span></div></div>
+      <h3>Баннеры</h3>
+      <div class="banner banner--offline" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-wifi-off"/></svg>Нет сети. Показываю сохранённое</div>
+      <div class="banner banner--error" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-alert"/></svg>Сервер не отвечает</div>
+      <div class="banner banner--info" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-info"/></svg>Сезон закончится через 2 дня</div>
+      <div class="banner banner--success" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-check"/></svg>Профиль восстановлен</div></div>
+  </div>
+</section>
+
+<!-- ═════════ ЭКРАНЫ ═════════ -->
+<section class="board" id="screens">
+  <div class="board__head"><h2 class="t-h1">Экраны игры</h2><p>Телефон 390 px, тёмная тема. Прокручивается внутри рамки. Тап по нижней панели переключает вкладку (только подсветка).</p></div>
+  <div class="grid">
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="col welcome">
+      <div class="logo-ring"><div data-moon=".5" data-size="84" data-live></div></div>
+      <div class="wordmark reveal" style="--i:1"><span>Луна</span><span>К<span class="o" id="wm-moon"></span>фе</span></div>
+      <p class="t-script reveal" style="--i:2">твоя любимая кофейня в городе</p>
+      <p class="t-body t-muted reveal t-balance" style="--i:3">Приходи, собирай фазы Луны и звёзды, соревнуйся с созвездиями. Без регистрации и телефона.</p>
+      <div class="stepper reveal" style="--i:4"><i class="is-on"></i><i></i><i></i></div>
+      <button class="btn btn--primary btn--lg btn--block reveal" style="--i:5">Начать</button>
+      <a href="#screens" class="reveal" style="--i:6">Я уже играл(а)</a></div></main></div></div><span class="lbl">1 · Приветствие</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><div class="stepper"><i class="is-on"></i><i class="is-on"></i><i></i></div><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><h1 class="t-h1">Кто ты в игре?</h1>
+        <label class="field"><span class="field__label">Ник <span class="field__counter">10/16</span></span><input class="input" value="МедовыйКот"><span class="field__hint"><svg class="ic ic--sm"><use href="#i-info"/></svg>Не используй настоящее имя. Ник виден другим игрокам.</span></label>
+        <div class="field"><span class="field__label">Аватар</span><div class="avatar-pick" data-avatar-pick></div></div>
+        <div class="field"><span class="field__label">Созвездие</span><div class="demo" data-single><button class="chip chip--select" style="--chip-c:var(--team-orion)" aria-pressed="true"><span class="chip__dot"></span>Орион</button><button class="chip chip--select" style="--chip-c:var(--team-lyra)" aria-pressed="false"><span class="chip__dot"></span>Лира</button><button class="chip chip--select" style="--chip-c:var(--team-cygnus)" aria-pressed="false"><span class="chip__dot"></span>Лебедь</button><button class="chip chip--select" style="--chip-c:var(--team-draco)" aria-pressed="false"><span class="chip__dot"></span>Дракон</button></div><span class="field__hint">Сменить можно раз в сезон и только в первой половине.</span></div>
+        <button class="btn btn--primary btn--lg btn--block">Дальше</button></div></main></div></div><span class="lbl">2 · Создание профиля</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><div class="stepper"><i class="is-on"></i><i class="is-on"></i><i class="is-on"></i></div><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><h1 class="t-h1">Твой код восстановления</h1>
+        <p class="t-body t-muted">Он нужен, чтобы вернуть профиль на другом телефоне или после очистки браузера. Без него прогресс потеряется.</p>
+        <div class="card card--glow" style="text-align:center;display:grid;gap:var(--sp-3);justify-items:center"><p class="t-mono t-accent" style="font-size:var(--fs-28)">K7QM·2XD9·HP4T</p><div class="demo"><button class="btn btn--secondary btn--sm"><svg class="ic ic--sm"><use href="#i-copy"/></svg>Копировать</button><button class="btn btn--secondary btn--sm"><svg class="ic ic--sm"><use href="#i-share"/></svg>Поделиться</button></div></div>
+        <div class="field"><span class="field__label">Введи последние 4 знака, чтобы продолжить</span><div class="code-slots"><div class="code-slot is-filled">H</div><div class="code-slot is-filled">P</div><div class="code-slot is-active"></div><div class="code-slot"></div></div></div>
+        <button class="btn btn--primary btn--lg btn--block" disabled>Я сохранил код</button></div></main></div></div><span class="lbl">3 · Код восстановления (пропустить нельзя)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header>
+      <main class="scroll"><div class="col">
+        <section class="hero"><div class="moon-wrap"><div class="orbit"></div><div data-moon=".375" data-live data-size="176"></div></div>
+          <div class="hero__phase"><h1 class="t-h1">Растущая луна</h1><p class="t-script">до полнолуния ещё 9 визитов</p></div>
+          <div class="hero__next"><div class="hero__next-row"><span>Фаза 4 из 8</span><span>до следующей: 2 визита</span></div><div class="progress"><i style="--w:60%"></i></div></div></section>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>14</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>5<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
+        <div class="card card--glow visit-cta"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div><h2 class="t-h2">Приложи телефон к метке</h2><p class="t-small t-balance">Метка на стойке. Визит засчитается один раз в день.</p><a href="#tap">Не получается?</a></div>
+        <div class="card"><div class="stamps"><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-reward"><svg class="ic"><use href="#i-gift"/></svg></span></div></div>
+        <div class="tasks"><h2 class="t-h3">Задания сезона</h2>
+          <div class="task is-done"><span class="task__mark"><svg class="ic ic--sm"><use href="#i-check"/></svg></span><div><strong>3 разных дня недели</strong><div class="t-small">Выполнено</div></div><span class="row__score"><svg class="ic ic--sm"><use href="#i-star"/></svg>+3</span></div>
+          <div class="task"><span class="task__mark"></span><div><strong>2 раза в будни до 12:00</strong><div class="t-small">1 из 2</div></div><span class="row__score"><svg class="ic ic--sm"><use href="#i-star"/></svg>+3</span></div></div>
+      </div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">4 · Моя Луна (визита сегодня ещё нет)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header>
+      <main class="scroll"><div class="col">
+        <section class="hero"><div class="moon-wrap"><div class="orbit"></div><div data-moon=".5" data-live data-size="176"></div></div>
+          <div class="hero__phase"><h1 class="t-h1">Полнолуние</h1><p class="t-script">сегодня ты на вершине</p></div></section>
+        <div class="banner banner--success" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-check"/></svg>Визит сегодня засчитан. Следующий завтра после 04:00</div>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>58</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>8<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
+        <button class="btn btn--primary btn--lg btn--block"><svg class="ic"><use href="#i-gift"/></svg>Получить награду</button>
+        <p class="t-small" style="text-align:center">Награда выдаётся бариста вместе с покупкой</p>
+      </div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">5 · Моя Луна (визит засчитан, награда готова)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Рейтинг</h1><div class="seg"><button type="button" aria-pressed="true">Сезон</button><button type="button" aria-pressed="false">Неделя</button></div></header>
+      <main class="scroll"><div class="col"><div class="card card--glass" id="rating-list" style="padding:var(--sp-2)"></div></div></main><nav class="tabbar" data-tabbar="trophy"></nav></div></div><span class="lbl">6 · Рейтинг (твоё место закреплено)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Созвездия</h1><span class="t-cap">Сезон 3</span></header>
+      <main class="scroll"><div class="col" id="teams"></div></main><nav class="tabbar" data-tabbar="const"></nav></div></div><span class="lbl">7 · Созвездия (командный счёт)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Награда</h1><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><div class="card card--glow reward"><span class="avatar avatar--lg" data-avatar-slot></span><p class="t-cap">Покажи бариста</p><div class="reward__code">7K2Q</div><p class="t-small">Бариста введёт код на своём телефоне. Свой PIN на этом экране вводить не нужно.</p><div class="demo"><svg class="ic"><use href="#i-clock"/></svg><span class="timer" data-countdown="178">2:58</span></div><div class="progress" style="width:100%"><i style="--w:98%"></i></div><button class="btn btn--secondary btn--block">Отменить заявку</button></div>
+        <div class="card"><p class="t-small">8 штампов заморожены до подтверждения. Если не подтвердят за 3 минуты, они вернутся.</p></div></div></main></div></div><span class="lbl">8 · Награда: показать бариста</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Профиль</h1></header>
+      <main class="scroll"><div class="col"><div class="card" style="display:flex;gap:var(--sp-4);align-items:center"><span data-avatar="4" data-size="lg"></span><div class="row__main"><strong class="t-h3 t-clip">МедовыйКот</strong><span class="t-small">Орион · с 3 сентября</span></div><button class="btn btn--secondary btn--sm">Изменить</button></div>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-moon"/></svg>31</span><span class="t-small">визитов всего</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-gift"/></svg>3</span><span class="t-small">наград получено</span></div></div>
+        <div class="card"><label class="switch"><input type="checkbox"><span class="switch__track"></span><span>Показывать меня в постах ВК<br><span class="t-small">По умолчанию выключено</span></span></label></div>
+        <div class="card" style="display:grid;gap:var(--sp-3)"><div><strong>Код восстановления</strong><div class="t-small">Нужен для переноса на другой телефон</div></div><button class="btn btn--secondary"><svg class="ic"><use href="#i-eye-off"/></svg>Показать код</button><button class="btn btn--secondary"><svg class="ic"><use href="#i-qr"/></svg>Перенести по QR</button></div>
+        <details class="accordion"><summary>Правила простыми словами<svg class="ic"><use href="#i-chev"/></svg></summary><div class="accordion__body">Звёзды идут в рейтинг: одна за визит в день. Штампы копятся на награду. Мы не просим имя, телефон и почту.</div></details>
+        <button class="btn btn--danger btn--block"><svg class="ic"><use href="#i-trash"/></svg>Удалить мой профиль</button></div></main><nav class="tabbar" data-tabbar="user"></nav></div></div><span class="lbl">9 · Профиль и настройки</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Уже играл?</h1><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><p class="t-body t-muted">Введи код восстановления. После входа выдадим новый код, а старый перестанет работать.</p>
+        <label class="field is-error"><span class="field__label">Код</span><input class="input t-mono" value="K7QM-2XD9-HP4" aria-invalid="true"><span class="field__hint"><svg class="ic ic--sm"><use href="#i-alert"/></svg>Код не подошёл. Осталось 4 попытки в этот час</span></label>
+        <button class="btn btn--primary btn--lg btn--block">Вернуть профиль</button>
+        <a href="#screens" style="text-align:center">Создать нового игрока</a></div></main></div></div><span class="lbl">10 · Восстановление (ошибка ввода)</span></div>
+
+  </div>
+</section>
+
+<!-- ═════════ КАСАНИЕ МЕТКИ ═════════ -->
+<section class="board" id="tap">
+  <div class="board__head"><h2 class="t-h1">Касание метки: все исходы</h2><p>Каждый исход из таблицы спецификации (раздел 8) имеет экран. Тон разный: успех празднуем, «уже было» не ругаем, ошибку объясняем и говорим, что делать.</p></div>
+  <div class="grid">
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="col" style="position:relative;justify-items:center;text-align:center" id="success-host">
+      <div class="moon-wrap"><div data-moon=".5" data-live data-size="140"></div></div>
+      <h1 class="t-h1 reveal" style="--i:1">Визит засчитан!</h1>
+      <p class="t-script reveal" style="--i:2">новая фаза: полнолуние</p>
+      <div class="demo reveal" style="--i:3;justify-content:center"><span class="chip"><svg class="ic ic--sm" style="color:var(--accent)"><use href="#i-star"/></svg>+3 звезды</span><span class="chip"><svg class="ic ic--sm" style="color:var(--accent)"><use href="#i-cup"/></svg>+1 штамп</span></div>
+      <button class="btn btn--primary btn--lg btn--block reveal" style="--i:4" data-burst="#success-host">Отлично</button></div></main></div></div><span class="lbl">Успех (нажми «Отлично»: искры)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="loader"><span data-loader="88"></span><h1 class="t-h2">Проверяем метку<span class="loader__dots"></span></h1><p class="t-small">Это занимает пару секунд</p></div></main></div></div><span class="lbl">Проверка (после касания)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--ok"><div class="state__art"><svg class="ic ic--lg"><use href="#i-check"/></svg></div><h1 class="t-h2">Сегодня визит уже засчитан</h1><p class="t-small t-balance">Приходи завтра после 04:00. Звёзды и штампы уже у тебя.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">Визит уже был сегодня</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-refresh"/></svg></div><h1 class="t-h2">Эта ссылка уже сработала</h1><p class="t-small t-balance">Каждое касание даёт новую ссылку. Приложи телефон к метке ещё раз.</p><div class="state__actions"><button class="btn btn--primary">Как приложить телефон</button><button class="btn btn--ghost">К моей Луне</button></div></div></main></div></div><span class="lbl">Ссылка уже использована / устарела</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art"><svg class="ic ic--lg"><use href="#i-alert"/></svg></div><h1 class="t-h2">Метка не распознана</h1><p class="t-small t-balance">Попробуй ещё раз: держи телефон у метки 2 секунды. Если не выходит, попроси бариста о коде визита.</p><div class="state__actions"><button class="btn btn--primary">Попробовать снова</button><button class="btn btn--secondary">Получить код у бариста</button></div><span class="state__code">E-TAG-SIG</span></div></main></div></div><span class="lbl">Метка не распознана / подпись неверна</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-clock"/></svg></div><h1 class="t-h2">Подожди немного</h1><p class="t-small t-balance">Слишком много касаний подряд. Приложи телефон снова через минуту.</p><div class="state__actions"><button class="btn btn--secondary" disabled>Повторить через 0:42</button></div><span class="state__code">429</span></div></main></div></div><span class="lbl">Слишком часто (429 и лимит метки)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="state__art"><svg class="ic ic--lg"><use href="#i-moon"/></svg></div><h1 class="t-h2">Сезон закончился</h1><p class="t-small t-balance">Новый сезон начнётся совсем скоро. Штампы сохранены.</p><div class="state__actions"><button class="btn btn--primary">Итоги сезона</button></div></div></main></div></div><span class="lbl">Сезон не идёт / метка выключена</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div><h1 class="t-h2">Как приложить телефон</h1><div class="col" style="text-align:left"><p class="t-small"><strong>iPhone:</strong> разблокируй экран и поднеси верх корпуса к метке.</p><p class="t-small"><strong>Android:</strong> включи NFC в быстрых настройках и приложи заднюю часть.</p><p class="t-small">Нет NFC? Попроси бариста назвать код визита.</p></div><div class="state__actions"><button class="btn btn--primary">Ввести код от бариста</button></div></div></main></div></div><span class="lbl">Подсказка: как приложить телефон (QR только открывает игру)</span></div>
+  </div>
+</section>
+
+<!-- ═════════ ОШИБКИ И СБОИ ═════════ -->
+<section class="board" id="service">
+  <div class="board__head"><h2 class="t-h1">Ошибки и «что-то сломалось»</h2><p>Принцип: гость всегда понимает три вещи — что случилось, потерял ли он что-то и что делать. Технический код маленьким шрифтом для меня. Тон спокойный, с лёгкой лунной шуткой там, где ничего не потеряно.</p></div>
+  <div class="grid">
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><div class="banner banner--offline"><svg class="ic"><use href="#i-wifi-off"/></svg>Нет сети. Показываю сохранённое от 14:20</div><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3</span></header>
+      <main class="scroll"><div class="col"><section class="hero"><div data-moon=".375" data-size="140"></div><h1 class="t-h1">Растущая луна</h1></section><div class="stats"><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-star"/></svg>14</span><span class="t-small">звёзд (данные от 14:20)</span></div><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-cup"/></svg>5/8</span><span class="t-small">штампов</span></div></div><button class="btn btn--primary btn--lg btn--block" disabled>Награда недоступна без сети</button></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Нет сети: сохранённое + баннер</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art glitch"><svg class="ic ic--lg"><use href="#i-tool"/></svg></div><h1 class="t-h2">Луна затмилась</h1><p class="t-small t-balance">Что-то сломалось у нас, не у тебя. Прогресс не потерян. Попробуй ещё раз через минуту.</p><div class="state__actions"><button class="btn btn--primary"><svg class="ic"><use href="#i-refresh"/></svg>Обновить</button><button class="btn btn--ghost"><svg class="ic"><use href="#i-copy"/></svg>Скопировать код ошибки</button></div><span class="state__code">E-500 · 7f3a-91c2</span></div></main></div></div><span class="lbl">Сервер сломался (5xx, ошибка приложения)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-clock"/></svg></div><h1 class="t-h2">Отвечаем слишком долго</h1><p class="t-small t-balance">Не успели ответить. Мы не знаем, засчиталось ли действие. Открой игру ещё раз, повтор безопасен: дважды ничего не засчитается.</p><div class="state__actions"><button class="btn btn--primary">Открыть ещё раз</button></div><span class="state__code">E-TIMEOUT</span></div></main></div></div><span class="lbl">Таймаут (результат неизвестен)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="state__art"><svg class="ic ic--lg"><use href="#i-tool"/></svg></div><h1 class="t-h2">Лунные работы</h1><p class="t-small t-balance">Обновляем игру. Вернёмся примерно через 15 минут. Штампы и звёзды на месте.</p><div class="state__actions"><button class="btn btn--secondary" disabled>Проверить снова через 0:30</button></div></div></main></div></div><span class="lbl">Технические работы</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="state__art"><span data-moon="0" data-size="56"></span></div><h1 class="t-h2">Такой страницы нет</h1><p class="t-small t-balance">Видимо, она улетела на тёмную сторону. Вернись к своей Луне.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div><span class="state__code">404</span></div></main></div></div><span class="lbl">404</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-lock"/></svg></div><h1 class="t-h2">Браузер не даёт сохранить профиль</h1><p class="t-small t-balance">Похоже, включён приватный режим или запрещено хранение данных. Открой игру в обычном окне, иначе прогресс не сохранится.</p><div class="state__actions"><button class="btn btn--primary">Проверить снова</button></div><span class="state__code">E-STORAGE</span></div></main></div></div><span class="lbl">Хранилище недоступно</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-share"/></svg></div><h1 class="t-h2">Открой в браузере</h1><p class="t-small t-balance">Во встроенном браузере ВК профиль может потеряться. Нажми «⋯» и выбери «Открыть в браузере».</p><div class="state__actions"><button class="btn btn--primary">Скопировать ссылку</button><button class="btn btn--ghost">Всё равно продолжить</button></div></div></main></div></div><span class="lbl">Встроенный браузер ВК</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Рейтинг</h1></header><main class="scroll scroll--center"><div class="state"><div class="state__art"><svg class="ic ic--lg"><use href="#i-trophy"/></svg></div><h1 class="t-h2">Пока никого нет</h1><p class="t-small t-balance">Сезон только начался. Будь первым, кто зажжёт звезду.</p><div class="state__actions"><button class="btn btn--primary">Приложить к метке</button></div></div></main><nav class="tabbar" data-tabbar="trophy"></nav></div></div><span class="lbl">Пусто: нет игроков</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Моя Луна</h1></header><main class="scroll"><div class="col"><section class="hero"><div data-moon="0" data-live data-size="160"></div><h1 class="t-h1">Новолуние</h1><p class="t-script">всё только начинается</p></section><div class="card card--glow visit-cta"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div><h2 class="t-h2">Первый визит ждёт</h2><p class="t-small t-balance">Приложи телефон к метке на стойке, и Луна начнёт расти.</p></div><div class="stats"><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-star"/></svg>0</span><span class="t-small">звёзд</span></div><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-cup"/></svg>0/8</span><span class="t-small">штампов</span></div></div></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Пусто: нет визитов</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art"><svg class="ic ic--lg"><use href="#i-lock"/></svg></div><h1 class="t-h2">Награды на сегодня закончились</h1><p class="t-small t-balance">Загляни завтра. Штампы остаются у тебя.</p><div class="state__actions"><button class="btn btn--primary">Понятно</button></div></div></main></div></div><span class="lbl">Награда: потолок дня</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-clock"/></svg></div><h1 class="t-h2">Заявка истекла</h1><p class="t-small t-balance">Бариста не успел подтвердить за 3 минуты. Штампы целы, создай заявку снова.</p><div class="state__actions"><button class="btn btn--primary">Создать заявку</button><button class="btn btn--ghost">Позже</button></div></div></main></div></div><span class="lbl">Награда: заявка истекла</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><div class="overlay overlay--center"><div class="scrim"></div><div class="card card--glass" style="display:grid;gap:var(--sp-4)"><h2 class="t-h2">Удалить профиль?</h2><p class="t-small">Звёзды, штампы и значки пропадут без возврата. Активная заявка на награду отменится. Ник освободится только в следующем сезоне.</p><div class="demo" style="justify-content:flex-end"><button class="btn btn--ghost">Отмена</button><button class="btn btn--danger">Удалить</button></div></div></div></div></div><span class="lbl">Подтверждение необратимого</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><div class="overlay"><div class="scrim"></div><div class="sheet" style="display:grid;gap:var(--sp-3)"><h2 class="t-h2">Профиль восстановлен</h2><p class="t-small">Это твой новый код. Старый больше не работает.</p><p class="t-mono t-accent" style="text-align:center;font-size:var(--fs-28)">P3WD·8ZRK·M2QN</p><button class="btn btn--primary btn--block">Сохранил, продолжить</button></div></div></div></div><span class="lbl">Нижний лист (bottom sheet)</span></div>
+  </div>
+</section>
+
+<!-- ═════════ ЗАГРУЗКА ═════════ -->
+<section class="board" id="loading">
+  <div class="board__head"><h2 class="t-h1">Загрузка</h2><p>Первый запуск: лунный лоадер (быстро и по бренду). Дальше: скелетоны повторяют форму экрана, чтобы ничего не прыгало. Кнопки показывают занятость внутри себя. Ждать больше 8 секунд — показываем «Долго отвечаем» и кнопку повтора.</p></div>
+  <div class="grid">
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="loader"><div class="moon-wrap"><span data-loader="96"></span></div><h1 class="t-script" style="font-size:var(--fs-28)">Ищем твою Луну<span class="loader__dots"></span></h1></div></main></div></div><span class="lbl">Загрузка приложения</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="loader"><span data-loader="64"></span><h1 class="t-h3">Долго отвечаем</h1><p class="t-small t-balance">Сеть слабая. Подождём ещё или попробуем снова.</p><button class="btn btn--secondary"><svg class="ic"><use href="#i-refresh"/></svg>Попробовать снова</button></div></main></div></div><span class="lbl">Дольше 8 секунд</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app" aria-busy="true"><header class="topbar"><div class="skeleton sk-line" style="width:96px;height:32px;border-radius:var(--r-pill)"></div><div class="skeleton sk-line sk-line--sm"></div></header>
+      <main class="scroll"><div class="col"><div style="display:grid;justify-items:center;gap:var(--sp-3)"><div class="skeleton sk-circle" style="width:176px;height:176px"></div><div class="skeleton sk-line sk-line--lg"></div><div class="skeleton sk-line" style="width:70%"></div></div>
+        <div class="stats"><div class="skeleton sk-block" style="height:84px"></div><div class="skeleton sk-block" style="height:84px"></div></div><div class="skeleton sk-block" style="height:150px"></div><div class="skeleton sk-block" style="height:64px"></div></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Скелетон: Моя Луна</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app" aria-busy="true"><header class="topbar"><h1 class="t-h2">Рейтинг</h1></header>
+      <main class="scroll"><div class="col"><div class="card" style="padding:var(--sp-2)" id="skeleton-rows"></div></div></main><nav class="tabbar" data-tabbar="trophy"></nav></div></div><span class="lbl">Скелетон: рейтинг</span></div>
+
+    <div class="panel" style="min-width:320px"><h3>Мелкие загрузки</h3>
+      <div class="demo"><div class="spinner"></div><div class="spinner" style="width:16px;height:16px;border-width:2px"></div><button class="btn btn--primary" aria-busy="true"><span>Сохранить</span></button><button class="btn btn--secondary" aria-busy="true"><span>Проверить</span></button></div>
+      <div class="cell" style="width:100%"><span class="lbl">полоса без значения (отправка)</span><div class="progress progress--indeterminate" style="width:100%"><i></i></div></div>
+      <div class="cell" style="width:100%"><span class="lbl">полоса со значением</span><div class="progress" style="width:100%"><i style="--w:65%"></i></div></div>
+      <div class="cell" style="width:100%"><span class="lbl">текст в строке</span><div class="skeleton sk-line" style="width:100%"></div><div class="skeleton sk-line" style="width:80%"></div><div class="skeleton sk-line sk-line--sm"></div></div>
+      <div class="cell"><span class="lbl">обновление свайпом вниз</span><div class="demo"><span class="spinner"></span><span class="t-small">Обновляем рейтинг…</span></div></div></div>
+  </div>
+</section>
+
+<!-- ═════════ ЖИВОЙ ИНТЕРФЕЙС ═════════ -->
+<section class="board" id="delight">
+  <div class="board__head"><h2 class="t-h1">Живой интерфейс и «приколюхи»</h2><p>Движение объясняет, а не мешает: награды хлопают пружинкой, число растёт, штамп «ставится» с кольцом, метка пульсирует волнами. Всё уважает «уменьшить движение».</p></div>
+  <div class="grid">
+    <div class="panel sky" id="delight-burst" style="min-height:260px;position:relative"><h3>Искры (успех, новая фаза)</h3><button class="btn btn--primary" data-burst="#delight-burst">Бабах</button><p class="t-small">Звёзды разлетаются из точки и гаснут за секунду.</p></div>
+    <div class="panel"><h3>Штамп «ставится»</h3><div class="stamps" id="stamp-demo" style="width:100%"><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full is-new"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp is-reward"><svg class="ic"><use href="#i-gift"/></svg></span></div><button class="btn btn--secondary btn--sm" data-replay="#stamp-demo .is-new" data-cls="is-new">Повторить</button></div>
+    <div class="panel"><h3>Рост числа</h3><p class="t-display t-num t-accent" id="count-demo">14</p><button class="btn btn--secondary btn--sm" id="count-btn">+1 звезда</button></div>
+    <div class="panel"><h3>Появление по очереди</h3><div id="stagger-demo" style="display:grid;gap:var(--sp-2)"><div class="card reveal" style="--i:0">Звёзды</div><div class="card reveal" style="--i:1">Штампы</div><div class="card reveal" style="--i:2">Задания</div></div><button class="btn btn--secondary btn--sm" id="stagger-btn">Повторить</button></div>
+    <div class="panel"><h3>Метка пульсирует</h3><div class="demo" style="justify-content:center"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div></div></div>
+    <div class="panel"><h3>Строка «Это ты»</h3><div class="row row--me"><span class="row__rank">7</span><span data-avatar="4" data-size="sm"></span><div class="row__main"><span class="t-clip"><strong>МедовыйКот</strong></span></div><span class="row__score"><svg class="ic ic--sm"><use href="#i-star"/></svg>342</span></div><p class="t-small">Мягко пульсирует контур, чтобы взгляд находил себя в списке.</p></div>
+  </div>
+  <div class="grid">
+    <div class="panel" style="flex-basis:100%"><h3>Каталог «приколюх» (идеи, все мелкие и по настроению)</h3>
+      <ul class="t-small" style="margin:0;padding-left:20px;display:grid;gap:6px">
+        <li>Луна подмигивает, если тапнуть по ней 5 раз (пасхалка).</li>
+        <li>Новая фаза открывается «рассветом»: тёмная часть плавно заполняется за 1,4 секунды.</li>
+        <li>Раз в несколько секунд по небу пролетает падающая звезда; тап по ней даёт искру.</li>
+        <li>Полнолуние на главном экране светится сильнее, а при наведении курсора луна чуть поворачивается к нему.</li>
+        <li>Приветствие меняется по времени: «доброе утро», «кофе на вечер?», «ночная смена?».</li>
+        <li>Созвездие победителя недели получает «корону» из звёзд над строкой.</li>
+        <li>Кнопка награды при 8 штампах слегка вибрирует и сверкает.</li>
+        <li>Звук (по желанию, выключен): тихий «дзынь» штампа и «звёздочка» успеха.</li>
+      </ul></div>
+  </div>
+</section>
+
+<!-- ═════════ БАРИСТА И ПОСТ ═════════ -->
+<section class="board" id="barista">
+  <div class="board__head"><h2 class="t-h1">Страница бариста и пост для ВК</h2><p>Страница бариста открывается на устройстве сотрудника. PIN вводится только тут. Она выглядит по-деловому: крупный текст, минимум украшений. Пост для ВК собирается из рейтинга, вы копируете текст.</p></div>
+  <div class="grid">
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h3">Бариста</h1><span class="tag"><svg class="ic ic--sm"><use href="#i-lock"/></svg>только для сотрудников</span></header>
+      <main class="scroll"><div class="col"><p class="t-body t-muted">Введи PIN. Сессия действует 12 часов.</p><div class="code-slots"><div class="code-slot is-filled">•</div><div class="code-slot is-filled">•</div><div class="code-slot is-filled">•</div><div class="code-slot is-active"></div><div class="code-slot"></div><div class="code-slot"></div></div><button class="btn btn--primary btn--lg btn--block">Войти</button></div></main></div></div><span class="lbl">Вход бариста (PIN, 6 цифр)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h3">Бариста</h1><button class="btn btn--ghost btn--sm">Выйти</button></header>
+      <main class="scroll"><div class="col"><div class="field"><span class="field__label">Код заявки гостя</span><div class="code-slots"><div class="code-slot is-filled">7</div><div class="code-slot is-filled">K</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">Q</div></div></div>
+        <div class="card card--glow" style="display:grid;gap:var(--sp-3)"><div style="display:flex;gap:var(--sp-3);align-items:center"><span data-avatar="4"></span><div class="row__main"><strong class="t-h3 t-clip">МедовыйКот</strong><span class="t-small">Орион · фаза 8</span></div></div><div class="divider"></div><div class="demo"><svg class="ic" style="color:var(--accent)"><use href="#i-gift"/></svg><strong>Награда: напиток до 300 ₽</strong></div><p class="t-small">Заявка ждёт ещё 2:10. Выдавай вместе с покупкой.</p></div>
+        <div class="demo"><button class="btn btn--primary btn--lg" style="flex:1">Выдать</button><button class="btn btn--secondary btn--lg">Отклонить</button></div>
+        <button class="btn btn--secondary btn--block"><svg class="ic"><use href="#i-qr"/></svg>Код визита для гостя без NFC</button>
+        <p class="t-small" style="color:var(--warning)">Не показывай этот экран гостям.</p></div></main></div></div><span class="lbl">Выдача награды</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><header class="topbar"><h1 class="t-h3">Код визита</h1></header><main class="scroll scroll--center"><div class="col" style="text-align:center;justify-items:center"><p class="t-small">Назови гостю этот код. Он действует один раз.</p><div class="reward__code" style="font-size:var(--fs-36)">482 917</div><div class="demo"><svg class="ic"><use href="#i-clock"/></svg><span class="timer" data-countdown="47">0:47</span></div><div class="progress" style="width:100%"><i style="--w:78%"></i></div></div></main></div></div><span class="lbl">Одноразовый код визита (60 с)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art"><svg class="ic ic--lg"><use href="#i-lock"/></svg></div><h1 class="t-h2">Выдача приостановлена</h1><p class="t-small t-balance">Слишком много неверных вводов. Выдача и коды визита заблокированы до смены PIN. Свяжись с разработчиком.</p><span class="state__code">E-PIN-LOCK</span></div></main></div></div><span class="lbl">Блокировка по всплеску ошибок</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-alert"/></svg></div><h1 class="t-h2">Код не найден</h1><p class="t-small t-balance">Проверь код на экране гостя. Заявка могла истечь.</p><div class="state__actions"><button class="btn btn--primary">Ввести снова</button></div></div></main></div></div><span class="lbl">Неверный код / истёкшая заявка</span></div>
+
+    <div class="phone-cell"><div class="post" style="width:390px;max-width:100%"><h3>Топ недели · Луна Кофе</h3><p class="t-script" style="color:var(--moon-300)">кто ближе всех к полнолунию</p><ol><li><b>1.</b> МедовыйКот <span style="margin-left:auto">★ 482</span></li><li><b>2.</b> Лунная_Соня <span style="margin-left:auto">★ 455</span></li><li><b>3.</b> Кофе_и_Звёзды <span style="margin-left:auto">★ 431</span></li><li><b>4.</b> Орионыч <span style="margin-left:auto">★ 397</span></li><li><b>5.</b> ТёмнаяЖарка <span style="margin-left:auto">★ 388</span></li></ol><p style="font-size:var(--fs-12);opacity:.7">Созвездие недели: Лебедь · Играй: ссылка в шапке группы</p><div class="demo"><button class="btn btn--primary btn--sm"><svg class="ic ic--sm"><use href="#i-copy"/></svg>Скопировать текст</button></div></div><span class="lbl">Топ недели для поста (только те, кто включил показ)</span></div>
+  </div>
+</section>
+
+<!-- ═════════ АДАПТИВ ═════════ -->
+<section class="board" id="adapt">
+  <div class="board__head"><h2 class="t-h1">Адаптив и крайние случаи</h2><p>Проверяю 320, 390, 768, 1100, 1440. На широких экранах колонка 480 px по центру, по бокам небо. Показаны 320 и 768, длинный ник и большие числа.</p></div>
+  <div class="grid">
+    <div class="phone-cell"><div class="phone phone--320 sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-draco)"><span class="chip__dot"></span>Дракон</span><span class="t-cap">Сезон 3 · день 12</span></header><main class="scroll"><div class="col"><section class="hero"><div data-moon=".625" data-live data-size="140"></div><h1 class="t-h1">Растущая луна</h1></section><div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>12 480</span><span class="t-small">звёзд</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>7/8</span><span class="t-small">штампов</span></div></div><div class="card"><div class="stamps"><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-reward"></span></div></div><div class="row row--me"><span class="row__rank">128</span><span data-avatar="9" data-size="sm"></span><div class="row__main"><span class="t-clip"><strong>КофейныйКосмонав</strong></span><span class="t-small t-clip">Дракон · очень длинное название созвездия-мечты</span></div><span class="row__score t-num"><svg class="ic ic--sm"><use href="#i-star"/></svg>12 480</span></div></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">320 px: длинный ник, большие числа</span></div>
+
+    <div class="phone-cell" style="flex:1 1 560px;min-width:0"><div class="phone phone--768 sky" style="width:100%"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header><main class="scroll"><div class="col"><section class="hero"><div class="moon-wrap"><div class="orbit"></div><div data-moon=".375" data-live data-size="200"></div></div><h1 class="t-h1">Растущая луна</h1><p class="t-script">до полнолуния ещё 9 визитов</p></section><div class="stats"><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-star"/></svg>14</span><span class="t-small">звёзд</span></div><div class="card stat"><span class="stat__v"><svg class="ic"><use href="#i-cup"/></svg>5/8</span><span class="t-small">штампов</span></div></div><div class="card card--glow visit-cta"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div><h2 class="t-h2">Приложи телефон к метке</h2></div></div></main><nav class="tabbar" data-tabbar="home" style="padding-inline:calc(50% - var(--col-max) / 2)"></nav></div></div><span class="lbl">768 px и шире: колонка 480 по центру</span></div>
+  </div>
+</section>
+
+</main>
+
+<div id="toast-host" aria-live="polite"></div>
+
+<script>
+(function () {
+  const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+
+  // Нижняя панель
+  const TABS = [['home', 'i-moon', 'Луна'], ['trophy', 'i-trophy', 'Рейтинг'], ['const', 'i-const', 'Созвездия'], ['gift', 'i-gift', 'Награда'], ['user', 'i-user', 'Профиль']];
+  $$('[data-tabbar]').forEach(n => {
+    n.classList.add('tabbar'); n.setAttribute('aria-label', 'Разделы игры');
+    n.innerHTML = TABS.map(t => `<button class="tab" type="button" ${t[0] === n.dataset.tabbar ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${t[1]}"/></svg>${t[2]}${t[0] === 'gift' ? '<span class="badge">1</span>' : ''}</button>`).join('');
+  });
+
+  // Рейтинг
+  const P = [['МедовыйКот', 482, 'Орион', 'var(--team-orion)', 4], ['Лунная_Соня', 455, 'Лира', 'var(--team-lyra)', 1], ['Кофе_и_Звёзды', 431, 'Лебедь', 'var(--team-cygnus)', 8], ['Орионыч', 397, 'Орион', 'var(--team-orion)', 9], ['ТёмнаяЖарка', 388, 'Дракон', 'var(--team-draco)', 10], ['Эспрессо55', 360, 'Лебедь', 'var(--team-cygnus)', 11], ['СоняНочь', 342, 'Лира', 'var(--team-lyra)', 3], ['Латте-Лис', 329, 'Дракон', 'var(--team-draco)', 0]];
+  const row = (p, i, me) => `<div class="row ${me ? 'row--me' : ''}"><span class="row__rank" ${i < 3 ? `data-top="${i + 1}"` : ''}>${i + 1}</span><span data-avatar="${p[4]}" data-size="sm"></span><div class="row__main"><span class="t-clip"><strong>${p[0]}</strong>${me ? ' <span class="tag">это ты</span>' : ''}</span><span class="t-small t-clip"><span class="chip__dot" style="--chip-c:${p[3]};display:inline-block;margin-right:6px;background:${p[3]}"></span>${p[2]}</span></div><span class="row__score t-num"><svg class="ic ic--sm"><use href="#i-star"/></svg>${p[1]}</span></div>`;
+  $('#rating-list').innerHTML = P.map((p, i) => row(p, i, false)).join('') + '<div class="divider"></div>' + row(['МедовыйКот', 342, 'Орион', 'var(--team-orion)', 4], 6, true).replace('>7<', '>7<');
+  $('#rows-demo').innerHTML = [row(P[0], 0), row(P[1], 1), row(P[2], 2), row(['КофейныйКосмонав', 12480, 'Дракон · очень длинное название', 'var(--team-draco)', 9], 127, true)].join('');
+  $('#skeleton-rows').innerHTML = Array.from({ length: 8 }, () => '<div class="skel-row"><div class="skeleton sk-circle" style="width:28px;height:28px"></div><div class="skeleton sk-circle" style="width:32px;height:32px"></div><div><div class="skeleton sk-line" style="width:55%"></div><div class="skeleton sk-line sk-line--sm"></div></div><div class="skeleton sk-line" style="width:36px"></div></div>').join('');
+
+  // Созвездия
+  const T = [['Лебедь', 'var(--team-cygnus)', 86, '12.4', 41, true], ['Орион', 'var(--team-orion)', 74, '10.9', 56, false], ['Лира', 'var(--team-lyra)', 58, '8.7', 33, false], ['Дракон', 'var(--team-draco)', 45, '6.8', 27, false]];
+  $('#teams').innerHTML = T.map((t, i) => `<div class="card team-card ${t[1] && i === 1 ? 'is-mine' : ''}" style="--chip-c:${t[1]}"><div class="team-card__head"><svg class="ic" style="color:${t[1]}"><use href="#i-const"/></svg><div class="row__main"><strong class="t-h3">${t[0]}</strong><span class="t-small">${t[4]} игроков · в среднем ${t[3]} ★</span></div>${i === 1 ? '<span class="tag">твоё</span>' : ''}${i === 0 ? '<span class="badge">1</span>' : `<span class="badge badge--soft">${i + 1}</span>`}</div><div class="team-bar"><i style="--w:${t[2]}%"></i></div></div>`).join('') + '<p class="t-small" style="text-align:center">Счёт = звёзды / число активных игроков, поэтому большая команда не выигрывает только числом.</p>';
+
+  // Восемь лун и слот аватара
+  const NAMES = ['Новолуние', 'Молодая', 'Первая четверть', 'Растущая', 'Полнолуние', 'Убывающая', 'Последняя четверть', 'Старая'];
+  $('#eight-moons').innerHTML = NAMES.map((n, i) => `<figure><div data-moon="${i / 8}" data-size="72"></div><figcaption>${i + 1}. ${n}</figcaption></figure>`).join('');
+  $$('[data-avatar-slot]').forEach(el => { el.outerHTML = '<span data-avatar="4" data-size="lg"></span>'; });
+  const wm = $('#wm-moon'); if (wm) wm.setAttribute('data-moon', '.5');
+
+  // Образцы цветов: значения читаются из токенов, пересчитываются при смене темы
+  function swatches() { $$('.sw[data-token]').forEach(e => { const t = e.dataset.token, v = getComputedStyle(document.documentElement).getPropertyValue(t).trim(); e.innerHTML = `<i style="--c:var(${t})"></i><b>${t.replace('--', '')}</b><span>${v}</span>`; }); }
+  swatches(); new MutationObserver(swatches).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  // Повторы анимаций
+  $$('[data-replay]').forEach(b => b.addEventListener('click', () => { const t = $(b.dataset.replay); t.classList.remove(b.dataset.cls); void t.offsetWidth; t.classList.add(b.dataset.cls); }));
+  let n = 14; $('#count-btn').addEventListener('click', () => { const e = $('#count-demo'); e.textContent = ++n; e.classList.remove('count-up'); void e.offsetWidth; e.classList.add('count-up'); Luna.burst($('#count-demo').parentElement, 8); });
+  $('#stagger-btn').addEventListener('click', () => { const h = $('#stagger-demo'); const c = h.innerHTML; h.innerHTML = ''; requestAnimationFrame(() => { h.innerHTML = c; }); });
+})();
+</script>
+</body>
+</html>
