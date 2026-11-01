@@ -26,10 +26,11 @@
   --night-100: #E4E1D6;
 
   /* ── Палитра: бумага (светлая тема) ── */
-  --paper-50:  #FFFBEF;
-  --paper-100: #FAF2DA;
-  --paper-200: #F0E4BE;
-  --paper-300: #DCCB98;
+  --paper-25:  #FFFDF6;
+  --paper-50:  #FBF5E6;
+  --paper-100: #F5EBD3;
+  --paper-200: #EBDDBA;
+  --paper-300: #D9C795;
 
   /* ── Созвездия (командные цвета; всегда с иконкой и названием, не только цветом) ── */
   --team-orion:  #6FA8FF;
@@ -113,49 +114,54 @@
 /* ── Светлая тема («день»): по выбору гостя или по системе ── */
 :root[data-theme="light"] {
   color-scheme: light;
+  /* Тёплая бумага и эспрессо: все серые и тени тянутся к одному коричневому оттенку (hue ~40°),
+     акценты (зелёный, красный, синий, созвездия) приглушены и теплее, чтобы не выпадать из мёда и крема. */
   --bg: var(--paper-50); --bg-sunken: var(--paper-100);
-  --surface: #FFFFFF; --surface-2: var(--paper-100); --surface-3: var(--paper-200);
-  --glass: rgb(255 255 255 / .7);
-  --border: rgb(61 45 0 / .14); --border-strong: rgb(61 45 0 / .30);
-  --text: #1B1708; --text-muted: #5C5640; --text-faint: #6F6850;
+  --surface: var(--paper-25); --surface-2: var(--paper-100); --surface-3: var(--paper-200);
+  --glass: rgb(251 245 230 / .78);
+  --border: rgb(90 62 10 / .16); --border-strong: rgb(90 62 10 / .32);
+  --text: #2A2113; --text-muted: #55482F; --text-faint: #6B5F44;
   --accent: var(--moon-500); --accent-hover: var(--moon-300); --accent-press: var(--moon-600);
   --accent-text: #8A6200; --on-accent: #1A1300; --focus: #8A6200;
-  --success: #1F7A45; --success-bg: rgb(31 122 69 / .12);
-  --danger:  #B3261E; --danger-bg:  rgb(179 38 30 / .10);
-  --warning: #9A5B00; --warning-bg: rgb(154 91 0 / .12);
-  --info:    #1F5FBF; --info-bg:    rgb(31 95 191 / .10);
-  --scrim: rgb(27 23 8 / .55);
-  --skeleton-a: rgb(61 45 0 / .06); --skeleton-b: rgb(61 45 0 / .13);
-  --glow-sm: 0 0 10px rgb(224 168 0 / .30); --glow-md: 0 0 22px rgb(224 168 0 / .32); --glow-lg: 0 0 48px rgb(224 168 0 / .26);
-  --shadow-1: 0 1px 2px rgb(61 45 0 / .18);
-  --shadow-2: 0 8px 22px rgb(61 45 0 / .16);
-  --shadow-3: 0 20px 50px rgb(61 45 0 / .22);
-  --moon-dark: #D9CDA4;
-  --sky-halo: rgb(255 199 15 / .22);
-  --team-orion: #1F5FBF; --team-lyra: #6B3FBF; --team-cygnus: #0F7A62; --team-draco: #B8431F;
+  --success: #2E7745; --success-bg: rgb(46 119 69 / .12);
+  --danger:  #B03A2B; --danger-bg:  rgb(176 58 43 / .10);
+  --warning: #9C5A06; --warning-bg: rgb(156 90 6 / .12);
+  --info:    #2C5E9C; --info-bg:    rgb(44 94 156 / .10);
+  --scrim: rgb(42 33 19 / .5);
+  --skeleton-a: rgb(90 62 10 / .06); --skeleton-b: rgb(90 62 10 / .13);
+  --glow-sm: 0 0 10px rgb(224 168 0 / .28); --glow-md: 0 0 22px rgb(224 168 0 / .30); --glow-lg: 0 0 48px rgb(224 168 0 / .24);
+  --shadow-1: 0 1px 2px rgb(90 62 10 / .16);
+  --shadow-2: 0 8px 22px rgb(90 62 10 / .14);
+  --shadow-3: 0 20px 50px rgb(90 62 10 / .20);
+  --moon-dark: #D8CAA0;
+  --sky-halo: rgb(255 199 15 / .18);
+  --team-orion: #2D62AE; --team-lyra: #6A4BAE; --team-cygnus: #1A7565; --team-draco: #B04A28;
 }
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     color-scheme: light;
+    /* Тёплая бумага и эспрессо: все серые и тени тянутся к одному коричневому оттенку (hue ~40°),
+       акценты (зелёный, красный, синий, созвездия) приглушены и теплее, чтобы не выпадать из мёда и крема. */
     --bg: var(--paper-50); --bg-sunken: var(--paper-100);
-    --surface: #FFFFFF; --surface-2: var(--paper-100); --surface-3: var(--paper-200);
-    --glass: rgb(255 255 255 / .7);
-    --border: rgb(61 45 0 / .14); --border-strong: rgb(61 45 0 / .30);
-    --text: #1B1708; --text-muted: #5C5640; --text-faint: #6F6850;
-    --accent-text: #8A6200; --focus: #8A6200;
-    --success: #1F7A45; --success-bg: rgb(31 122 69 / .12);
-    --danger:  #B3261E; --danger-bg:  rgb(179 38 30 / .10);
-    --warning: #9A5B00; --warning-bg: rgb(154 91 0 / .12);
-    --info:    #1F5FBF; --info-bg:    rgb(31 95 191 / .10);
-    --scrim: rgb(27 23 8 / .55);
-    --skeleton-a: rgb(61 45 0 / .06); --skeleton-b: rgb(61 45 0 / .13);
-    --glow-sm: 0 0 10px rgb(224 168 0 / .30); --glow-md: 0 0 22px rgb(224 168 0 / .32); --glow-lg: 0 0 48px rgb(224 168 0 / .26);
-    --shadow-1: 0 1px 2px rgb(61 45 0 / .18);
-    --shadow-2: 0 8px 22px rgb(61 45 0 / .16);
-    --shadow-3: 0 20px 50px rgb(61 45 0 / .22);
-    --moon-dark: #D9CDA4;
-    --sky-halo: rgb(255 199 15 / .22);
-    --team-orion: #1F5FBF; --team-lyra: #6B3FBF; --team-cygnus: #0F7A62; --team-draco: #B8431F;
+    --surface: var(--paper-25); --surface-2: var(--paper-100); --surface-3: var(--paper-200);
+    --glass: rgb(251 245 230 / .78);
+    --border: rgb(90 62 10 / .16); --border-strong: rgb(90 62 10 / .32);
+    --text: #2A2113; --text-muted: #55482F; --text-faint: #6B5F44;
+    --accent: var(--moon-500); --accent-hover: var(--moon-300); --accent-press: var(--moon-600);
+    --accent-text: #8A6200; --on-accent: #1A1300; --focus: #8A6200;
+    --success: #2E7745; --success-bg: rgb(46 119 69 / .12);
+    --danger:  #B03A2B; --danger-bg:  rgb(176 58 43 / .10);
+    --warning: #9C5A06; --warning-bg: rgb(156 90 6 / .12);
+    --info:    #2C5E9C; --info-bg:    rgb(44 94 156 / .10);
+    --scrim: rgb(42 33 19 / .5);
+    --skeleton-a: rgb(90 62 10 / .06); --skeleton-b: rgb(90 62 10 / .13);
+    --glow-sm: 0 0 10px rgb(224 168 0 / .28); --glow-md: 0 0 22px rgb(224 168 0 / .30); --glow-lg: 0 0 48px rgb(224 168 0 / .24);
+    --shadow-1: 0 1px 2px rgb(90 62 10 / .16);
+    --shadow-2: 0 8px 22px rgb(90 62 10 / .14);
+    --shadow-3: 0 20px 50px rgb(90 62 10 / .20);
+    --moon-dark: #D8CAA0;
+    --sky-halo: rgb(255 199 15 / .18);
+    --team-orion: #2D62AE; --team-lyra: #6A4BAE; --team-cygnus: #1A7565; --team-draco: #B04A28;
   }
 }

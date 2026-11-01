@@ -26,9 +26,18 @@
         <clipPath id="${id}c"><path d="${d}" ${flip ? 'transform="translate(100 0) scale(-1 1)"' : ''}/></clipPath>
       </defs>
       <circle cx="50" cy="50" r="50" fill="var(--moon-dark)"/>
-      <g opacity=".35">${dots}</g>
-      <g clip-path="url(#${id}c)"><circle cx="50" cy="50" r="50" fill="url(#${id}g)"/>${dots}</g>
+      <g opacity=".35"><g class="moon__surface">${dots}</g></g>
+      <g clip-path="url(#${id}c)"><circle cx="50" cy="50" r="50" fill="url(#${id}g)"/><g class="moon__surface">${dots}</g></g>
       <circle cx="50" cy="50" r="49.5" fill="none" stroke="rgb(255 199 15 / .25)"/>
+      <g class="moon__wink">
+        <circle cx="50" cy="50" r="49.5" fill="url(#${id}g)"/>
+        <circle cx="32" cy="56" r="4.5" fill="#E0793B" opacity=".35"/><circle cx="68" cy="56" r="4.5" fill="#E0793B" opacity=".35"/>
+        <circle cx="37" cy="44" r="4" fill="#3D2D00"/><circle cx="38.2" cy="42.6" r="1.2" fill="#FFF4B8"/>
+        <g class="moon__eye-r--open"><circle cx="63" cy="44" r="4" fill="#3D2D00"/><circle cx="64.2" cy="42.6" r="1.2" fill="#FFF4B8"/></g>
+        <path class="moon__eye-r--wink" d="M57 46Q63 38.500 69 46" fill="none" stroke="#3D2D00" stroke-width="3" stroke-linecap="round"/>
+        <path d="M40 60Q51 71 62 58" fill="none" stroke="#3D2D00" stroke-width="3" stroke-linecap="round"/>
+        <path class="moon__sparkle" d="M79 20 81.200 27.500 88.500 30 81.200 32.500 79 40 76.800 32.500 69.500 30 76.800 27.500Z" fill="#FFFFFF" stroke="#D49500" stroke-width=".8" stroke-linejoin="round"/>
+      </g>
     </svg>`;
   }
 
@@ -57,12 +66,18 @@
     return `<span class="avatar ${size ? 'avatar--' + size : ''}" aria-hidden="true">${inner}</span>`;
   }
 
-  function burst(host, n) {
+  // origin — точка нажатия {x, y} в координатах окна (clientX/clientY); без неё искры идут из центра host
+  function burst(host, n, origin) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off';
     if (reduce) return;
+    const r = host.getBoundingClientRect();
+    const ox = origin && origin.x ? origin.x - r.left + host.scrollLeft : r.width / 2;
+    const oy = origin && origin.y ? origin.y - r.top + host.scrollTop : r.height / 2;
     for (let i = 0; i < (n || 18); i++) {
       const s = document.createElement('span');
       s.className = 'spark';
+      s.style.setProperty('--ox', ox + 'px');
+      s.style.setProperty('--oy', oy + 'px');
       const ang = Math.random() * Math.PI * 2, dist = 50 + Math.random() * 90;
       s.style.setProperty('--dx', Math.cos(ang) * dist + 'px');
       s.style.setProperty('--dy', Math.sin(ang) * dist + 'px');
@@ -97,8 +112,26 @@
     document.querySelectorAll('.tabbar').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; g.querySelectorAll('.tab').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'page'); }));
     // сжатие/раскрытие демо-кнопок
     document.querySelectorAll('[data-busy-demo]').forEach(b => b.addEventListener('click', () => { b.setAttribute('aria-busy', 'true'); setTimeout(() => { b.removeAttribute('aria-busy'); b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1400); }, 1500); }));
-    document.querySelectorAll('[data-burst]').forEach(b => b.addEventListener('click', () => { const host = document.querySelector(b.dataset.burst) || b; burst(host, 22); }));
+    document.querySelectorAll('[data-burst]').forEach(b => b.addEventListener('click', e => { const host = document.querySelector(b.dataset.burst) || b; burst(host, 22, { x: e.clientX, y: e.clientY }); }));
     document.querySelectorAll('[data-toast]').forEach(b => b.addEventListener('click', () => { const [k, t, x] = b.dataset.toast.split('|'); toast(document.getElementById('toast-host'), k, t, x); }));
+    // пасхалка: пять касаний подряд (паузы до 1,5 с) — луна подмигивает
+    document.querySelectorAll('[data-egg]').forEach(b => {
+      const pips = b.closest('[data-egg-host]') ? b.closest('[data-egg-host]').querySelectorAll('.egg-pips i') : [];
+      let taps = 0, idle = 0;
+      b.addEventListener('click', e => {
+        const moon = b.querySelector('svg.moon');
+        b.classList.remove('is-tap'); void b.offsetWidth; b.classList.add('is-tap');
+        clearTimeout(idle); taps++;
+        pips.forEach((p, i) => p.classList.toggle('is-on', i < taps));
+        if (taps >= 5) {
+          taps = 0;
+          moon.classList.remove('is-winking'); void moon.getBoundingClientRect(); moon.classList.add('is-winking');
+          setTimeout(() => { moon.classList.remove('is-winking'); pips.forEach(p => p.classList.remove('is-on')); }, 2900);
+          burst(b, 14, { x: e.clientX, y: e.clientY });
+          const th = document.getElementById('toast-host'); if (th) toast(th, 'info', 'Луна подмигнула', 'Тайный знак для своих.');
+        } else idle = setTimeout(() => { taps = 0; pips.forEach(p => p.classList.remove('is-on')); }, 1500);
+      });
+    });
     // ползунок фаз
     const sc = document.getElementById('phase-scrub');
     if (sc) { const t = document.getElementById('phase-scrub-moon'), v = document.getElementById('phase-scrub-val'); const draw = () => { t.innerHTML = moonSVG(parseFloat(sc.value), { live: true }); v.textContent = Math.round(sc.value * 100) + '%'; }; sc.addEventListener('input', draw); draw(); }

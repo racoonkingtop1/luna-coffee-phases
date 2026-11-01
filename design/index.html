@@ -377,17 +377,29 @@
 <section class="board" id="delight">
   <div class="board__head"><h2 class="t-h1">Живой интерфейс и «приколюхи»</h2><p>Движение объясняет, а не мешает: награды хлопают пружинкой, число растёт, штамп «ставится» с кольцом, метка пульсирует волнами. Всё уважает «уменьшить движение».</p></div>
   <div class="grid">
-    <div class="panel sky" id="delight-burst" style="min-height:260px;position:relative"><h3>Искры (успех, новая фаза)</h3><button class="btn btn--primary" data-burst="#delight-burst">Бабах</button><p class="t-small">Звёзды разлетаются из точки и гаснут за секунду.</p></div>
+    <div class="panel sky" id="delight-burst" style="min-height:260px;position:relative"><h3>Искры (успех, новая фаза)</h3><button class="btn btn--primary" data-burst="#delight-burst">Бабах</button><p class="t-small">Звёзды разлетаются из точки нажатия и гаснут за секунду. Нажми в любом месте кнопки: искры стартуют оттуда.</p></div>
     <div class="panel"><h3>Штамп «ставится»</h3><div class="stamps" id="stamp-demo" style="width:100%"><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full is-new"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp is-reward"><svg class="ic"><use href="#i-gift"/></svg></span></div><button class="btn btn--secondary btn--sm" data-replay="#stamp-demo .is-new" data-cls="is-new">Повторить</button></div>
-    <div class="panel"><h3>Рост числа</h3><p class="t-display t-num t-accent" id="count-demo">14</p><button class="btn btn--secondary btn--sm" id="count-btn">+1 звезда</button></div>
+    <div class="panel"><h3>Рост числа</h3><p class="t-display t-num t-accent"><span class="count-num" id="count-demo">14</span></p><button class="btn btn--secondary btn--sm" id="count-btn">+1 звезда</button></div>
     <div class="panel"><h3>Появление по очереди</h3><div id="stagger-demo" style="display:grid;gap:var(--sp-2)"><div class="card reveal" style="--i:0">Звёзды</div><div class="card reveal" style="--i:1">Штампы</div><div class="card reveal" style="--i:2">Задания</div></div><button class="btn btn--secondary btn--sm" id="stagger-btn">Повторить</button></div>
+    <div class="panel" data-egg-host><h3>Пасхалка: луна подмигивает</h3>
+      <div class="demo" style="justify-content:center"><button type="button" class="egg" data-egg aria-label="Луна. Нажми пять раз подряд"><span data-moon=".5" data-live data-size="132"></span></button></div>
+      <div class="egg-pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="t-small t-balance" style="text-align:center">Пять касаний подряд (пауза не дольше 1,5 с). Каждое касание луна чуть вздрагивает, на пятом подмигивает, показывает искру и тост.</p>
+      <div class="egg-frames" style="justify-content:center">
+        <figure><span class="egg-frame" data-moon=".5" data-size="64"></span>обычная</figure>
+        <figure><span class="egg-frame is-frame-open" data-moon=".5" data-size="64"></span>проснулась</figure>
+        <figure><span class="egg-frame is-frame-wink" data-moon=".5" data-size="64"></span>подмигнула</figure>
+        <figure><span class="egg-frame is-frame-wink" data-moon=".125" data-size="64"></span>на любой фазе</figure>
+      </div>
+      <p class="t-small">На неполной фазе луна на секунду «зажигается» целиком, чтобы лицо читалось. При «уменьшить движение» вместо анимации показывается статичный кадр «подмигнула».</p>
+    </div>
     <div class="panel"><h3>Метка пульсирует</h3><div class="demo" style="justify-content:center"><div class="nfc-hint"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div></div></div>
     <div class="panel"><h3>Строка «Это ты»</h3><div class="row row--me"><span class="row__rank">7</span><span data-avatar="4" data-size="sm"></span><div class="row__main"><span class="t-clip"><strong>МедовыйКот</strong></span></div><span class="row__score"><svg class="ic ic--sm"><use href="#i-star"/></svg>342</span></div><p class="t-small">Мягко пульсирует контур, чтобы взгляд находил себя в списке.</p></div>
   </div>
   <div class="grid">
     <div class="panel" style="flex-basis:100%"><h3>Каталог «приколюх» (идеи, все мелкие и по настроению)</h3>
       <ul class="t-small" style="margin:0;padding-left:20px;display:grid;gap:6px">
-        <li>Луна подмигивает, если тапнуть по ней 5 раз (пасхалка).</li>
+        <li>Луна подмигивает, если тапнуть по ней 5 раз подряд (пасхалка, показана выше).</li>
         <li>Новая фаза открывается «рассветом»: тёмная часть плавно заполняется за 1,4 секунды.</li>
         <li>Раз в несколько секунд по небу пролетает падающая звезда; тап по ней даёт искру.</li>
         <li>Полнолуние на главном экране светится сильнее, а при наведении курсора луна чуть поворачивается к нему.</li>
@@ -469,9 +481,13 @@
   function swatches() { $$('.sw[data-token]').forEach(e => { const t = e.dataset.token, v = getComputedStyle(document.documentElement).getPropertyValue(t).trim(); e.innerHTML = `<i style="--c:var(${t})"></i><b>${t.replace('--', '')}</b><span>${v}</span>`; }); }
   swatches(); new MutationObserver(swatches).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
+  // Шапка: подложка только когда страницу прокрутили
+  const top = $('.cv-top'), stick = () => top.classList.toggle('is-stuck', scrollY > 8);
+  addEventListener('scroll', stick, { passive: true }); stick();
+
   // Повторы анимаций
   $$('[data-replay]').forEach(b => b.addEventListener('click', () => { const t = $(b.dataset.replay); t.classList.remove(b.dataset.cls); void t.offsetWidth; t.classList.add(b.dataset.cls); }));
-  let n = 14; $('#count-btn').addEventListener('click', () => { const e = $('#count-demo'); e.textContent = ++n; e.classList.remove('count-up'); void e.offsetWidth; e.classList.add('count-up'); Luna.burst($('#count-demo').parentElement, 8); });
+  let n = 14; $('#count-btn').addEventListener('click', ev => { const e = $('#count-demo'); e.textContent = ++n; e.classList.remove('count-up'); void e.offsetWidth; e.classList.add('count-up'); Luna.burst($('#count-btn').parentElement, 8, { x: ev.clientX, y: ev.clientY }); });
   $('#stagger-btn').addEventListener('click', () => { const h = $('#stagger-demo'); const c = h.innerHTML; h.innerHTML = ''; requestAnimationFrame(() => { h.innerHTML = c; }); });
 })();
 </script>

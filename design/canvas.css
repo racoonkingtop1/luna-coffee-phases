@@ -1,6 +1,9 @@
 /* Оболочка холста и компоновка экранов. Цвета и размеры только из tokens.css. */
 body { min-width: 320px; }
-.cv-top { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--gutter); background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--border); }
+/* Шапка — продолжение страницы: пока страница наверху, она прозрачная и ничего не обрезает (свечения видны насквозь).
+   Подложка и размытие появляются, только когда содержимое начинает ездить под ней (.is-stuck). */
+.cv-top { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--gutter); background: transparent; border-bottom: 1px solid transparent; transition: background var(--dur-base), border-color var(--dur-base), box-shadow var(--dur-base); }
+.cv-top.is-stuck { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom-color: var(--border); box-shadow: var(--shadow-1); }
 .cv-top h1 { font: 800 var(--fs-18)/1 var(--font-display); text-transform: uppercase; letter-spacing: .04em; margin-right: auto; }
 .cv-nav { display: flex; gap: var(--sp-1); overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .cv-nav a { white-space: nowrap; padding: 0 var(--sp-3); min-height: var(--tap); display: inline-flex; align-items: center; border-radius: var(--r-pill); text-decoration: none; color: var(--text-muted); font-size: var(--fs-14); font-weight: 600; }
@@ -10,7 +13,7 @@ body { min-width: 320px; }
 .board__head { display: grid; gap: var(--sp-2); max-width: 70ch; }
 .board__head p { color: var(--text-muted); }
 .grid { display: flex; flex-wrap: wrap; gap: var(--sp-5); align-items: flex-start; }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-5); display: grid; gap: var(--sp-4); align-content: start; flex: 1 1 300px; min-width: 0; }
+.panel { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--sp-5); display: grid; gap: var(--sp-4); align-content: start; flex: 1 1 300px; min-width: 0; }
 .panel > h3 { font: 700 var(--fs-14)/1.2 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .demo { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
 .demo--col { display: grid; gap: var(--sp-3); align-items: start; }
