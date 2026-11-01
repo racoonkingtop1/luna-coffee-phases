@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru" data-theme="dark">
+<html lang="ru" data-theme="dark" data-area="client">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -53,12 +53,19 @@
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4"/></symbol>
   <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.600" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.600" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></symbol>
 </svg>
 
 <header class="cv-top">
   <h1>Луна Кофе · дизайн-система</h1>
-  <nav class="cv-nav" aria-label="Разделы холста">
-    <a href="#found">Основы</a><a href="#moon">Луна</a><a href="#comp">Компоненты</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#barista">Бариста и пост</a><a href="#adm-login">Кабинет: вход</a><a href="#adm-game">Кабинет: обзор и игра</a><a href="#adm-calc">Калькулятор</a><a href="#adm-states">Кабинет: ошибки</a><a href="#adm-mobile">Кабинет: телефон</a><a href="#adapt">Адаптив</a>
+  <div class="seg" role="group" aria-label="Раздел холста"><button type="button" data-set-area="client" aria-pressed="true">Клиент</button><button type="button" data-set-area="admin" aria-pressed="false">Админ</button></div>
+  <nav class="cv-nav" data-nav="client" aria-label="Экраны клиента">
+    <a href="#found">Основы</a><a href="#comp">Компоненты</a><a href="#moon">Луна</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#adapt">Адаптив</a>
+  </nav>
+  <nav class="cv-nav" data-nav="admin" aria-label="Экраны админа">
+    <a href="#found">Основы</a><a href="#comp">Компоненты</a><a href="#adm-matrix">С телефона</a><a href="#adm-counter">Стойка</a><a href="#adm-login">Вход</a><a href="#adm-game">Обзор и игра</a><a href="#adm-calc">Калькулятор</a><a href="#adm-sys">Система</a><a href="#adm-states">Ошибки</a><a href="#adm-mobile">Телефон</a><a href="#adm-widths">Ширины</a><a href="#barista">Пост для ВК</a>
   </nav>
   <div class="seg" aria-label="Анимации"><button type="button" data-set-motion="on" aria-pressed="true">Анимации</button><button type="button" data-set-motion="off" aria-pressed="false">Без</button></div>
 </header>
@@ -66,7 +73,7 @@
 <main class="cv-main">
 
 <!-- ═════════ ОСНОВЫ ═════════ -->
-<section class="board" id="found">
+<section class="board" id="found" data-area="both">
   <div class="board__head"><h2 class="t-h1">Основы</h2><p>Всё берётся из <code>tokens.css</code>. Тёмная тема основная: как логотип, чёрный фон и золото. Светлая тема («День») пока отключена: переключателя нет, значения сохранены в <code>tokens.css</code> и вернутся одной правкой. Мобильная версия главная: колонка до 480 px по центру на широких экранах.</p></div>
   <div class="grid">
     <div class="panel"><h3>Бренд (из логотипа)</h3>
@@ -111,7 +118,7 @@
 </section>
 
 <!-- ═════════ ЛУНА ═════════ -->
-<section class="board" id="moon">
+<section class="board" id="moon" data-area="client">
   <div class="board__head"><h2 class="t-h1">Луна</h2><p>Главный герой. Золотой диск с кратерами, как «О» в логотипе. Рисуется кодом (<code>moon.js</code>), поэтому фаза любая от 0 до 100 %, а не восемь картинок. В игре 8 фаз по визитам сезона; светится и «дышит».</p></div>
   <div class="grid">
     <div class="panel" style="flex-basis:100%"><h3>Восемь фаз личной Луны</h3>
@@ -129,7 +136,7 @@
 </section>
 
 <!-- ═════════ КОМПОНЕНТЫ ═════════ -->
-<section class="board" id="comp">
+<section class="board" id="comp" data-area="both">
   <div class="board__head"><h2 class="t-h1">Компоненты и состояния</h2><p>У каждого: обычное, наведение (только мышь), нажатие, фокус с клавиатуры, недоступно, идёт действие, готово, ошибка. Подписи под образцами показывают состояние.</p></div>
 
   <div class="grid">
@@ -226,7 +233,7 @@
 </section>
 
 <!-- ═════════ ЭКРАНЫ ═════════ -->
-<section class="board" id="screens">
+<section class="board" id="screens" data-area="client">
   <div class="board__head"><h2 class="t-h1">Экраны игры</h2><p>Телефон 390 px, тёмная тема. Прокручивается внутри рамки. Тап по нижней панели переключает вкладку (только подсветка).</p></div>
   <div class="grid">
 
@@ -304,7 +311,7 @@
 </section>
 
 <!-- ═════════ КАСАНИЕ МЕТКИ ═════════ -->
-<section class="board" id="tap">
+<section class="board" id="tap" data-area="client">
   <div class="board__head"><h2 class="t-h1">Касание метки: все исходы</h2><p>Каждый исход из таблицы спецификации (раздел 8) имеет экран. Тон разный: успех празднуем, «уже было» не ругаем, ошибку объясняем и говорим, что делать.</p></div>
   <div class="grid">
     <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="col" style="position:relative;justify-items:center;text-align:center" id="success-host">
@@ -331,7 +338,7 @@
 </section>
 
 <!-- ═════════ ОШИБКИ И СБОИ ═════════ -->
-<section class="board" id="service">
+<section class="board" id="service" data-area="client">
   <div class="board__head"><h2 class="t-h1">Ошибки и «что-то сломалось»</h2><p>Принцип: гость всегда понимает три вещи — что случилось, потерял ли он что-то и что делать. Технический код маленьким шрифтом для меня. Тон спокойный, с лёгкой лунной шуткой там, где ничего не потеряно.</p></div>
   <div class="grid">
 
@@ -365,7 +372,7 @@
 </section>
 
 <!-- ═════════ ЗАГРУЗКА ═════════ -->
-<section class="board" id="loading">
+<section class="board" id="loading" data-area="client">
   <div class="board__head"><h2 class="t-h1">Загрузка</h2><p>Первый запуск: лунный лоадер (быстро и по бренду). Дальше: скелетоны повторяют форму экрана, чтобы ничего не прыгало. Кнопки показывают занятость внутри себя. Ждать больше 8 секунд — показываем «Долго отвечаем» и кнопку повтора.</p></div>
   <div class="grid">
     <div class="phone-cell"><div class="phone sky"><div class="app"><main class="scroll scroll--center"><div class="loader"><div class="moon-wrap"><span data-loader="96"></span></div><h1 class="t-script" style="font-size:var(--fs-28)">Ищем твою Луну<span class="loader__dots"></span></h1></div></main></div></div><span class="lbl">Загрузка приложения</span></div>
@@ -389,7 +396,7 @@
 </section>
 
 <!-- ═════════ ЖИВОЙ ИНТЕРФЕЙС ═════════ -->
-<section class="board" id="delight">
+<section class="board" id="delight" data-area="client">
   <div class="board__head"><h2 class="t-h1">Живой интерфейс и «приколюхи»</h2><p>Движение объясняет, а не мешает: награды хлопают пружинкой, число растёт, штамп «ставится» с кольцом, метка пульсирует волнами. Всё уважает «уменьшить движение».</p></div>
   <div class="grid">
     <div class="panel sky" id="delight-burst" style="min-height:260px;position:relative"><h3>Искры (успех, новая фаза)</h3><button class="btn btn--primary" data-burst="#delight-burst">Бабах</button><p class="t-small">Звёзды разлетаются из точки нажатия и гаснут за секунду. Нажми в любом месте кнопки: искры стартуют оттуда.</p></div>
@@ -427,41 +434,33 @@
 </section>
 
 <!-- ═════════ БАРИСТА И ПОСТ ═════════ -->
-<section class="board" id="barista">
-  <div class="board__head"><h2 class="t-h1">Страница бариста и пост для ВК</h2><p>Страница бариста открывается на устройстве сотрудника. PIN вводится только тут. Она выглядит по-деловому: крупный текст, минимум украшений. Пост для ВК собирается из рейтинга, вы копируете текст.</p></div>
+<section class="board" id="barista" data-area="admin">
+  <div class="board__head"><h2 class="t-h1">Пост для ВК</h2><p>Пост собирается из рейтинга; владелец копирует текст. Страницы бариста («Стойка») теперь в разделе «Стойка бариста».</p></div>
   <div class="grid">
-    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h3">Бариста</h1><span class="tag"><svg class="ic ic--sm"><use href="#i-lock"/></svg>только для сотрудников</span></header>
-      <main class="scroll"><div class="col"><p class="t-body t-muted">Введи PIN. Сессия действует 12 часов.</p><div class="code-slots"><div class="code-slot is-filled">•</div><div class="code-slot is-filled">•</div><div class="code-slot is-filled">•</div><div class="code-slot is-active"></div><div class="code-slot"></div><div class="code-slot"></div></div><button class="btn btn--primary btn--lg btn--block">Войти</button></div></main></div></div><span class="lbl">Вход бариста (PIN, 6 цифр)</span></div>
-
-    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h3">Бариста</h1><button class="btn btn--ghost btn--sm">Выйти</button></header>
-      <main class="scroll"><div class="col"><div class="field"><span class="field__label">Код заявки гостя</span><div class="code-slots"><div class="code-slot is-filled">7</div><div class="code-slot is-filled">K</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">Q</div></div></div>
-        <div class="card card--glow" style="display:grid;gap:var(--sp-3)"><div style="display:flex;gap:var(--sp-3);align-items:center"><span data-avatar="4"></span><div class="row__main"><strong class="t-h3 t-clip">МедовыйКот</strong><span class="t-small">Орион · фаза 8</span></div></div><div class="divider"></div><div class="demo"><svg class="ic" style="color:var(--accent)"><use href="#i-gift"/></svg><strong>Награда: напиток до 300 ₽</strong></div><p class="t-small">Заявка ждёт ещё 2:10. Выдавай вместе с покупкой.</p></div>
-        <div class="demo"><button class="btn btn--primary btn--lg" style="flex:1">Выдать</button><button class="btn btn--secondary btn--lg">Отклонить</button></div>
-        <button class="btn btn--secondary btn--block"><svg class="ic"><use href="#i-qr"/></svg>Код визита для гостя без NFC</button>
-        <p class="t-small" style="color:var(--warning)">Не показывай этот экран гостям.</p></div></main></div></div><span class="lbl">Выдача награды</span></div>
-
-    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><header class="topbar"><h1 class="t-h3">Код визита</h1></header><main class="scroll scroll--center"><div class="col" style="text-align:center;justify-items:center"><p class="t-small">Назови гостю этот код. Он действует один раз.</p><div class="reward__code" style="font-size:var(--fs-36)">482 917</div><div class="demo"><svg class="ic"><use href="#i-clock"/></svg><span class="timer" data-countdown="47">0:47</span></div><div class="progress" style="width:100%"><i style="--w:78%"></i></div></div></main></div></div><span class="lbl">Одноразовый код визита (60 с)</span></div>
-
-    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art"><svg class="ic ic--lg"><use href="#i-lock"/></svg></div><h1 class="t-h2">Выдача приостановлена</h1><p class="t-small t-balance">Слишком много неверных вводов. Выдача и коды визита заблокированы до смены PIN. Свяжись с разработчиком.</p><span class="state__code">E-PIN-LOCK</span></div></main></div></div><span class="lbl">Блокировка по всплеску ошибок</span></div>
-
-    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-alert"/></svg></div><h1 class="t-h2">Код не найден</h1><p class="t-small t-balance">Проверь код на экране гостя. Заявка могла истечь.</p><div class="state__actions"><button class="btn btn--primary">Ввести снова</button></div></div></main></div></div><span class="lbl">Неверный код / истёкшая заявка</span></div>
-
     <div class="phone-cell"><div class="post" style="width:390px;max-width:100%"><h3>Топ недели · Луна Кофе</h3><p class="t-script" style="color:var(--moon-300)">кто ближе всех к полнолунию</p><ol><li><b>1.</b> МедовыйКот <span style="margin-left:auto">★ 482</span></li><li><b>2.</b> Лунная_Соня <span style="margin-left:auto">★ 455</span></li><li><b>3.</b> Кофе_и_Звёзды <span style="margin-left:auto">★ 431</span></li><li><b>4.</b> Орионыч <span style="margin-left:auto">★ 397</span></li><li><b>5.</b> ТёмнаяЖарка <span style="margin-left:auto">★ 388</span></li></ol><p style="font-size:var(--fs-12);opacity:.7">Созвездие недели: Лебедь · Играй: ссылка в шапке группы</p><div class="demo"><button class="btn btn--primary btn--sm"><svg class="ic ic--sm"><use href="#i-copy"/></svg>Скопировать текст</button></div></div><span class="lbl">Топ недели для поста (только те, кто включил показ)</span></div>
   </div>
 </section>
 
 <!-- ═════════ АДАПТИВ ═════════ -->
-<section class="board" id="adm-login"></section>
+<section class="board" id="adm-matrix" data-area="admin"></section>
 
-<section class="board" id="adm-game"></section>
+<section class="board" id="adm-counter" data-area="admin"></section>
 
-<section class="board" id="adm-calc"></section>
+<section class="board" id="adm-login" data-area="admin"></section>
 
-<section class="board" id="adm-states"></section>
+<section class="board" id="adm-game" data-area="admin"></section>
 
-<section class="board" id="adm-mobile"></section>
+<section class="board" id="adm-calc" data-area="admin"></section>
 
-<section class="board" id="adapt">
+<section class="board" id="adm-sys" data-area="admin"></section>
+
+<section class="board" id="adm-states" data-area="admin"></section>
+
+<section class="board" id="adm-mobile" data-area="admin"></section>
+
+<section class="board" id="adm-widths" data-area="admin"></section>
+
+<section class="board" id="adapt" data-area="client">
   <div class="board__head"><h2 class="t-h1">Адаптив и крайние случаи</h2><p>Проверяю 320, 390, 768, 1100, 1440. На широких экранах колонка 480 px по центру, по бокам небо. Показаны 320 и 768, длинный ник и большие числа.</p></div>
   <div class="grid">
     <div class="phone-cell"><div class="phone phone--320 sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-draco)"><span class="chip__dot"></span>Дракон</span><span class="t-cap">Сезон 3 · день 12</span></header><main class="scroll"><div class="col"><section class="hero"><div data-moon=".625" data-live data-size="140"></div><h1 class="t-h1">Растущая луна</h1></section><div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>12 480</span><span class="t-small">звёзд</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>7/8</span><span class="t-small">штампов</span></div></div><div class="card"><div class="stamps"><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-full"></span><span class="stamp is-reward"></span></div></div><div class="row row--me"><span class="row__rank">128</span><span data-avatar="9" data-size="sm"></span><div class="row__main"><span class="t-clip"><strong>КофейныйКосмонав</strong></span><span class="t-small t-clip">Дракон · очень длинное название созвездия-мечты</span></div><span class="row__score t-num"><svg class="ic ic--sm"><use href="#i-star"/></svg>12 480</span></div></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">320 px: длинный ник, большие числа</span></div>
@@ -509,6 +508,16 @@
   // Шапка: подложка только когда страницу прокрутили
   const top = $('.cv-top'), stick = () => top.classList.toggle('is-stuck', scrollY > 8);
   addEventListener('scroll', stick, { passive: true }); stick();
+  // Маршрутизация «клиент / админ»: хэш #admin, #client или #id раздела
+  const setArea = a => { document.documentElement.dataset.area = a; $$('[data-set-area]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setArea === a)); };
+  const route = () => {
+    const h = decodeURIComponent(location.hash.slice(1)), el = h && document.getElementById(h);
+    if (h === 'admin' || h === 'client') { setArea(h); scrollTo(0, 0); return; }
+    if (el && el.dataset.area && el.dataset.area !== 'both') setArea(el.dataset.area);
+    if (el) requestAnimationFrame(() => el.scrollIntoView());
+  };
+  $$('[data-set-area]').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.setArea; }));
+  addEventListener('hashchange', route); route();
   // Шапка экрана внутри телефона: подложка только когда содержимое уехало под неё
   $$('.app > .topbar').forEach(bar => { const sc = bar.parentElement.querySelector('.scroll'); if (sc) { const f = () => bar.classList.toggle('is-stuck', sc.scrollTop > 8); sc.addEventListener('scroll', f, { passive: true }); f(); } });
 

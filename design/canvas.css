@@ -88,3 +88,7 @@ body { min-width: 320px; }
 .skel-row > div:last-child { flex: 1; display: grid; gap: var(--sp-2); }
 .long-demo { max-width: 100%; }
 @media (min-width: 1041px) { .cv-main { padding-inline: var(--sp-8); } }
+
+/* Маршрутизация «клиент / админ»: показываются разделы выбранной области и общие */
+:root[data-area="client"] [data-area="admin"], :root[data-area="admin"] [data-area="client"] { display: none !important; }
+:root[data-area="client"] .cv-nav[data-nav="admin"], :root[data-area="admin"] .cv-nav[data-nav="client"] { display: none; }
