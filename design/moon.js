@@ -126,7 +126,7 @@
         if (taps >= 5) {
           taps = 0;
           moon.classList.remove('is-winking'); void moon.getBoundingClientRect(); moon.classList.add('is-winking');
-          setTimeout(() => { moon.classList.remove('is-winking'); pips.forEach(p => p.classList.remove('is-on')); }, 2900);
+          setTimeout(() => { moon.classList.remove('is-winking'); pips.forEach(p => p.classList.remove('is-on')); }, 3400);
           burst(b, 14, { x: e.clientX, y: e.clientY });
           const th = document.getElementById('toast-host'); if (th) toast(th, 'info', 'Луна подмигнула', 'Тайный знак для своих.');
         } else idle = setTimeout(() => { taps = 0; pips.forEach(p => p.classList.remove('is-on')); }, 1500);

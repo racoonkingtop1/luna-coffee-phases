@@ -7,7 +7,9 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="system.css">
 <link rel="stylesheet" href="canvas.css">
+<link rel="stylesheet" href="admin.css">
 <script src="moon.js" defer></script>
+<script src="admin.js" defer></script>
 </head>
 <body>
 
@@ -37,14 +39,27 @@
   <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.500 6a4 4 0 0 0 4.900 4.900L20 11l-9 9a2.100 2.100 0 0 1-3-3l9-9Z"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10 6.200A9 9 0 0 1 12 6c5 0 8.500 4 9.500 6a14 14 0 0 1-3 3.500M6.500 7.500A14 14 0 0 0 2.500 12c1 2 4.500 6 9.500 6 1.200 0 2.300-.3 3.300-.7"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1v-8Z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3.500 7.500 12 3l8.500 4.500v9L12 21l-8.500-4.500v-9ZM3.500 7.500 12 12l8.500-4.500M12 12v9"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4ZM5 17a3 3 0 0 1 3-3h11M9 8h6"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8L3 12Z"/><circle cx="7.500" cy="8.500" r="1.200"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-chart2" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-9M15 6h6v6"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l4 4v3h-8"/><circle cx="7" cy="18" r="2"/><circle cx="17.500" cy="18" r="2"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 12l2 2 4-4M9 18h6"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><path d="M3 4h3l2.500 11h10L21 8H7"/><circle cx="9.500" cy="19" r="1.500"/><circle cx="17" cy="19" r="1.500"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.500 6.500l4 4"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></symbol>
 </svg>
 
 <header class="cv-top">
   <h1>Луна Кофе · дизайн-система</h1>
   <nav class="cv-nav" aria-label="Разделы холста">
-    <a href="#found">Основы</a><a href="#moon">Луна</a><a href="#comp">Компоненты</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#barista">Бариста и пост</a><a href="#adapt">Адаптив</a>
+    <a href="#found">Основы</a><a href="#moon">Луна</a><a href="#comp">Компоненты</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#barista">Бариста и пост</a><a href="#adm-login">Кабинет: вход</a><a href="#adm-game">Кабинет: обзор и игра</a><a href="#adm-calc">Калькулятор</a><a href="#adm-states">Кабинет: ошибки</a><a href="#adm-mobile">Кабинет: телефон</a><a href="#adapt">Адаптив</a>
   </nav>
-  <div class="seg" aria-label="Тема"><button type="button" data-set-theme="dark" aria-pressed="true">Ночь</button><button type="button" data-set-theme="light" aria-pressed="false">День</button></div>
   <div class="seg" aria-label="Анимации"><button type="button" data-set-motion="on" aria-pressed="true">Анимации</button><button type="button" data-set-motion="off" aria-pressed="false">Без</button></div>
 </header>
 
@@ -52,7 +67,7 @@
 
 <!-- ═════════ ОСНОВЫ ═════════ -->
 <section class="board" id="found">
-  <div class="board__head"><h2 class="t-h1">Основы</h2><p>Всё берётся из <code>tokens.css</code>. Тёмная тема основная: как логотип, чёрный фон и золото. Светлая тема («День») нужна для яркого света и для тех, у кого так выбрано в системе. Мобильная версия главная: колонка до 480 px по центру на широких экранах.</p></div>
+  <div class="board__head"><h2 class="t-h1">Основы</h2><p>Всё берётся из <code>tokens.css</code>. Тёмная тема основная: как логотип, чёрный фон и золото. Светлая тема («День») пока отключена: переключателя нет, значения сохранены в <code>tokens.css</code> и вернутся одной правкой. Мобильная версия главная: колонка до 480 px по центру на широких экранах.</p></div>
   <div class="grid">
     <div class="panel"><h3>Бренд (из логотипа)</h3>
       <div class="swatches">
@@ -436,6 +451,16 @@
 </section>
 
 <!-- ═════════ АДАПТИВ ═════════ -->
+<section class="board" id="adm-login"></section>
+
+<section class="board" id="adm-game"></section>
+
+<section class="board" id="adm-calc"></section>
+
+<section class="board" id="adm-states"></section>
+
+<section class="board" id="adm-mobile"></section>
+
 <section class="board" id="adapt">
   <div class="board__head"><h2 class="t-h1">Адаптив и крайние случаи</h2><p>Проверяю 320, 390, 768, 1100, 1440. На широких экранах колонка 480 px по центру, по бокам небо. Показаны 320 и 768, длинный ник и большие числа.</p></div>
   <div class="grid">
@@ -484,6 +509,8 @@
   // Шапка: подложка только когда страницу прокрутили
   const top = $('.cv-top'), stick = () => top.classList.toggle('is-stuck', scrollY > 8);
   addEventListener('scroll', stick, { passive: true }); stick();
+  // Шапка экрана внутри телефона: подложка только когда содержимое уехало под неё
+  $$('.app > .topbar').forEach(bar => { const sc = bar.parentElement.querySelector('.scroll'); if (sc) { const f = () => bar.classList.toggle('is-stuck', sc.scrollTop > 8); sc.addEventListener('scroll', f, { passive: true }); f(); } });
 
   // Повторы анимаций
   $$('[data-replay]').forEach(b => b.addEventListener('click', () => { const t = $(b.dataset.replay); t.classList.remove(b.dataset.cls); void t.offsetWidth; t.classList.add(b.dataset.cls); }));

@@ -4,6 +4,8 @@ body { min-width: 320px; }
    Подложка и размытие появляются, только когда содержимое начинает ездить под ней (.is-stuck). */
 .cv-top { position: sticky; top: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--gutter); background: transparent; border-bottom: 1px solid transparent; transition: background var(--dur-base), border-color var(--dur-base), box-shadow var(--dur-base); }
 .cv-top.is-stuck { background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom-color: var(--border); box-shadow: var(--shadow-1); }
+@media (min-width: 721px) { .cv-top > .seg > button { padding: 0 var(--sp-3); } }
+@media (max-width: 720px) { .cv-top { gap: var(--sp-2); } .cv-top h1 { font-size: var(--fs-14); flex: 1 1 100%; } .cv-nav { order: 3; flex: 1 1 100%; } }
 .cv-top h1 { font: 800 var(--fs-18)/1 var(--font-display); text-transform: uppercase; letter-spacing: .04em; margin-right: auto; }
 .cv-nav { display: flex; gap: var(--sp-1); overflow-x: auto; max-width: 100%; scrollbar-width: none; }
 .cv-nav a { white-space: nowrap; padding: 0 var(--sp-3); min-height: var(--tap); display: inline-flex; align-items: center; border-radius: var(--r-pill); text-decoration: none; color: var(--text-muted); font-size: var(--fs-14); font-weight: 600; }
@@ -38,7 +40,7 @@ body { min-width: 320px; }
 .phone { --pw: 390px; position: relative; width: var(--pw); max-width: 100%; height: 780px; border-radius: 36px; border: 1px solid var(--border-strong); overflow: hidden; box-shadow: var(--shadow-3); display: flex; flex-direction: column; background: var(--bg); }
 .phone--320 { --pw: 320px; } .phone--768 { --pw: 768px; height: 780px; } .phone--short { height: 560px; }
 .app { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--gutter) var(--sp-6); display: grid; gap: var(--sp-5); align-content: start; scrollbar-width: none; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: calc(56px + var(--sp-2)) var(--gutter) var(--sp-6); display: grid; gap: var(--sp-5); align-content: start; scrollbar-width: none; }
 .scroll--center { align-content: center; justify-items: center; text-align: center; }
 .col { width: 100%; max-width: var(--col-max); margin: 0 auto; display: grid; gap: var(--sp-5); }
 .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; z-index: var(--z-modal); }
