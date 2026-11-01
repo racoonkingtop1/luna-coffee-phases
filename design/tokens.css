@@ -111,6 +111,22 @@
   :root { --tap: 32px; }
 }
 
+/* ── Размеры элементов управления: четыре ступени, высота растёт вместе с зоной нажатия ──
+   sm 32/44 · md 40/52 · lg 48/56 · xl 56/64 (мышь/сенсор). Внутри ступени иконка, шрифт, отступы и зазор меняются вместе. */
+:root, .adm--touch-1, .adm > * {
+  --ctl-sm: var(--tap);
+  --ctl-md: calc(var(--tap) + 8px);
+  --ctl-lg: max(48px, calc(var(--tap) + 12px));
+  --ctl-xl: max(56px, calc(var(--tap) + 20px));
+}
+
+/* ── Полоса прокрутки: тонкая, неброская, в цветах темы ── */
+:root {
+  --scroll-size: 8px;
+  --scroll-thumb: color-mix(in srgb, var(--text-faint) 38%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent-text) 70%, transparent);
+}
+
 /* ── Светлая тема («день»): по выбору гостя или по системе ── */
 :root[data-theme="light"] {
   color-scheme: light;
