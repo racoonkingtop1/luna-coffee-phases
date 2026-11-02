@@ -18,6 +18,8 @@
 .adm__nav[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
 .adm__nav:focus-visible, .adm__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .adm__nav .badge { margin-left: auto; }
+.adm__acct { display: grid; gap: var(--sp-2); margin-top: auto; padding-top: var(--sp-4); border-top: 1px solid var(--border); }
+.adm__acct .who { padding: var(--sp-2) var(--sp-3); }
 .adm__tabs { display: grid; grid-template-columns: repeat(5, 1fr); padding: var(--sp-1) var(--sp-1) calc(var(--sp-1) + env(safe-area-inset-bottom, 0px)); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--border); position: relative; z-index: 3; }
 .adm__tab { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: max(56px, var(--tap)); padding: 0; background: none; border: 0; color: var(--text-faint); font: 600 var(--fs-12)/1.1 var(--font-body); cursor: pointer; border-radius: var(--r-md); }
 .adm__tab .ic { width: 24px; height: 24px; }

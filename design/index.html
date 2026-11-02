@@ -65,7 +65,7 @@
     <a href="#found">Основы</a><a href="#comp">Компоненты</a><a href="#moon">Луна</a><a href="#screens">Экраны</a><a href="#tap">Касание метки</a><a href="#service">Ошибки и сбои</a><a href="#loading">Загрузка</a><a href="#delight">Живой интерфейс</a><a href="#adapt">Адаптив</a>
   </nav>
   <nav class="cv-nav" data-nav="admin" aria-label="Экраны админа">
-    <a href="#found">Основы</a><a href="#comp">Компоненты</a><a href="#adm-matrix">С телефона</a><a href="#adm-counter">Стойка</a><a href="#adm-login">Вход</a><a href="#adm-game">Обзор и игра</a><a href="#adm-calc">Калькулятор</a><a href="#adm-sys">Система</a><a href="#adm-states">Ошибки</a><a href="#adm-mobile">Телефон</a><a href="#adm-widths">Ширины</a><a href="#barista">Пост для ВК</a>
+    <a href="#found">Основы</a><a href="#comp">Компоненты</a><a href="#adm-matrix">С телефона</a><a href="#adm-counter">Стойка</a><a href="#adm-login">Вход</a><a href="#adm-game">Обзор и игра</a><a href="#adm-calc">Калькулятор</a><a href="#adm-junction">Стык</a><a href="#adm-sys">Система</a><a href="#adm-states">Ошибки</a><a href="#adm-mobile">Телефон</a><a href="#adm-widths">Ширины</a><a href="#barista">Пост для ВК</a>
   </nav>
   <div class="seg" aria-label="Анимации"><button type="button" data-set-motion="on" aria-pressed="true">Анимации</button><button type="button" data-set-motion="off" aria-pressed="false">Без</button></div>
 </header>
@@ -308,7 +308,7 @@
         <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>58</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>8<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
         <button class="btn btn--primary btn--lg btn--block"><svg class="ic"><use href="#i-gift"/></svg>Получить награду</button>
         <p class="t-small" style="text-align:center">Награда выдаётся бариста вместе с покупкой</p>
-      </div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">5 · Моя Луна (визит засчитан, награда готова)</span></div>
+      </div></main><nav class="tabbar" data-tabbar="home" data-badge></nav></div></div><span class="lbl">5 · Моя Луна (визит засчитан, награда готова)</span></div>
 
     <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><h1 class="t-h2">Рейтинг</h1><div class="seg"><button type="button" aria-pressed="true">Сезон</button><button type="button" aria-pressed="false">Неделя</button></div></header>
       <main class="scroll"><div class="col"><div class="card card--glass" id="rating-list" style="padding:var(--sp-2)"></div></div></main><nav class="tabbar" data-tabbar="trophy"></nav></div></div><span class="lbl">6 · Рейтинг (твоё место закреплено)</span></div>
@@ -460,6 +460,68 @@
   </div>
 </section>
 
+<!-- ═════════ СТЫК: ИТОГИ ЗАЯВКИ, БЛОК, НИК, СЕЗОН ═════════ -->
+<section class="board" id="junction" data-area="client">
+  <div class="board__head"><h2 class="t-h1">Награда и профиль: что гость видит после действий бариста и владельца</h2><p>Раздел 14 спецификации. Гость узнаёт итог заявки сам (опрос раз в 2 секунды), причину отклонения не видит. Блок и сброс ника показываются спокойно, без обвинений.</p></div>
+  <div class="grid">
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--ok"><div class="state__art"><svg class="ic ic--lg"><use href="#i-gift"/></svg></div><h1 class="t-h2">Награда выдана</h1><p class="t-small t-balance">Приятного кофе! Штампы потрачены, копим заново: 0 из 8.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">Заявка: награда выдана (экран сам сменился)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-alert"/></svg></div><h1 class="t-h2">Бариста не смог выдать награду</h1><p class="t-small t-balance">Штампы целы: 8 из 8. Подойди к бариста и спроси, что случилось.</p><div class="state__actions"><button class="btn btn--primary">Понятно</button></div></div></main></div></div><span class="lbl">Заявка: отклонена (причину гость не видит)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><div class="banner banner--offline"><svg class="ic"><use href="#i-wifi-off"/></svg>Нет связи. Проверяю заявку, как только появится сеть</div><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Награда</h1><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><div class="card card--glow reward"><span data-avatar="4" data-size="lg"></span><p class="t-cap">Покажи бариста</p><div class="reward__code">7K2Q</div><div class="demo"><span class="spinner"></span><span class="t-small">Проверяю…</span></div></div>
+        <div class="card"><p class="t-small">Штампы не меняются, пока сервер не ответил. Закрыл приложение? Итог покажем при следующем открытии.</p></div></div></main></div></div><span class="lbl">Заявка: ждём итог без сети</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header>
+      <main class="scroll"><div class="col"><section class="hero"><div data-moon=".5" data-size="140"></div><h1 class="t-h1">Полнолуние</h1></section>
+        <div class="banner banner--info" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-info"/></svg>Выдача наград на паузе. Подойди к бариста</div>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>58</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>8<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
+        <button class="btn btn--primary btn--lg btn--block" disabled><svg class="ic"><use href="#i-gift"/></svg>Получить награду</button></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Награда: выдача на паузе (всплеск неверных PIN)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header>
+      <main class="scroll"><div class="col"><section class="hero"><div data-moon=".375" data-size="140"></div><h1 class="t-h1">Растущая луна</h1></section>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>14</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>5<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
+        <button class="btn btn--secondary btn--lg btn--block" disabled><svg class="ic"><use href="#i-gift"/></svg>Награда через 3 визита</button>
+        <div class="progress" style="width:100%"><i style="--w:62%"></i></div></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Награда: штампов не хватает (кнопка серая)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-gift"/></svg></div><h1 class="t-h2">У тебя уже есть заявка</h1><p class="t-small t-balance">Покажи её бариста или отмени, чтобы создать новую.</p><div class="state__actions"><button class="btn btn--primary">Открыть заявку</button><button class="btn btn--ghost">Позже</button></div></div></main></div></div><span class="lbl">Заявка: уже есть активная</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><div class="overlay overlay--center"><div class="scrim"></div><div class="card card--glass" style="display:grid;gap:var(--sp-4)"><h2 class="t-h2">Отменить заявку?</h2><p class="t-small">Штампы сразу вернутся. Создать новую заявку можно в любой момент.</p><div class="demo" style="justify-content:flex-end"><button class="btn btn--ghost">Оставить</button><button class="btn btn--danger">Отменить заявку</button></div></div></div></div></div><span class="lbl">Заявка: подтверждение отмены</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--ok"><div class="state__art"><svg class="ic ic--lg"><use href="#i-check"/></svg></div><h1 class="t-h2">Заявка отменена</h1><p class="t-small t-balance">Штампы вернулись: 8 из 8.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">Заявка: отменена, штампы вернулись</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--error"><div class="state__art"><svg class="ic ic--lg"><use href="#i-alert"/></svg></div><h1 class="t-h2">Не удалось создать заявку</h1><p class="t-small t-balance">Штампы целы. Проверь сеть и попробуй ещё раз.</p><div class="state__actions"><button class="btn btn--primary"><svg class="ic"><use href="#i-refresh"/></svg>Повторить</button></div><span class="state__code">E-REQ-CREATE</span></div></main></div></div><span class="lbl">Заявка: не создалась (сеть, 5xx)</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span class="chip" style="--chip-c:var(--team-orion)"><span class="chip__dot"></span>Орион</span><span class="t-cap">Сезон 3 · день 12 из 29</span></header>
+      <main class="scroll"><div class="col"><section class="hero"><div data-moon=".375" data-size="140"></div><h1 class="t-h1">Растущая луна</h1></section>
+        <div class="banner banner--offline" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-lock"/></svg>Для этого профиля рейтинг и награды отключены. Если это ошибка, подойди к бариста</div>
+        <div class="stats"><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-star"/></svg>14</span><span class="t-small">звёзд в сезоне</span></div><div class="card stat"><span class="stat__v t-num"><svg class="ic"><use href="#i-cup"/></svg>5<span class="t-small">/8</span></span><span class="t-small">штампов</span></div></div>
+        <button class="btn btn--secondary btn--lg btn--block" disabled><svg class="ic"><use href="#i-gift"/></svg>Награды отключены</button></div></main><nav class="tabbar" data-tabbar="home"></nav></div></div><span class="lbl">Заблокированный игрок: главная</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-lock"/></svg></div><h1 class="t-h2">Визит записан</h1><p class="t-small t-balance">Но награды и рейтинг для этого профиля отключены. Если это ошибка, подойди к бариста.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">Заблокированный игрок: касание метки</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><span style="width:44px"></span><h1 class="t-h3">Новый ник</h1><span style="width:44px"></span></header>
+      <main class="scroll"><div class="col"><div class="banner banner--offline" style="border-radius:var(--r-md)"><svg class="ic"><use href="#i-alert"/></svg>Твой ник не подошёл. Выбери новый</div>
+        <label class="field"><span class="field__label">Ник <span class="field__counter">0/16</span></span><input class="input" placeholder="Например, ЛунныйКот"><span class="field__hint"><svg class="ic ic--sm"><use href="#i-info"/></svg>Эта смена бесплатная. Звёзды, штампы и место в рейтинге остаются.</span></label>
+        <button class="btn btn--primary btn--lg btn--block" disabled>Сохранить ник</button></div></main></div></div><span class="lbl">Ник сброшен владельцем: «Выбери новый»</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state state--warn"><div class="state__art"><svg class="ic ic--lg"><use href="#i-nfc"/></svg></div><h1 class="t-h2">Метка сейчас недоступна</h1><p class="t-small t-balance">Бариста уже знает. Попробуй чуть позже или попроси код визита.</p><div class="state__actions"><button class="btn btn--primary">Ввести код от бариста</button><button class="btn btn--ghost">К моей Луне</button></div></div></main></div></div><span class="lbl">Метка выключена владельцем</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="state__art"><svg class="ic ic--lg"><use href="#i-clock"/></svg></div><h1 class="t-h2">Сезон на паузе</h1><p class="t-small t-balance">Скоро продолжим. Штампы и звёзды на месте, дни паузы в сезон не входят.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">Сезон на паузе (ручная пауза)</span></div>
+
+    <div class="phone-cell"><div class="phone phone--short sky"><div class="app"><main class="scroll scroll--center"><div class="state"><div class="state__art"><span data-moon="0" data-size="56"></span></div><h1 class="t-h2">Сезон скоро начнётся</h1><p class="t-small t-balance">Профиль готов. Как только стартуем, приложи телефон к метке.</p><div class="state__actions"><button class="btn btn--primary">К моей Луне</button></div></div></main></div></div><span class="lbl">До первого сезона</span></div>
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Код от бариста</h1><span style="width:44px"></span></header><main class="scroll"><div class="col"><p class="t-body t-muted">Нет NFC или метка не читается? Попроси бариста назвать код визита.</p><div class="field"><span class="field__label">Код из 6 цифр</span><div class="code-slots"><div class="code-slot is-filled">4</div><div class="code-slot is-filled">8</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">9</div><div class="code-slot is-active"></div><div class="code-slot"></div></div></div><button class="btn btn--primary btn--lg btn--block">Засчитать визит</button></div></main></div></div><span class="lbl">Код визита: ввод</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Код от бариста</h1><span style="width:44px"></span></header><main class="scroll"><div class="col"><p class="t-body t-muted">Нет NFC или метка не читается? Попроси бариста назвать код визита.</p><div class="field is-error"><span class="field__label">Код из 6 цифр</span><div class="code-slots"><div class="code-slot is-filled">4</div><div class="code-slot is-filled">8</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">9</div><div class="code-slot is-filled">1</div><div class="code-slot is-filled">5</div></div><span class="field__hint"><svg class="ic ic--sm"><use href="#i-alert"/></svg>Код не подошёл. Осталось 2 попытки</span></div><button class="btn btn--primary btn--lg btn--block">Засчитать визит</button></div></main></div></div><span class="lbl">Код визита: неверный</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Код от бариста</h1><span style="width:44px"></span></header><main class="scroll"><div class="col"><p class="t-body t-muted">Нет NFC или метка не читается? Попроси бариста назвать код визита.</p><div class="field is-error"><span class="field__label">Код из 6 цифр</span><div class="code-slots"><div class="code-slot is-filled">4</div><div class="code-slot is-filled">8</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">9</div><div class="code-slot is-filled">1</div><div class="code-slot is-filled">5</div></div><span class="field__hint"><svg class="ic ic--sm"><use href="#i-clock"/></svg>Слишком много попыток. Подожди 4:32</span></div><button class="btn btn--primary btn--lg btn--block" disabled>Засчитать визит</button></div></main></div></div><span class="lbl">Код визита: пауза 5 минут</span></div>
+
+    <div class="phone-cell"><div class="phone sky"><div class="app"><header class="topbar"><button class="btn btn--ghost btn--icon" aria-label="Назад"><svg class="ic" style="transform:scaleX(-1)"><use href="#i-chev"/></svg></button><h1 class="t-h3">Код от бариста</h1><span style="width:44px"></span></header><main class="scroll"><div class="col"><p class="t-body t-muted">Нет NFC или метка не читается? Попроси бариста назвать код визита.</p><div class="field is-error"><span class="field__label">Код из 6 цифр</span><div class="code-slots"><div class="code-slot is-filled">4</div><div class="code-slot is-filled">8</div><div class="code-slot is-filled">2</div><div class="code-slot is-filled">9</div><div class="code-slot is-filled">1</div><div class="code-slot is-filled">5</div></div><span class="field__hint"><svg class="ic ic--sm"><use href="#i-alert"/></svg>Код истёк. Попроси бариста новый</span></div><button class="btn btn--primary btn--lg btn--block">Засчитать визит</button></div></main></div></div><span class="lbl">Код визита: истёк</span></div>
+
+  </div>
+</section>
+
 <!-- ═════════ БАРИСТА И ПОСТ ═════════ -->
 <section class="board" id="barista" data-area="admin">
   <div class="board__head"><h2 class="t-h1">Пост для ВК</h2><p>Пост собирается из рейтинга; владелец копирует текст. Страницы бариста («Стойка») теперь в разделе «Стойка бариста».</p></div>
@@ -478,6 +540,8 @@
 <section class="board" id="adm-game" data-area="admin"></section>
 
 <section class="board" id="adm-calc" data-area="admin"></section>
+
+<section class="board" id="adm-junction" data-area="admin"></section>
 
 <section class="board" id="adm-sys" data-area="admin"></section>
 
@@ -508,7 +572,7 @@
   const TABS = [['home', 'i-moon', 'Луна'], ['trophy', 'i-trophy', 'Рейтинг'], ['const', 'i-const', 'Созвездия'], ['gift', 'i-gift', 'Награда'], ['user', 'i-user', 'Профиль']];
   $$('[data-tabbar]').forEach(n => {
     n.classList.add('tabbar'); n.setAttribute('aria-label', 'Разделы игры');
-    n.innerHTML = TABS.map(t => `<button class="tab" type="button" ${t[0] === n.dataset.tabbar ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${t[1]}"/></svg>${t[2]}${t[0] === 'gift' ? '<span class="badge">1</span>' : ''}</button>`).join('');
+    n.innerHTML = TABS.map(t => `<button class="tab" type="button" ${t[0] === n.dataset.tabbar ? 'aria-current="page"' : ''}><svg class="ic"><use href="#${t[1]}"/></svg>${t[2]}${t[0] === 'gift' && n.hasAttribute('data-badge') ? '<span class="badge">1</span>' : ''}</button>`).join('');
   });
 
   // Рейтинг
