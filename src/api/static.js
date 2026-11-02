@@ -16,6 +16,9 @@ export function createStatic(root) {
   const files = {
     '/': ['public/index.html', 'text/html; charset=utf-8'],
     '/t': ['public/index.html', 'text/html; charset=utf-8'],
+    '/stand': ['public/stand.html', 'text/html; charset=utf-8'],
+    '/stand.js': ['public/stand.js'], '/stand.css': ['public/stand.css'],
+    '/ds/admin.css': ['design/admin.css'],
     '/app.js': ['public/app.js'], '/app.css': ['public/app.css'],
     '/sw.js': ['public/sw.js'], '/manifest.webmanifest': ['public/manifest.webmanifest'],
     '/ds/tokens.css': ['design/tokens.css'], '/ds/system.css': ['design/system.css'], '/ds/moon.js': ['design/moon.js'],

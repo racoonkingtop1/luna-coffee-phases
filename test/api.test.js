@@ -94,11 +94,35 @@ test('код привязки одноразовый', async () => {
 test('5 неверных PIN закрывают вход бариста на 15 минут', async () => {
   const { call, clock, setup } = await start();
   const { b, device } = await setup();
-  for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } })).status, 401);
+  for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } })).status, 401);
+  const fifth = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } });
+  assert.deepEqual([fifth.status, fifth.json.error, fifth.json.waitMs], [429, 'locked', 15 * MIN]);
   const locked = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } });
   assert.deepEqual([locked.status, locked.json.error], [429, 'locked']);
   clock.t += 15 * MIN + 1;
   assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).status, 200);
+});
+
+test('неверный PIN сообщает, сколько попыток осталось; выход закрывает сессию', async () => {
+  const { call, setup } = await start();
+  const { b, device, stand } = await setup();
+  const bad = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } });
+  assert.deepEqual([bad.status, bad.json.error, bad.json.left], [401, 'bad-pin', 4]);
+  assert.equal((await call('GET', '/api/stand/requests', { token: stand })).status, 200);
+  assert.equal((await call('POST', '/api/stand/logout', { token: stand })).status, 200);
+  assert.equal((await call('GET', '/api/stand/requests', { token: stand })).status, 401);
+});
+
+test('список «Ждут штамп» показывает ник и штампы на карте; причина отклонения хранится, гостю не видна', async () => {
+  const { call, setup, db } = await start();
+  const { stand, guest } = await setup();
+  const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
+  const list = (await call('GET', '/api/stand/requests', { token: stand })).json.requests;
+  assert.deepEqual(list.map(r => [r.id, r.cardStamps]), [[id, 0]]);
+  assert.equal(typeof list[0].nick, 'string');
+  await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'wrong-guest' } });
+  assert.equal(db.prepare('SELECT reject_reason AS r FROM stamp_requests WHERE id = ?').get(id).r, 'wrong-guest');
+  assert.equal(JSON.stringify((await call('GET', '/api/guest/request', { token: guest })).json).includes('wrong-guest'), false);
 });
 
 test('штамп раньше 30 минут — 409 с ожиданием, заявка остаётся', async () => {
@@ -116,8 +140,10 @@ test('отказ бариста, неизвестная заявка, плохи
   const { call, setup } = await start();
   const { stand, guest } = await setup();
   const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
-  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand })).status, 200);
-  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand })).status, 409);
+  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand })).json.error, 'bad-reason');
+  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'выдумка' } })).status, 400);
+  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'unpaid' } })).status, 200);
+  assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'unpaid' } })).status, 409);
   assert.equal((await call('POST', '/api/stand/requests/999/confirm', { token: stand })).status, 404);
   assert.equal((await call('POST', '/api/guest/join', { body: { nick: '' } })).status, 400);
   assert.equal((await call('GET', '/api/guest/join')).status, 405);

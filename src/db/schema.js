@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS stamp_requests (
   expires_at   INTEGER NOT NULL,
   status       TEXT NOT NULL DEFAULT 'pending',   -- pending | confirmed | rejected | expired
   decided_at   INTEGER,
-  decided_by   INTEGER
+  decided_by   INTEGER,
+  reject_reason TEXT                                  -- unpaid | wrong-guest | multi-profile | other; гость её не видит
 );
 CREATE INDEX IF NOT EXISTS stamp_requests_status ON stamp_requests(status, expires_at);
 

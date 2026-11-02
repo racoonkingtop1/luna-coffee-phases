@@ -12,6 +12,10 @@ export function openDb(path = ':memory:') {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  // База, созданная до причины отклонения, дополняется колонкой.
+  if (!db.prepare('PRAGMA table_info(stamp_requests)').all().some(c => c.name === 'reject_reason')) {
+    db.exec('ALTER TABLE stamp_requests ADD COLUMN reject_reason TEXT');
+  }
   return db;
 }
 
@@ -86,9 +90,10 @@ export function createStampRequest(db, { playerId, now }) {
 
 /** Заявки, ждущие бариста (для «Стойки»), с ником игрока. */
 export function pendingRequests(db, now) {
-  return db.prepare(`SELECT r.id, r.created_at AS createdAt, r.expires_at AS expiresAt, p.nick
+  return db.prepare(`SELECT r.id, r.created_at AS createdAt, r.expires_at AS expiresAt, p.nick, p.card_stamps AS cardStamps
     FROM stamp_requests r JOIN players p ON p.id = r.player_id
-    WHERE r.status = 'pending' AND r.expires_at > ? ORDER BY r.created_at`).all(now);
+    WHERE r.status = 'pending' AND r.expires_at > ? ORDER BY r.created_at`).all(now)
+    .map(r => ({ id: Number(r.id), createdAt: Number(r.createdAt), expiresAt: Number(r.expiresAt), nick: r.nick, cardStamps: Number(r.cardStamps) }));
 }
 
 /** Последняя заявка игрока для экрана «Жду бариста»: ждёт / подтверждена / отклонена / истекла. */
@@ -99,9 +104,11 @@ export function latestRequest(db, playerId, now) {
   return { id: Number(r.id), status, expiresAt: Number(r.expiresAt) };
 }
 
-export function rejectRequest(db, { requestId, baristaId, now }) {
-  const r = db.prepare("UPDATE stamp_requests SET status = 'rejected', decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'")
-    .run(now, baristaId ?? null, requestId);
+export const REJECT_REASONS = ['unpaid', 'wrong-guest', 'multi-profile', 'other'];
+
+export function rejectRequest(db, { requestId, baristaId, now, reason = 'other' }) {
+  const r = db.prepare("UPDATE stamp_requests SET status = 'rejected', decided_at = ?, decided_by = ?, reject_reason = ? WHERE id = ? AND status = 'pending'")
+    .run(now, baristaId ?? null, reason, requestId);
   return { ok: r.changes === 1 };
 }
 

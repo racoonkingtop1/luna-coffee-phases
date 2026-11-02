@@ -9,10 +9,10 @@ import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
-  createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest,
+  createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
 } from '../db/store.js';
 import {
-  addBarista, createPairingCode, pairDevice, deviceByToken, listBaristas, baristaLogin, sessionAuth, linkSeen, useLink,
+  addBarista, createPairingCode, pairDevice, deviceByToken, listBaristas, baristaLogin, sessionAuth, logout, linkSeen, useLink,
 } from '../db/auth.js';
 import { LINK_WINDOW_MS } from '../db/auth.js';
 import { createLimiter } from './ratelimit.js';
@@ -136,7 +136,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   route('POST', '/api/stand/login', async (req) => {
     const { baristaId, pin } = await readJson(req);
     const r = baristaLogin(db, { deviceToken: bearer(req), baristaId: Number(baristaId), pin, now: now() });
-    if (!r.ok) throw new HttpError(r.reason === 'locked' ? 429 : 401, r.reason, r.waitMs ? { waitMs: r.waitMs } : {});
+    if (!r.ok) throw new HttpError(r.reason === 'locked' ? 429 : 401, r.reason, { ...(r.waitMs ? { waitMs: r.waitMs } : {}), ...(r.left != null ? { left: r.left } : {}) });
     return { body: { token: r.token, name: r.name } };
   });
 
@@ -154,8 +154,16 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
 
   route('POST', '/api/stand/requests/:id/reject', async (req, ctx) => {
     const s = needSession(req);
-    const r = rejectRequest(db, { requestId: Number(ctx.params[0]), baristaId: s.baristaId, now: now() });
+    const { reason } = await readJson(req);
+    if (!REJECT_REASONS.includes(reason)) throw new HttpError(400, 'bad-reason');
+    const r = rejectRequest(db, { requestId: Number(ctx.params[0]), baristaId: s.baristaId, now: now(), reason });
     if (!r.ok) throw new HttpError(409, 'not-pending');
+    return { body: { ok: true } };
+  });
+
+  route('POST', '/api/stand/logout', async (req) => {
+    needSession(req);
+    logout(db, bearer(req));
     return { body: { ok: true } };
   });
 

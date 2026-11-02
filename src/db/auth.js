@@ -70,7 +70,7 @@ export function baristaLogin(db, { deviceToken, baristaId, pin, now }) {
     const fails = b.failed_pins + 1;
     const lock = fails >= MAX_FAILED_PINS ? now + PIN_LOCK_MS : null;
     db.prepare('UPDATE baristas SET failed_pins = ?, locked_until = ? WHERE id = ?').run(lock ? 0 : fails, lock, b.id);
-    return { ok: false, reason: 'bad-pin' };
+    return lock ? { ok: false, reason: 'locked', waitMs: PIN_LOCK_MS } : { ok: false, reason: 'bad-pin', left: MAX_FAILED_PINS - fails };
   }
   db.prepare('UPDATE baristas SET failed_pins = 0, locked_until = NULL WHERE id = ?').run(b.id);
   const token = newToken();

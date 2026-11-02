@@ -18,6 +18,13 @@ test('страница гостя открывается и по /, и по /t, 
   }
 });
 
+test('страница «Стойки» и её файлы раздаются', async () => {
+  const page = await get('/stand');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /connect-src 'self'/);
+  for (const p of ['/stand.js', '/stand.css', '/ds/admin.css']) assert.equal((await get(p)).status, 200, p);
+});
+
 test('иконки собираются из холста, стили и луна отдаются', async () => {
   const icons = await (await get('/ds/icons.svg')).text();
   assert.match(icons, /id="i-cup"/);
