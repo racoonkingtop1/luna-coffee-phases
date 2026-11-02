@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Луна Кофе: игра «Фазы Луны», «Стойка» бариста, калькулятор себестоимости",
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test"
   }
 }
