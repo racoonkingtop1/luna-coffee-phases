@@ -235,3 +235,22 @@
 .adm--fill .adm__main > * { flex: none; min-width: 0; }
 .field > .seg { display: grid; width: 100%; }
 .seg > button { white-space: nowrap; }
+
+/* ── Слой переходов прототипа: куда привела кнопка, мигает рамка экрана ── */
+.panel[id], .phone-cell[id] { scroll-margin-top: 96px; }
+[data-go][role="button"] { cursor: pointer; }
+[data-go][role="button"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* Уровень «мало данных» */
+.lvl--few { --c: var(--info); color: var(--info); }
+/* Сортировка таблицы: три состояния и aria-sort */
+.sorth .ic { transition: transform var(--dur-fast) var(--ease-out); opacity: .5; }
+[aria-sort="ascending"] .sorth .ic { transform: rotate(-90deg); opacity: 1; color: var(--accent-text); }
+[aria-sort="descending"] .sorth .ic { transform: rotate(90deg); opacity: 1; color: var(--accent-text); }
+[aria-sort="ascending"] .sorth, [aria-sort="descending"] .sorth { color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { .sorth .ic { transition: none; } }
+/* Счётчик на границе и показанный пароль */
+.stepin > button:disabled { opacity: .4; cursor: not-allowed; }
+.btn[aria-pressed="true"] .ic { color: var(--accent-text); }
+/* Жёлтая плашка в списке и итог внутри карточки на узком экране не растягивают рамку */
+.drawer .adm__acct { margin-top: var(--sp-3); }

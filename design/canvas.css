@@ -78,7 +78,7 @@ body { min-width: 320px; }
 .team-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
 .team-card__head { display: flex; align-items: center; gap: var(--sp-3); }
 .team-card.is-mine { border-color: var(--chip-c); box-shadow: 0 0 18px color-mix(in srgb, var(--chip-c) 30%, transparent); }
-.post { display: grid; gap: var(--sp-3); padding: var(--sp-5); background: var(--night-950); color: #F6EFD8; border: 1px solid var(--moon-500); border-radius: var(--r-lg); font-family: var(--font-body); }
+.post { display: grid; gap: var(--sp-3); padding: var(--sp-5); background: var(--post-bg); color: var(--post-text); border: 1px solid var(--moon-500); border-radius: var(--r-lg); font-family: var(--font-body); }
 .post h3 { font: 800 var(--fs-22)/1.1 var(--font-display); text-transform: uppercase; color: var(--moon-500); }
 .post li { display: flex; gap: var(--sp-3); }
 .post ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
@@ -92,3 +92,31 @@ body { min-width: 320px; }
 /* Маршрутизация «клиент / админ»: показываются разделы выбранной области и общие */
 :root[data-area="client"] [data-area="admin"], :root[data-area="admin"] [data-area="client"] { display: none !important; }
 :root[data-area="client"] .cv-nav[data-nav="admin"], :root[data-area="admin"] .cv-nav[data-nav="client"] { display: none; }
+
+/* ── Телефон всегда сенсорный: зона нажатия 44 px и ступени размеров от неё ── */
+.phone { --tap: 44px; --ctl-sm: var(--tap); --ctl-md: calc(var(--tap) + 8px); --ctl-lg: max(48px, calc(var(--tap) + 12px)); --ctl-xl: max(56px, calc(var(--tap) + 20px)); }
+.phone a:not(.btn):not(.card):not(.linkrow) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding-inline: var(--sp-3); }
+
+/* ── Страница холста не скроллится вбок: широкие образцы прокручиваются внутри своей ячейки ── */
+.cv-main { grid-template-columns: minmax(0, 1fr); }
+.board, .grid, .board__head { min-width: 0; max-width: 100%; }
+.phone-cell { max-width: 100%; min-width: 0; scroll-margin-top: 96px; grid-template-columns: minmax(0, 1fr); }
+.panel { overflow-x: auto; }
+.cq { container-type: inline-size; min-width: 0; }
+.scrollx { max-width: 100%; overflow-x: auto; }
+
+/* ── Подпись экрана и переходы к другим исходам ── */
+.lbl__go { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--sp-1); max-width: 100%; font-size: var(--fs-12); color: var(--text-faint); }
+.lbl__go a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--sp-2); font-family: var(--font-mono); font-size: var(--fs-12); }
+
+/* ── Подсветка экрана, к которому привёл переход (data-go) ── */
+.is-go-target > .phone, .is-go-target > .adm, .is-go-target.panel, .is-go-target.adm { animation: go-ring 1.8s var(--ease-out) both; }
+@keyframes go-ring {
+  0% { box-shadow: 0 0 0 0 var(--accent), var(--shadow-3); }
+  25% { box-shadow: 0 0 0 8px var(--accent), var(--glow-lg), var(--shadow-3); }
+  100% { box-shadow: 0 0 0 0 transparent, var(--shadow-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-go-target > .phone, .is-go-target > .adm, .is-go-target.panel, .is-go-target.adm { animation: none; outline: 3px solid var(--accent); outline-offset: 6px; }
+}
+:root[data-motion="off"] .is-go-target > .phone, :root[data-motion="off"] .is-go-target > .adm, :root[data-motion="off"] .is-go-target.panel, :root[data-motion="off"] .is-go-target.adm { animation: none; outline: 3px solid var(--accent); outline-offset: 6px; }

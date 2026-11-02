@@ -18,25 +18,25 @@
   function moonSVG(p, opts) {
     const id = 'm' + (++uid);
     const { d, flip } = phasePath(p);
-    const dots = CRATERS.map(c => `<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}" fill="#7A5200" opacity="${c[3]}"/><circle cx="${c[0] - c[2] * .25}" cy="${c[1] - c[2] * .25}" r="${c[2] * .55}" fill="#FFF3B0" opacity="${c[3] * .6}"/>`).join('');
+    const dots = CRATERS.map(c => `<circle cx="${c[0]}" cy="${c[1]}" r="${c[2]}" style="fill:var(--moon-crater)" opacity="${c[3]}"/><circle cx="${c[0] - c[2] * .25}" cy="${c[1] - c[2] * .25}" r="${c[2] * .55}" style="fill:var(--moon-hi)" opacity="${c[3] * .6}"/>`).join('');
     const label = (opts && opts.label) || 'Луна';
     return `<svg class="moon ${opts && opts.live ? 'moon--live' : ''}" viewBox="0 0 100 100" role="img" aria-label="${label}">
       <defs>
-        <radialGradient id="${id}g" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="#FFF4B8"/><stop offset=".45" stop-color="#FFC70F"/><stop offset="1" stop-color="#D49500"/></radialGradient>
+        <radialGradient id="${id}g" cx="38%" cy="34%" r="75%"><stop offset="0" style="stop-color:var(--moon-hi)"/><stop offset=".45" style="stop-color:var(--moon-500)"/><stop offset="1" style="stop-color:var(--moon-rim)"/></radialGradient>
         <clipPath id="${id}c"><path d="${d}" ${flip ? 'transform="translate(100 0) scale(-1 1)"' : ''}/></clipPath>
       </defs>
       <circle cx="50" cy="50" r="50" fill="var(--moon-dark)"/>
       <g opacity=".35"><g class="moon__surface">${dots}</g></g>
       <g clip-path="url(#${id}c)"><circle cx="50" cy="50" r="50" fill="url(#${id}g)"/><g class="moon__surface">${dots}</g></g>
-      <circle cx="50" cy="50" r="49.5" fill="none" stroke="rgb(255 199 15 / .25)"/>
+      <circle cx="50" cy="50" r="49.5" fill="none" style="stroke:var(--glow-accent-25)"/>
       <g class="moon__wink">
         <circle cx="50" cy="50" r="49.5" fill="url(#${id}g)"/>
-        <circle cx="32" cy="56" r="4.5" fill="#E0793B" opacity=".35"/><circle cx="68" cy="56" r="4.5" fill="#E0793B" opacity=".35"/>
-        <circle cx="37" cy="44" r="4" fill="#3D2D00"/><circle cx="38.2" cy="42.6" r="1.2" fill="#FFF4B8"/>
-        <g class="moon__eye-r--open"><circle cx="63" cy="44" r="4" fill="#3D2D00"/><circle cx="64.2" cy="42.6" r="1.2" fill="#FFF4B8"/></g>
-        <path class="moon__eye-r--wink" d="M57 46Q63 38.500 69 46" fill="none" stroke="#3D2D00" stroke-width="3" stroke-linecap="round"/>
-        <path d="M40 60Q51 71 62 58" fill="none" stroke="#3D2D00" stroke-width="3" stroke-linecap="round"/>
-        <path class="moon__sparkle" d="M79 20 81.200 27.500 88.500 30 81.200 32.500 79 40 76.800 32.500 69.500 30 76.800 27.500Z" fill="#FFFFFF" stroke="#D49500" stroke-width=".8" stroke-linejoin="round"/>
+        <circle cx="32" cy="56" r="4.5" style="fill:var(--moon-blush)" opacity=".35"/><circle cx="68" cy="56" r="4.5" style="fill:var(--moon-blush)" opacity=".35"/>
+        <circle cx="37" cy="44" r="4" style="fill:var(--moon-face)"/><circle cx="38.2" cy="42.6" r="1.2" style="fill:var(--moon-hi)"/>
+        <g class="moon__eye-r--open"><circle cx="63" cy="44" r="4" style="fill:var(--moon-face)"/><circle cx="64.2" cy="42.6" r="1.2" style="fill:var(--moon-hi)"/></g>
+        <path class="moon__eye-r--wink" d="M57 46Q63 38.500 69 46" fill="none" style="stroke:var(--moon-face)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M40 60Q51 71 62 58" fill="none" style="stroke:var(--moon-face)" stroke-width="3" stroke-linecap="round"/>
+        <path class="moon__sparkle" d="M79 20 81.200 27.500 88.500 30 81.200 32.500 79 40 76.800 32.500 69.500 30 76.800 27.500Z" style="fill:var(--moon-spark);stroke:var(--moon-rim)" stroke-width=".8" stroke-linejoin="round"/>
       </g>
     </svg>`;
   }
@@ -44,8 +44,8 @@
   // Лунный лоадер: тёмный диск проезжает по золотому («затмение» туда и обратно)
   function loaderSVG(size) {
     const id = 'l' + (++uid);
-    return `<svg width="${size || 72}" height="${size || 72}" viewBox="0 0 100 100" role="img" aria-label="Загрузка" style="filter:drop-shadow(0 0 10px rgb(255 199 15 / .5))">
-      <defs><clipPath id="${id}"><circle cx="50" cy="50" r="48"/></clipPath><radialGradient id="${id}g" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="#FFF4B8"/><stop offset=".45" stop-color="#FFC70F"/><stop offset="1" stop-color="#D49500"/></radialGradient></defs>
+    return `<svg width="${size || 72}" height="${size || 72}" viewBox="0 0 100 100" role="img" aria-label="Загрузка" style="filter:drop-shadow(0 0 10px var(--glow-accent-50))">
+      <defs><clipPath id="${id}"><circle cx="50" cy="50" r="48"/></clipPath><radialGradient id="${id}g" cx="38%" cy="34%" r="75%"><stop offset="0" style="stop-color:var(--moon-hi)"/><stop offset=".45" style="stop-color:var(--moon-500)"/><stop offset="1" style="stop-color:var(--moon-rim)"/></radialGradient></defs>
       <circle cx="50" cy="50" r="48" fill="url(#${id}g)"/>
       <g clip-path="url(#${id})"><circle cx="50" cy="50" r="48" fill="var(--moon-dark)" style="animation:eclipse 1.8s var(--ease-inout) infinite alternate"/></g>
     </svg>`;
@@ -109,7 +109,7 @@
     });
     // переключатели-группы
     document.querySelectorAll('.seg, [data-single]').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
-    document.querySelectorAll('.tabbar').forEach(g => g.addEventListener('click', e => { const b = e.target.closest('.tab'); if (!b) return; g.querySelectorAll('.tab').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'page'); }));
+    // нижняя панель: вкладка ведёт на свой экран через data-go (см. go ниже), подсветка в самой рамке не меняется
     // сжатие/раскрытие демо-кнопок
     document.querySelectorAll('[data-busy-demo]').forEach(b => b.addEventListener('click', () => { b.setAttribute('aria-busy', 'true'); setTimeout(() => { b.removeAttribute('aria-busy'); b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1400); }, 1500); }));
     document.querySelectorAll('[data-burst]').forEach(b => b.addEventListener('click', e => { const host = document.querySelector(b.dataset.burst) || b; burst(host, 22, { x: e.clientX, y: e.clientY }); }));
@@ -143,6 +143,38 @@
     document.querySelectorAll('[data-countdown]').forEach(el => { let s = parseInt(el.dataset.countdown, 10); const f = () => { el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }; f(); setInterval(() => { s = s > 0 ? s - 1 : parseInt(el.dataset.countdown, 10); f(); }, 1000); });
   }
 
-  window.Luna = { moonSVG, loaderSVG, avatarHTML, burst, toast };
+  // ── Слой переходов холста ──
+  // [data-go="id"] на кнопке, ссылке или карточке: найти элемент с этим id, плавно прокрутить к нему и подсветить.
+  // Если id нет, ничего не происходит. Если цель в другой области («Клиент»/«Админ»), область переключается.
+  let goTimer = 0;
+  function go(id) {
+    const dest = id && document.getElementById(id);
+    if (!dest) return false;
+    const root = document.documentElement;
+    const board = dest.closest('section.board');
+    const area = board && board.dataset.area;
+    if ((area === 'client' || area === 'admin') && root.dataset.area !== area) {
+      root.dataset.area = area;
+      document.querySelectorAll('[data-set-area]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setArea === area));
+    }
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || root.dataset.motion === 'off';
+    document.querySelectorAll('.is-go-target').forEach(x => x.classList.remove('is-go-target'));
+    dest.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+    void dest.offsetWidth;
+    dest.classList.add('is-go-target');
+    clearTimeout(goTimer);
+    goTimer = setTimeout(() => dest.classList.remove('is-go-target'), reduce ? 1800 : 2000);
+    return true;
+  }
+  if (!window.__lunaGoBound) {
+    window.__lunaGoBound = true;
+    document.addEventListener('click', e => {
+      const t = e.target.closest('[data-go]');
+      if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
+      if (go(t.dataset.go) && t.tagName === 'A') e.preventDefault();
+    });
+  }
+
+  window.Luna = { moonSVG, loaderSVG, avatarHTML, burst, toast, go };
   document.addEventListener('DOMContentLoaded', init);
 })();

@@ -72,7 +72,28 @@
   --shadow-2: 0 8px 24px rgb(0 0 0 / .45);
   --shadow-3: 0 20px 56px rgb(0 0 0 / .6);
   --moon-dark: #1B1912;        /* неосвещённая часть луны */
+  --moon-hi:     #FFF4B8;      /* блик и свет на диске луны */
+  --moon-rim:    #D49500;      /* край диска */
+  --moon-crater: #7A5200;      /* кратеры */
+  --moon-blush:  #E0793B;      /* румянец лица */
+  --moon-spark:  #FFFFFF;      /* искра подмигивания */
+  --moon-face:   var(--moon-900);  /* глаза и улыбка */
   --sky-halo:  rgb(255 199 15 / .10);
+  /* золотое свечение разной силы (число = прозрачность в процентах) */
+  --glow-accent-14: rgb(255 199 15 / .14);
+  --glow-accent-22: rgb(255 199 15 / .22);   /* кольцо фокуса, ореол луны */
+  --glow-accent-25: rgb(255 199 15 / .25);   /* контур диска луны */
+  --glow-accent-40: rgb(255 199 15 / .40);
+  --glow-accent-50: rgb(255 199 15 / .50);
+  --glow-accent-60: rgb(255 199 15 / .60);
+  --glow-accent-70: rgb(255 199 15 / .70);
+  --glow-success:   rgb(91 211 138 / .40);
+  --shine-soft:   rgb(255 255 255 / .32);    /* блик, пробегающий по кнопке */
+  --shine-strong: rgb(255 255 255 / .50);
+  /* места рейтинга и тексты, у которых свой цвет в любой теме */
+  --rank-3: #E0A070;
+  --qr-bg: #FFFFFF; --qr-fg: var(--night-900);   /* QR: чёрное на белом в любой теме, иначе камера не прочтёт */
+  --post-bg: var(--night-950); --post-text: #F6EFD8;   /* пост для ВК: свой тёмный фон */
 
   /* ── Типографика ── */
   --font-display: "Rubik", "Montserrat", "Arial Black", system-ui, sans-serif; /* заголовки, как в логотипе: тяжёлые заглавные */
@@ -151,6 +172,7 @@
   --shadow-3: 0 20px 50px rgb(90 62 10 / .20);
   --moon-dark: #D8CAA0;
   --sky-halo: rgb(255 199 15 / .18);
+  --glow-accent-14: rgb(224 168 0 / .14); --glow-accent-22: rgb(224 168 0 / .22); --glow-accent-25: rgb(224 168 0 / .25); --glow-accent-40: rgb(224 168 0 / .40); --glow-accent-50: rgb(224 168 0 / .50); --glow-accent-60: rgb(224 168 0 / .60); --glow-accent-70: rgb(224 168 0 / .70);
   --team-orion: #2D62AE; --team-lyra: #6A4BAE; --team-cygnus: #1A7565; --team-draco: #B04A28;
 }
 
