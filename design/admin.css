@@ -186,7 +186,7 @@
 /* ── Телефон: привычные мобильные приёмы ──
    кнопки в ряду делят ширину поровну, главная действует на всю строку; окна встают снизу листом;
    главное действие формы закреплено у нижней панели; поля идут в одну колонку. */
-.adm__cta { position: sticky; bottom: 0; z-index: 4; display: grid; gap: var(--sp-2); margin: auto calc(-1 * var(--gutter)) calc(-1 * var(--sp-6)); padding: var(--sp-3) var(--gutter) var(--sp-4); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--border); }
+.adm__cta { display: grid; gap: var(--sp-2); }
 .adm__cta .btn { width: 100%; }
 @container (max-width: 759px) {
   .adm__head { gap: var(--sp-2) var(--sp-3); }
@@ -233,6 +233,5 @@
 /* Экран телефона заполняет рамку: главная кнопка прижата к нижней панели */
 .adm--fill .adm__main { display: flex; flex-direction: column; gap: var(--sp-5); }
 .adm--fill .adm__main > * { flex: none; min-width: 0; }
-.adm--fill .adm__main > .adm__cta { margin-top: auto; }
 .field > .seg { display: grid; width: 100%; }
 .seg > button { white-space: nowrap; }
