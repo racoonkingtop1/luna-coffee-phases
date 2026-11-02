@@ -1,0 +1,11 @@
+{
+  "name": "luna-coffee-phases",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Луна Кофе: игра «Фазы Луны», «Стойка» бариста, калькулятор себестоимости",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test test/"
+  }
+}
