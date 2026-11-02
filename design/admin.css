@@ -45,7 +45,7 @@
 .desknote p { color: var(--text-muted); margin-top: var(--sp-1); }
 /* Обёртка «только на компьютере» сама держит промежутки между блоками, иначе они слипаются */
 .deskonly { display: grid; gap: var(--sp-5); align-content: start; min-width: 0; }
-@container (max-width: 759px) { .deskonly { display: none; } .desknote { display: flex; } }
+@container (max-width: 759px) { .deskonly { display: none; } [data-dsk] { display: none !important; } .desknote { display: flex; } }
 .adm--bare .adm__in { grid-template-columns: minmax(0, 1fr); display: grid; place-items: center; padding: var(--sp-6) var(--gutter); }
 .adm--bare .adm__side, .adm--bare .adm__tabs { display: none; }
 
