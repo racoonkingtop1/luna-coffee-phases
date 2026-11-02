@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { SCHEMA } from './schema.js';
 import { DEFAULT_CONFIG, confirmStamp, phaseForVisits } from '../game/rules.js';
-import { gameDay } from '../game/day.js';
+import { gameDay, gameDayNumber, gameDayStart } from '../game/day.js';
 import { nickKey } from '../game/nick.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
@@ -266,18 +266,62 @@ export function setHidden(db, playerId, hidden) {
 }
 
 /**
- * Рейтинг сезона: сумма звёзд; при равенстве выше тот, кто набрал их раньше. Заблокированные не участвуют.
- * Возвращает { state, top: [{place,nick,avatar,stars,me}], me: {place,nick,avatar,stars}|null, total }.
+ * Неделя сезона: 7 игровых дней от начала сезона, последняя короче (SPEC 3, «Сезон»).
+ * Без `n` — неделя, в которой лежит `now`. Возвращает { n, of, fromDay, toDay, len, dayOfWeek, startsAt, endsAt } или null (такой недели нет).
+ * Дни ручной паузы пока считаются обычными днями: промежутки пауз не хранятся.
  */
-export function ratingFor(db, playerId, now, topN = 20) {
+export function weekOf(season, now, n = null) {
+  const first = gameDayNumber(Number(season.starts_at));
+  const total = gameDayNumber(Number(season.ends_at) - 1) - first + 1;
+  const of = Math.ceil(total / 7);
+  const dayInSeason = gameDayNumber(now) - first + 1;
+  const num = n ?? Math.floor((dayInSeason - 1) / 7) + 1;
+  if (!Number.isInteger(num) || num < 1 || num > of) return null;
+  const fromDay = (num - 1) * 7 + 1;
+  const toDay = Math.min(num * 7, total);
+  return { n: num, of, fromDay, toDay, len: toDay - fromDay + 1, dayOfWeek: Math.min(Math.max(dayInSeason - fromDay + 1, 0), toDay - fromDay + 1),
+    startsAt: gameDayStart(first + fromDay - 1), endsAt: gameDayStart(first + toDay) };
+}
+
+/** Звёзды игроков за сезон или за неделю: по убыванию, при равенстве раньше набравший. Заблокированные не участвуют. */
+function standings(db, seasonId, window) {
+  return db.prepare(`
+    SELECT p.id, p.nick, p.avatar, p.hidden, p.show_in_posts, SUM(s.amount) AS stars, MAX(s.at) AS reached
+    FROM stars_log s JOIN players p ON p.id = s.player_id
+    WHERE s.season_id = ? AND p.blocked = 0 AND s.at >= ? AND s.at < ?
+    GROUP BY p.id HAVING SUM(s.amount) > 0
+    ORDER BY stars DESC, reached ASC, p.id ASC`).all(seasonId, window?.startsAt ?? 0, window?.endsAt ?? Number.MAX_SAFE_INTEGER);
+}
+
+/**
+ * Рейтинг сезона (scope 'season') или текущей недели ('week'): сумма звёзд; при равенстве выше тот, кто набрал раньше.
+ * Возвращает { state, top: [{place,nick,avatar,stars,me}], me: {place,nick,avatar,stars}|null, total, week? }.
+ */
+export function ratingFor(db, playerId, now, topN = 20, scope = 'season') {
   const { state, season } = seasonAt(db, now);
   if (!season) return { state, top: [], me: null, total: 0 };
-  const all = db.prepare(`
-    SELECT p.id, p.nick, p.avatar, p.hidden, SUM(s.amount) AS stars, MAX(s.at) AS reached
-    FROM stars_log s JOIN players p ON p.id = s.player_id
-    WHERE s.season_id = ? AND p.blocked = 0
-    GROUP BY p.id HAVING SUM(s.amount) > 0
-    ORDER BY stars DESC, reached ASC, p.id ASC`).all(season.id);
+  const week = scope === 'week' ? weekOf(season, now) : null;
+  const all = standings(db, season.id, week);
   const rows = all.map((r, i) => ({ place: i + 1, nick: shownNick(r), avatar: Number(r.avatar), stars: Number(r.stars), me: Number(r.id) === playerId }));
-  return { state, top: rows.slice(0, topN), me: rows.find(r => r.me) ?? null, total: rows.length };
+  return { state, top: rows.slice(0, topN), me: rows.find(r => r.me) ?? null, total: rows.length, ...(week && { week: { n: week.n, of: week.of, fromDay: week.fromDay, toDay: week.toDay, len: week.len, dayOfWeek: week.dayOfWeek } }) };
+}
+
+/**
+ * «Топ недели» для поста в группе ВК (SPEC 5): только игроки с включённым «в постах», без скрытых и заблокированных.
+ * Места считаются среди попавших. Возвращает { state, week, items: [{place,nick,stars}], optedIn, total, text } или { state } без сезона.
+ * `weekN` — номер недели (по умолчанию текущая); нет такой недели → { state, week: null }.
+ */
+export function weekPost(db, now, { weekN = null, limit = 10 } = {}) {
+  const { state, season } = seasonAt(db, now);
+  if (!season) return { state, week: null, items: [], optedIn: 0, total: 0, text: '' };
+  const week = weekOf(season, now, weekN);
+  if (!week) return { state, week: null, items: [], optedIn: 0, total: 0, text: '' };
+  const eligible = standings(db, season.id, week).filter(r => r.show_in_posts && !r.hidden);
+  const items = eligible.slice(0, limit).map((r, i) => ({ place: i + 1, nick: r.nick, stars: Number(r.stars) }));
+  const optedIn = Number(db.prepare('SELECT COUNT(*) AS n FROM players WHERE show_in_posts = 1 AND hidden = 0 AND blocked = 0').get().n);
+  const total = Number(db.prepare('SELECT COUNT(*) AS n FROM players WHERE blocked = 0').get().n);
+  const text = items.length
+    ? ['Топ недели · Луна Кофе', `Неделя ${week.n} из ${week.of} (игровые дни ${week.fromDay}–${week.toDay})`, '', ...items.map(x => `${x.place}. ${x.nick} ★ ${x.stars}`)].join('\n')
+    : '';
+  return { state, week: { n: week.n, of: week.of, fromDay: week.fromDay, toDay: week.toDay }, items, optedIn, total, text };
 }

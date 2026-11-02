@@ -11,6 +11,11 @@ export function gameDayNumber(ts, clock = DEFAULT_CLOCK) {
   return Math.floor(local / DAY_MS);
 }
 
+/** Момент (мс UTC), с которого начинается игровой день с номером `n`. */
+export function gameDayStart(n, clock = DEFAULT_CLOCK) {
+  return n * DAY_MS - clock.offsetMin * 60_000 + clock.shiftHour * 3_600_000;
+}
+
 /** Игровой день как строка «ГГГГ-ММ-ДД». */
 export function gameDay(ts, clock = DEFAULT_CLOCK) {
   return new Date(gameDayNumber(ts, clock) * DAY_MS).toISOString().slice(0, 10);

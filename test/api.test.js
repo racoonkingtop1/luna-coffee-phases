@@ -346,3 +346,60 @@ test('рейтинг без сезона пуст', async () => {
   const r = (await call('GET', '/api/guest/rating', { token: guest })).json;
   assert.deepEqual([r.state, r.top, r.me, r.total], ['none', [], null, 0]);
 });
+
+// Сезон в тестах: с 1 ноября 00:00 до 1 декабря; игровой день сменяется в 04:00, значит день 1 — 31 октября, всего 31 день, 5 недель.
+test('рейтинг недели: окно 7 игровых дней с границей в 04:00, подпись недели', async () => {
+  const { call, clock, db, setup } = await start();
+  const { guest } = await setup();
+  const me = db.prepare('SELECT id FROM players').get().id;
+  const other = Number(db.prepare("INSERT INTO players (nick, token_hash, created_at) VALUES ('Орион', 'h', 0)").run().lastInsertRowid);
+  const add = db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, ?, 'visit', ?)");
+  add.run(me, 5, at('2026-11-07T03:00:00'));   // ещё неделя 1
+  add.run(me, 2, at('2026-11-07T05:00:00'));   // неделя 2
+  add.run(other, 3, at('2026-11-14T03:59:00')); // неделя 2, последняя минута
+  add.run(other, 9, at('2026-11-14T04:30:00')); // уже неделя 3
+  const w = (await call('GET', '/api/guest/rating?scope=week', { token: guest })).json;
+  assert.deepEqual(w.week, { n: 2, of: 5, fromDay: 8, toDay: 14, len: 7, dayOfWeek: 4 });
+  assert.deepEqual(w.top.map(x => [x.place, x.nick, x.stars]), [[1, 'Орион', 3], [2, 'Звёздочка', 2]]);
+  assert.equal(w.me.place, 2);
+  const s = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.equal('week' in s, false);
+  assert.deepEqual(s.top.map(x => x.stars), [12, 7]);
+  assert.equal((await call('GET', '/api/guest/rating?scope=month', { token: guest })).status, 400);
+  // последняя неделя короче
+  clock.t = at('2026-11-30T12:00:00');
+  const last = (await call('GET', '/api/guest/rating?scope=week', { token: guest })).json.week;
+  assert.deepEqual(last, { n: 5, of: 5, fromDay: 29, toDay: 31, len: 3, dayOfWeek: 3 });
+});
+
+test('«Топ недели»: только с флажком, без скрытых и заблокированных, места среди попавших', async () => {
+  const { call, db, setup } = await start();
+  const { guest } = await setup();
+  const mk = (nick, stars, opts = '') => {
+    const id = Number(db.prepare(`INSERT INTO players (nick, token_hash, created_at, show_in_posts) VALUES (?, ?, 0, 1)`).run(nick, 'h' + nick).lastInsertRowid);
+    db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, ?, 'visit', ?)").run(id, stars, at('2026-11-10T09:00:00'));
+    if (opts) db.prepare(`UPDATE players SET ${opts} WHERE id = ?`).run(id);
+    return id;
+  };
+  mk('Лидер', 9, 'hidden = 1');
+  mk('Бан', 8, 'blocked = 1');
+  mk('Соня', 7);
+  mk('Кот', 5);
+  mk('Тихий', 6, 'show_in_posts = 0');
+  const me = db.prepare('SELECT id FROM players WHERE nick = ?').get('Звёздочка').id;
+  db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, 1, 'visit', ?)").run(me, at('2026-11-10T09:00:00'));
+  assert.equal((await call('GET', '/api/owner/top-week')).status, 401);
+  const r = (await call('GET', '/api/owner/top-week', { owner: 'k-owner' })).json;
+  assert.deepEqual(r.items, [{ place: 1, nick: 'Соня', stars: 7 }, { place: 2, nick: 'Кот', stars: 5 }]);
+  assert.equal(r.text, 'Топ недели · Луна Кофе\nНеделя 2 из 5 (игровые дни 8–14)\n\n1. Соня ★ 7\n2. Кот ★ 5');
+  assert.deepEqual([r.optedIn, r.total], [2, 5]);
+  // включил флажок сам — попал в список
+  await call('PATCH', '/api/guest/profile', { token: guest, body: { showInPosts: true } });
+  const r2 = (await call('GET', '/api/owner/top-week?limit=1', { owner: 'k-owner' })).json;
+  assert.equal(r2.items.length, 1);
+  // предыдущая неделя пуста: текста нет; несуществующая неделя — week: null
+  const w1 = (await call('GET', '/api/owner/top-week?week=1', { owner: 'k-owner' })).json;
+  assert.deepEqual([w1.week.n, w1.items, w1.text], [1, [], '']);
+  assert.equal((await call('GET', '/api/owner/top-week?week=9', { owner: 'k-owner' })).json.week, null);
+  assert.equal((await call('GET', '/api/owner/top-week?limit=0', { owner: 'k-owner' })).status, 400);
+});

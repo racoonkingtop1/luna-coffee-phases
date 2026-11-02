@@ -24,5 +24,6 @@ body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6)
 .col:not(.center) { justify-items: stretch; }
 .who { display: flex; align-items: center; gap: var(--sp-4); }
 .rating { padding: var(--sp-2); }
+.rating-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .rating-note { text-align: center; margin: 0; }
 .avatar-pick { grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); }

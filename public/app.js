@@ -4,7 +4,7 @@
 const TOKEN_KEY = 'luna.token';
 const TAG_KEY = 'luna.tag';
 const CODE_KEY = 'luna.code'; // выданный код, пока гость не подтвердил, что сохранил его (sessionStorage)
-const RATING_KEY = 'luna.rating'; // последний рейтинг для показа без сети
+const RATING_KEY = 'luna.rating'; // последний рейтинг для показа без сети (ключ + «.season» или «.week»)
 const POLL_MS = 2000;
 const root = document.getElementById('app');
 
@@ -380,20 +380,23 @@ function ratingRow(r) {
 }
 const PLAYERS = (n) => { const a = n % 100, b = n % 10; return `${n} ${a > 10 && a < 20 ? 'игроков' : b === 1 ? 'игрок' : b > 1 && b < 5 ? 'игрока' : 'игроков'}`; };
 
-async function rating() {
+async function rating(scope = 'season') {
   showTab('rating', 'col center', loader());
-  const r = await api('GET', '/rating');
+  const key = RATING_KEY + '.' + scope;
+  const r = await api('GET', scope === 'week' ? '/rating?scope=week' : '/rating');
   if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
   let data = null, savedAt = null;
-  if (r.status === 200) { data = r.json; store.set(RATING_KEY, JSON.stringify({ at: Date.now(), data })); }
-  else { try { const c = JSON.parse(store.get(RATING_KEY)); data = c.data; savedAt = c.at; } catch { /* сохранённого нет */ } }
-  const title = h('h1', { class: 't-h2' }, 'Рейтинг');
-  if (!data) return showTab('rating', 'col center', title, h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', rating));
+  if (r.status === 200) { data = r.json; store.set(key, JSON.stringify({ at: Date.now(), data })); }
+  else { try { const c = JSON.parse(store.get(key)); data = c.data; savedAt = c.at; } catch { /* сохранённого нет */ } }
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период рейтинга' },
+    ...[['season', 'Сезон'], ['week', 'Неделя']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === scope), onclick: () => k !== scope && rating(k) }, t)));
+  const title = h('div', { class: 'rating-head' }, h('h1', { class: 't-h2' }, 'Рейтинг'), seg);
+  if (!data) return showTab('rating', 'col center', title, h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', () => rating(scope)));
   const empty = (head, text) => h('div', { class: 'state' }, h('div', { class: 'state__art' }, icon('i-trophy', 'ic--lg')), h('h2', { class: 't-h2' }, head), h('p', { class: 't-small t-balance' }, text));
   let body;
   if (data.state === 'none') body = empty('Сезон ещё не начался', 'Рейтинг появится вместе с сезоном.');
   else if (data.state === 'between') body = empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.');
-  else if (!data.top.length) body = empty('Пока никого нет', 'Сезон только начался. Будь первым, кто зажжёт звезду.');
+  else if (!data.top.length) body = scope === 'week' ? empty('На этой неделе пока никого нет', 'Звёзды недели появятся после первых визитов.') : empty('Пока никого нет', 'Сезон только начался. Будь первым, кто зажжёт звезду.');
   else {
     const rows = data.top.map(ratingRow);
     if (data.me && !data.top.some(x => x.me)) rows.push(h('hr', { class: 'divider' }), ratingRow(data.me));
@@ -402,7 +405,9 @@ async function rating() {
   showTab('rating', 'col',
     savedAt && h('div', { class: 'banner banner--offline', role: 'status' }, icon('i-wifi-off'), `Нет сети. Показываю сохранённое от ${fmtTime(savedAt)}`),
     title, body,
-    data.total > 0 && h('p', { class: 't-small t-muted rating-note' }, `${PLAYERS(data.total)} · звёзды за сезон`));
+    data.total > 0 && h('p', { class: 't-small t-muted rating-note' }, scope === 'week' && data.week
+      ? `Неделя ${data.week.n} из ${data.week.of} · дни ${data.week.fromDay}–${data.week.toDay} · идёт день ${data.week.dayOfWeek} из ${data.week.len}`
+      : `${PLAYERS(data.total)} · звёзды за сезон`));
 }
 
 function confirmDelete() {

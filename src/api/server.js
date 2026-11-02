@@ -1,16 +1,16 @@
 // HTTP API на node:http, без зависимостей. Время и проверка метки передаются снаружи — так сервер тестируется.
 //
-// Гость:    POST /api/guest/join, GET /api/guest/me, POST /api/guest/stamp-request, DELETE /api/guest/me
+// Гость:    POST /api/guest/join, /recover, GET /api/guest/me, PATCH /profile, GET /rating[?scope=week], POST /stamp-request, DELETE /me
 // Стойка:   GET /api/stand/baristas, POST /api/stand/pair, POST /api/stand/login,
 //           GET /api/stand/requests, POST /api/stand/requests/:id/confirm|reject
-// Владелец: POST /api/owner/pairing-code, /baristas, /seasons (заголовок X-Owner-Key)
+// Владелец: POST /api/owner/pairing-code, /baristas, /seasons, GET /api/owner/top-week[?week=&limit=] (заголовок X-Owner-Key)
 
 import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
   createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
-  cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, AVATARS,
+  cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, weekPost, AVATARS,
 } from '../db/store.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
@@ -135,7 +135,9 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   });
 
   route('GET', '/api/guest/rating', async (req) => {
-    return { body: ratingFor(db, Number(needPlayer(req).id), now()) };
+    const scope = new URL(req.url, 'http://x').searchParams.get('scope') ?? 'season';
+    if (scope !== 'season' && scope !== 'week') throw new HttpError(400, 'bad-scope');
+    return { body: ratingFor(db, Number(needPlayer(req).id), now(), 20, scope) };
   });
 
   route('DELETE', '/api/guest/me', async (req) => {
@@ -239,6 +241,16 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     if (typeof name !== 'string' || !name.trim()) throw new HttpError(400, 'bad-name');
     try { return { status: 201, body: { id: addBarista(db, { name: name.trim(), pin: String(pin ?? '') }) } }; }
     catch { throw new HttpError(400, 'bad-pin-format'); }
+  });
+
+  // «Топ недели» для поста ВК: список и готовый текст (SPEC 5). Страница с кнопкой «Скопировать» придёт с кабинетом.
+  route('GET', '/api/owner/top-week', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const weekN = q.has('week') ? Number(q.get('week')) : null;
+    const limit = q.has('limit') ? Number(q.get('limit')) : 10;
+    if ((weekN !== null && !Number.isInteger(weekN)) || !Number.isInteger(limit) || limit < 1 || limit > 50) throw new HttpError(400, 'bad-query');
+    return { body: weekPost(db, now(), { weekN, limit }) };
   });
 
   route('POST', '/api/owner/seasons', async (req) => {
