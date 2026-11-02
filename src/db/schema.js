@@ -1,0 +1,68 @@
+// Схема базы (SQLite, node:sqlite). Время — мс UTC, игровой день — строка «ГГГГ-ММ-ДД».
+// Штампы живут вне сезона: журнал штампов не привязан к сезону, а визиты, звёзды — привязаны.
+
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS seasons (
+  id        INTEGER PRIMARY KEY,
+  starts_at INTEGER NOT NULL,
+  ends_at   INTEGER NOT NULL,
+  paused    INTEGER NOT NULL DEFAULT 0,
+  CHECK (ends_at > starts_at)
+);
+
+CREATE TABLE IF NOT EXISTS players (
+  id            INTEGER PRIMARY KEY,
+  nick          TEXT NOT NULL,
+  token_hash    TEXT NOT NULL UNIQUE,
+  blocked       INTEGER NOT NULL DEFAULT 0,
+  last_stamp_at INTEGER,
+  card_stamps   INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stamp_requests (
+  id           INTEGER PRIMARY KEY,
+  player_id    INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'pending',   -- pending | confirmed | rejected | expired
+  decided_at   INTEGER,
+  decided_by   INTEGER
+);
+CREATE INDEX IF NOT EXISTS stamp_requests_status ON stamp_requests(status, expires_at);
+
+CREATE TABLE IF NOT EXISTS stamps (
+  id         INTEGER PRIMARY KEY,
+  player_id  INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  request_id INTEGER NOT NULL UNIQUE REFERENCES stamp_requests(id),
+  at         INTEGER NOT NULL,
+  barista_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS visits (
+  player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  season_id INTEGER NOT NULL REFERENCES seasons(id),
+  day       TEXT NOT NULL,
+  PRIMARY KEY (player_id, season_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS stars_log (
+  id        INTEGER PRIMARY KEY,
+  player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  season_id INTEGER NOT NULL REFERENCES seasons(id),
+  amount    INTEGER NOT NULL,
+  source    TEXT NOT NULL,
+  phase     INTEGER,
+  at        INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rewards (
+  id         INTEGER PRIMARY KEY,
+  player_id  INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,                       -- card | full-moon
+  season_id  INTEGER,
+  created_at INTEGER NOT NULL,
+  issued_at  INTEGER,
+  issued_by  INTEGER
+);
+`;
