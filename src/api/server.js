@@ -3,15 +3,21 @@
 // Гость:    POST /api/guest/join, /recover, GET /api/guest/me, PATCH /profile, GET /rating[?scope=week], POST /stamp-request, DELETE /me
 // Стойка:   GET /api/stand/baristas, POST /api/stand/pair, POST /api/stand/login,
 //           GET /api/stand/requests, POST /api/stand/requests/:id/confirm|reject
-// Владелец: POST /api/owner/pairing-code, /baristas, /seasons, GET /api/owner/top-week[?week=&limit=] (заголовок X-Owner-Key)
+// Владелец: POST /api/owner/login (дальше Bearer-сессия), /reauth, /logout, /logout-all, /password, /tag, GET /me, /overview, /audit,
+//           игроки /players[/:id/hide|reset-nick|block], «Стойка» /stand, /pairing-code, /baristas[/:id/disable|unlock|pin], /devices/:id/disable,
+//           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id/pause
 
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
   createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
-  cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, weekPost, AVATARS,
+  cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, weekPost, AVATARS, setSeasonPaused,
 } from '../db/store.js';
+import {
+  ownerLogin, ownerSession, reauth, ownerLogout, logoutAll, changePassword, overview, auditList, audit, setSetting, tagEnabled,
+  listPlayers, setPlayerHidden, resetPlayerNick, blockPlayer, standInfo, setBaristaDisabled, unlockBarista, setBaristaPin, setDeviceDisabled, seasonsInfo,
+} from '../db/owner.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -43,18 +49,14 @@ async function readJson(req) {
   } catch { throw new HttpError(400, 'bad-json'); }
 }
 
-function sameKey(a, b) {
-  const x = Buffer.from(String(a ?? '')), y = Buffer.from(String(b ?? ''));
-  return x.length === y.length && timingSafeEqual(x, y);
-}
-
 /**
- * opts: db, ownerKey (пусто — кабинет закрыт), now (функция, мс), verifyTag(params) → {ok, uid, counter},
+ * opts: db, now (функция, мс), verifyTag(params) → {ok, uid, counter},
  *       requestLimit (заявок в минуту, по умолчанию 6).
  */
-export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null, requestLimit = 6, serveStatic = null, pepper = '' }) {
+export function createApi({ db, now = Date.now, verifyTag = null, requestLimit = 6, serveStatic = null, pepper = '' }) {
   const byPlayer = createLimiter({ limit: requestLimit });
   const byIp = createLimiter({ limit: requestLimit * 5 });
+  const byLogin = createLimiter({ limit: 20, windowMs: 60_000 }); // общий потолок запросов входа с одного адреса
   const byRecoverIp = createLimiter({ limit: 30, windowMs: 3_600_000 }); // мягкий высокий лимит: зал на одном Wi-Fi не блокируется
   const recoveryOn = () => { if (!pepper) throw new HttpError(501, 'recovery-not-configured'); };
   // Новый код: хеш уходит в базу, сам код возвращается один раз.
@@ -72,9 +74,6 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     const s = sessionAuth(db, bearer(req), now());
     if (!s) throw new HttpError(401, 'unauthorized');
     return s;
-  };
-  const needOwner = (req) => {
-    if (!ownerKey || !sameKey(req.headers['x-owner-key'], ownerKey)) throw new HttpError(401, 'unauthorized');
   };
 
   // ── Гость ──
@@ -149,6 +148,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     const p = needPlayer(req);
     const t = now();
     if (!byPlayer.take('p' + p.id, t) || !byIp.take('i' + ctx.ip, t)) throw new HttpError(429, 'rate-limit');
+    if (!tagEnabled(db)) throw new HttpError(503, 'tag-off');
     if (!verifyTag) throw new HttpError(501, 'tag-check-not-configured');
     const { picc, cmac } = await readJson(req);
     const tag = await verifyTag({ picc, cmac });
@@ -163,6 +163,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   route('POST', '/api/guest/tag-peek', async (req, ctx) => {
     const t = now();
     if (!byIp.take('peek' + ctx.ip, t)) throw new HttpError(429, 'rate-limit');
+    if (!tagEnabled(db)) throw new HttpError(503, 'tag-off');
     if (!verifyTag) throw new HttpError(501, 'tag-check-not-configured');
     const { picc, cmac } = await readJson(req);
     const tag = await verifyTag({ picc, cmac });
@@ -229,21 +230,130 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     return { body: { ok: true } };
   });
 
-  // ── Владелец (временный вход по ключу, пока кабинет не сделан) ──
-  route('POST', '/api/owner/pairing-code', async (req) => {
+  // ── Владелец (кабинет): сессия по логину и паролю, SPEC 13.1 ──
+  const deviceOf = (ctx) => createHash('sha256').update(ctx.ip).digest('hex').slice(0, 24);
+  const needOwner = (req, { fresh = false } = {}) => {
+    const s = ownerSession(db, bearer(req), now());
+    if (!s) throw new HttpError(401, 'unauthorized');
+    if (fresh && !s.fresh) throw new HttpError(403, 'reauth');
+    return s;
+  };
+  const failBody = (r) => ({ ...(r.waitMs ? { waitMs: r.waitMs } : {}), ...(r.left != null ? { left: r.left } : {}) });
+  const flag = (v) => { if (typeof v !== 'boolean') throw new HttpError(400, 'bad-flag'); return v; };
+  const done = (r) => { if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : 400, r.reason); return { body: { ok: true } }; };
+  const idOf = (ctx) => Number(ctx.params[0]);
+
+  route('POST', '/api/owner/login', async (req, ctx) => {
+    if (!byLogin.take('login' + deviceOf(ctx), now())) throw new HttpError(429, 'rate-limit');
+    const { login, password } = await readJson(req);
+    const r = ownerLogin(db, { login, password, device: deviceOf(ctx), now: now() });
+    if (!r.ok) throw new HttpError(r.reason === 'bad-credentials' ? 401 : 429, r.reason, failBody(r));
+    return { body: { token: r.token, login: r.login } };
+  });
+
+  route('GET', '/api/owner/me', async (req) => {
+    const s = needOwner(req);
+    return { body: { login: s.login, fresh: s.fresh, expiresAt: s.expiresAt } };
+  });
+
+  route('POST', '/api/owner/reauth', async (req, ctx) => {
     needOwner(req);
+    const { password } = await readJson(req);
+    const r = reauth(db, { token: bearer(req), password, device: deviceOf(ctx), now: now() });
+    if (!r.ok) throw new HttpError(r.reason === 'bad-credentials' ? 401 : 429, r.reason, failBody(r));
+    return { body: { ok: true } };
+  });
+
+  route('POST', '/api/owner/logout', async (req) => {
+    ownerLogout(db, bearer(req), now());
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/logout-all', async (req) => {
+    logoutAll(db, needOwner(req, { fresh: true }).ownerId, now());
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/password', async (req) => {
+    const s = needOwner(req, { fresh: true });
+    const { password } = await readJson(req);
+    return done(changePassword(db, { ownerId: s.ownerId, token: bearer(req), newPassword: password, now: now() }));
+  });
+
+  route('GET', '/api/owner/overview', async (req) => {
+    needOwner(req);
+    return { body: overview(db, now()) };
+  });
+  route('GET', '/api/owner/audit', async (req) => {
+    needOwner(req);
+    return { body: { items: auditList(db, 100) } };
+  });
+
+  // Метка: выключение гости видят как «Метка сейчас недоступна» (SPEC 14.4)
+  route('POST', '/api/owner/tag', async (req) => {
+    const s = needOwner(req);
+    const enabled = flag((await readJson(req)).enabled);
+    setSetting(db, 'tag_enabled', enabled ? '1' : '0');
+    audit(db, { now: now(), ownerId: s.ownerId, action: enabled ? 'tag-on' : 'tag-off' });
+    return { body: { ok: true, enabled } };
+  });
+
+  route('GET', '/api/owner/players', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const limit = q.has('limit') ? Number(q.get('limit')) : 30, offset = q.has('offset') ? Number(q.get('offset')) : 0;
+    const text = (q.get('q') ?? '').slice(0, 40);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
+    return { body: listPlayers(db, { q: text, limit, offset, now: now() }) };
+  });
+  route('POST', '/api/owner/players/:id/hide', async (req, ctx) => {
+    const s = needOwner(req);
+    return done(setPlayerHidden(db, { playerId: idOf(ctx), hidden: flag((await readJson(req)).hidden), ownerId: s.ownerId, now: now() }));
+  });
+  route('POST', '/api/owner/players/:id/reset-nick', async (req, ctx) => {
+    const s = needOwner(req);
+    return done(resetPlayerNick(db, { playerId: idOf(ctx), ownerId: s.ownerId, now: now() }));
+  });
+  route('POST', '/api/owner/players/:id/block', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    return done(blockPlayer(db, { playerId: idOf(ctx), blocked: flag(b.blocked), reason: b.reason, ownerId: s.ownerId, now: now() }));
+  });
+
+  route('GET', '/api/owner/stand', async (req) => {
+    needOwner(req);
+    return { body: standInfo(db, now()) };
+  });
+  route('POST', '/api/owner/pairing-code', async (req) => {
+    const s = needOwner(req);
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'pairing-code' });
     return { status: 201, body: { code: createPairingCode(db, { now: now() }) } };
   });
-
   route('POST', '/api/owner/baristas', async (req) => {
-    needOwner(req);
+    const s = needOwner(req);
     const { name, pin } = await readJson(req);
-    if (typeof name !== 'string' || !name.trim()) throw new HttpError(400, 'bad-name');
-    try { return { status: 201, body: { id: addBarista(db, { name: name.trim(), pin: String(pin ?? '') }) } }; }
-    catch { throw new HttpError(400, 'bad-pin-format'); }
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 40) throw new HttpError(400, 'bad-name');
+    let id;
+    try { id = addBarista(db, { name: name.trim(), pin: String(pin ?? '') }); } catch { throw new HttpError(400, 'bad-pin-format'); }
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'barista-add', target: name.trim() });
+    return { status: 201, body: { id } };
+  });
+  route('POST', '/api/owner/baristas/:id/disable', async (req, ctx) => {
+    const s = needOwner(req);
+    return done(setBaristaDisabled(db, { id: idOf(ctx), disabled: flag((await readJson(req)).disabled), ownerId: s.ownerId, now: now() }));
+  });
+  route('POST', '/api/owner/baristas/:id/unlock', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    return done(unlockBarista(db, { id: idOf(ctx), ownerId: s.ownerId, now: now() }));
+  });
+  route('POST', '/api/owner/baristas/:id/pin', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    return done(setBaristaPin(db, { id: idOf(ctx), pin: (await readJson(req)).pin, ownerId: s.ownerId, now: now() }));
+  });
+  route('POST', '/api/owner/devices/:id/disable', async (req, ctx) => {
+    const s = needOwner(req);
+    return done(setDeviceDisabled(db, { id: idOf(ctx), disabled: flag((await readJson(req)).disabled), ownerId: s.ownerId, now: now() }));
   });
 
-  // «Топ недели» для поста ВК: список и готовый текст (SPEC 5). Страница с кнопкой «Скопировать» придёт с кабинетом.
+  // «Топ недели» для поста ВК: список и готовый текст (SPEC 5)
   route('GET', '/api/owner/top-week', async (req) => {
     needOwner(req);
     const q = new URL(req.url, 'http://x').searchParams;
@@ -253,12 +363,26 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     return { body: weekPost(db, now(), { weekN, limit }) };
   });
 
-  route('POST', '/api/owner/seasons', async (req) => {
+  route('GET', '/api/owner/seasons', async (req) => {
     needOwner(req);
+    return { body: seasonsInfo(db, now()) };
+  });
+  route('POST', '/api/owner/seasons', async (req) => {
+    const s = needOwner(req);
     const { startsAt, endsAt } = await readJson(req);
     if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt) throw new HttpError(400, 'bad-dates');
-    try { return { status: 201, body: { id: addSeason(db, { startsAt, endsAt }) } }; }
-    catch { throw new HttpError(409, 'season-overlap'); }
+    let id;
+    try { id = addSeason(db, { startsAt, endsAt }); } catch { throw new HttpError(409, 'season-overlap'); }
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'season-add', target: String(id) });
+    return { status: 201, body: { id } };
+  });
+  route('POST', '/api/owner/seasons/:id/pause', async (req, ctx) => {
+    const s = needOwner(req);
+    const paused = flag((await readJson(req)).paused);
+    if (!db.prepare('SELECT 1 AS x FROM seasons WHERE id = ?').get(idOf(ctx))) throw new HttpError(404, 'not-found');
+    setSeasonPaused(db, idOf(ctx), paused);
+    audit(db, { now: now(), ownerId: s.ownerId, action: paused ? 'season-pause' : 'season-resume', target: String(idOf(ctx)) });
+    return { body: { ok: true } };
   });
 
   async function handle(req, res) {

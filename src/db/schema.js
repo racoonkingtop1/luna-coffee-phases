@@ -108,6 +108,45 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at  INTEGER NOT NULL
 );
 
+-- Кабинет владельца: пароль только хешем; счётчики входа лежат здесь, чтобы пауза переживала перезапуск.
+CREATE TABLE IF NOT EXISTS owners (
+  id           INTEGER PRIMARY KEY,
+  login        TEXT NOT NULL UNIQUE,
+  pass_hash    TEXT NOT NULL,
+  failed       INTEGER NOT NULL DEFAULT 0,
+  delay_until  INTEGER,
+  created_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS owner_sessions (
+  token_hash TEXT PRIMARY KEY,
+  owner_id   INTEGER NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,                        -- абсолютный предел 12 часов считается отсюда
+  last_seen  INTEGER NOT NULL,                        -- простой 30 минут считается отсюда
+  pass_at    INTEGER NOT NULL                         -- когда последний раз вводили пароль (повторный пароль через 5 минут)
+);
+
+-- Неверные входы по устройству (хеш адреса): 5 подряд — пауза 15 минут.
+CREATE TABLE IF NOT EXISTS login_fails (
+  key          TEXT PRIMARY KEY,
+  fails        INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id       INTEGER PRIMARY KEY,
+  at       INTEGER NOT NULL,
+  owner_id INTEGER,
+  action   TEXT NOT NULL,
+  target   TEXT,
+  detail   TEXT
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
 -- Ссылки метки: когда сервер впервые увидел счётчик (окно 10 минут идёт отсюда) и сгорела ли ссылка.
 CREATE TABLE IF NOT EXISTS tag_links (
   uid     TEXT NOT NULL,

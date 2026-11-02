@@ -18,6 +18,8 @@ export function createStatic(root) {
     '/t': ['public/index.html', 'text/html; charset=utf-8'],
     '/stand': ['public/stand.html', 'text/html; charset=utf-8'],
     '/stand.js': ['public/stand.js'], '/stand.css': ['public/stand.css'],
+    '/cabinet': ['public/cabinet.html', 'text/html; charset=utf-8'],
+    '/cabinet.js': ['public/cabinet.js'], '/cabinet.css': ['public/cabinet.css'],
     '/ds/admin.css': ['design/admin.css'],
     '/app.js': ['public/app.js'], '/app.css': ['public/app.css'],
     '/sw.js': ['public/sw.js'], '/manifest.webmanifest': ['public/manifest.webmanifest'],

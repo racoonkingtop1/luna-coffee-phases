@@ -1,9 +1,11 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db/store.js';
+import { createOwner } from '../src/db/owner.js';
 import { createApi } from '../src/api/server.js';
 
 const MIN = 60_000;
+const OWNER_PASSWORD = 'test-password-12345'; // только для тестов
 const at = (iso) => Date.parse(iso + '+05:00');
 const servers = [];
 after(() => servers.forEach(s => s.close()));
@@ -13,7 +15,7 @@ async function start(opts = {}) {
   let counter = 0;
   const db = openDb();
   const server = createApi({
-    db, ownerKey: 'k-owner', now: () => clock.t,
+    db, now: () => clock.t,
     verifyTag: (tag) => (tag.picc === 'good' ? { ok: true, uid: 'UID1', counter: Number(tag.cmac) || ++counter } : { ok: false }),
     pepper: 'test-pepper',
     ...opts,
@@ -21,24 +23,35 @@ async function start(opts = {}) {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   servers.push(server);
   const base = `http://127.0.0.1:${server.address().port}`;
+  // Владелец кабинета: вход по логину и паролю; сессия обновляется, когда тестовые часы уходят далеко вперёд.
+  createOwner(db, { login: 'boss', password: OWNER_PASSWORD, now: clock.t });
+  let session = null;
+  const ownerToken = async () => {
+    if (!session || clock.t < session.at || clock.t - session.at > 10 * MIN) {
+      const r = await fetch(base + '/api/owner/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'boss', password: OWNER_PASSWORD }) });
+      session = { token: (await r.json()).token, at: clock.t };
+    }
+    return session.token;
+  };
   const call = async (method, path, { token, owner, body } = {}) => {
     const headers = { 'content-type': 'application/json' };
     if (token) headers.authorization = 'Bearer ' + token;
-    if (owner) headers['x-owner-key'] = owner;
+    if (owner === true) headers.authorization = 'Bearer ' + await ownerToken();
+    else if (owner) headers.authorization = 'Bearer ' + owner;
     const res = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, json: await res.json() };
   };
   // Полная подготовка: сезон, бариста, привязанная «Стойка», вошедший бариста, гость.
   const setup = async () => {
-    await call('POST', '/api/owner/seasons', { owner: 'k-owner', body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
-    const b = (await call('POST', '/api/owner/baristas', { owner: 'k-owner', body: { name: 'Аня', pin: '4821' } })).json.id;
-    const code = (await call('POST', '/api/owner/pairing-code', { owner: 'k-owner' })).json.code;
+    await call('POST', '/api/owner/seasons', { owner: true, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
+    const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '4821' } })).json.id;
+    const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
     const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
     const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
     const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка' } })).json.token;
     return { b, code, device, stand, guest };
   };
-  return { call, clock, db, setup };
+  return { call, clock, db, setup, base };
 }
 
 test('полный путь: заявка гостя, подтверждение на «Стойке», штамп и звезда', async () => {
@@ -80,9 +93,10 @@ test('без токена и с чужим токеном — 401', async () => 
   assert.equal((await call('POST', '/api/owner/seasons', { owner: 'wrong', body: {} })).status, 401);
 });
 
-test('кабинет закрыт, если ключ владельца не задан', async () => {
-  const { call } = await start({ ownerKey: '' });
-  assert.equal((await call('POST', '/api/owner/pairing-code', { owner: '' })).status, 401);
+test('кабинет закрыт без сессии владельца', async () => {
+  const { call } = await start();
+  assert.equal((await call('POST', '/api/owner/pairing-code')).status, 401);
+  assert.equal((await call('GET', '/api/owner/overview', { owner: '' })).status, 401);
 });
 
 test('код привязки одноразовый', async () => {
@@ -389,17 +403,17 @@ test('«Топ недели»: только с флажком, без скрыт
   const me = db.prepare('SELECT id FROM players WHERE nick = ?').get('Звёздочка').id;
   db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, 1, 'visit', ?)").run(me, at('2026-11-10T09:00:00'));
   assert.equal((await call('GET', '/api/owner/top-week')).status, 401);
-  const r = (await call('GET', '/api/owner/top-week', { owner: 'k-owner' })).json;
+  const r = (await call('GET', '/api/owner/top-week', { owner: true })).json;
   assert.deepEqual(r.items, [{ place: 1, nick: 'Соня', stars: 7 }, { place: 2, nick: 'Кот', stars: 5 }]);
   assert.equal(r.text, 'Топ недели · Луна Кофе\nНеделя 2 из 5 (игровые дни 8–14)\n\n1. Соня ★ 7\n2. Кот ★ 5');
   assert.deepEqual([r.optedIn, r.total], [2, 5]);
   // включил флажок сам — попал в список
   await call('PATCH', '/api/guest/profile', { token: guest, body: { showInPosts: true } });
-  const r2 = (await call('GET', '/api/owner/top-week?limit=1', { owner: 'k-owner' })).json;
+  const r2 = (await call('GET', '/api/owner/top-week?limit=1', { owner: true })).json;
   assert.equal(r2.items.length, 1);
   // предыдущая неделя пуста: текста нет; несуществующая неделя — week: null
-  const w1 = (await call('GET', '/api/owner/top-week?week=1', { owner: 'k-owner' })).json;
+  const w1 = (await call('GET', '/api/owner/top-week?week=1', { owner: true })).json;
   assert.deepEqual([w1.week.n, w1.items, w1.text], [1, [], '']);
-  assert.equal((await call('GET', '/api/owner/top-week?week=9', { owner: 'k-owner' })).json.week, null);
-  assert.equal((await call('GET', '/api/owner/top-week?limit=0', { owner: 'k-owner' })).status, 400);
+  assert.equal((await call('GET', '/api/owner/top-week?week=9', { owner: true })).json.week, null);
+  assert.equal((await call('GET', '/api/owner/top-week?limit=0', { owner: true })).status, 400);
 });

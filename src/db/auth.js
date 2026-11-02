@@ -10,7 +10,7 @@ export const PIN_LOCK_MS = 15 * 60_000;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const newToken = () => randomBytes(24).toString('base64url');
 
-function hashPin(pin) {
+export function hashPin(pin) {
   const salt = randomBytes(16);
   return salt.toString('hex') + '$' + scryptSync(pin, salt, 32).toString('hex');
 }

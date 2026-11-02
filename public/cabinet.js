@@ -1,0 +1,463 @@
+// Кабинет владельца: вход, обзор, игра (игроки, «Стойка», сезон, пост ВК), безопасность, журнал. Без зависимостей.
+// Любой текст сервера (ники, названия, причины) попадает в страницу только через textContent.
+'use strict';
+
+const SESSION_KEY = 'luna.cabinet.session'; // sessionStorage: живёт, пока открыта вкладка
+const TZ = 'Asia/Yekaterinburg';
+const root = document.getElementById('root');
+
+const store = {
+  get() { try { return sessionStorage.getItem(SESSION_KEY); } catch { return null; } },
+  set(v) { try { sessionStorage.setItem(SESSION_KEY, v); } catch { /* работаем без хранилища */ } },
+  del() { try { sessionStorage.removeItem(SESSION_KEY); } catch { /* то же */ } },
+};
+
+// ── Разметка ──
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  return el;
+}
+const icon = (id, cls = '') => {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', 'ic ' + cls); s.setAttribute('aria-hidden', 'true');
+  const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  u.setAttribute('href', '/ds/icons.svg#i-' + id); s.append(u);
+  return s;
+};
+// Пустые значения (false, null) из условий в разметке не выводятся.
+const put = (el, ...nodes) => el.replaceChildren(...nodes.flat().filter(n => n != null && n !== false));
+const add = (el, ...nodes) => el.append(...nodes.flat().filter(n => n != null && n !== false));
+const btn = (label, onclick, cls = 'secondary', ic, extra = {}) => h('button', { type: 'button', class: `btn btn--${cls} btn--md`, onclick, ...extra }, ic && icon(ic), label);
+const banner = (kind, ic, text) => h('div', { class: `banner banner--${kind}`, role: 'status', style: 'border-radius:var(--r-md)' }, icon(ic), h('span', {}, text));
+const card = (title, body, act) => h('section', { class: 'card stackc' }, h('div', { class: 'cardh' }, h('h3', {}, title), act), body);
+const field = (label, input, hint) => h('label', { class: 'field' }, h('span', { class: 'field__label' }, label), input, hint && h('span', { class: 'field__hint' }, hint));
+const empty = (ic, title, text) => h('div', { class: 'empty' }, icon(ic), h('h3', { class: 't-h3' }, title), h('p', {}, text));
+const lvl = (kind, text) => h('span', { class: `lvl lvl--${kind}` }, text);
+
+// ── Время ──
+const fmtDT = new Intl.DateTimeFormat('ru', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const fmtD = new Intl.DateTimeFormat('ru', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
+const dt = (ms) => fmtDT.format(ms);
+const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+// Игровой день начинается в 04:00 по Екатеринбургу (UTC+5): дата из поля ввода → момент начала дня.
+const dayStartOf = (iso, shift = 0) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d + shift, 4, 0) - 5 * 3_600_000; };
+
+const ERR = {
+  'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
+  'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
+  'season-overlap': 'Даты сезонов не должны пересекаться', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+};
+const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
+
+const ACTIONS = {
+  login: 'Вход', logout: 'Выход', 'logout-all': 'Выход на всех устройствах', 'password-change': 'Смена пароля', 'nick-hide': 'Ник скрыт', 'nick-show': 'Ник показан', 'nick-reset': 'Ник сброшен',
+  block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
+  'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
+  'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
+};
+
+// ── Сеть ──
+let onExpired = () => {};
+async function raw(method, path, body) {
+  const token = store.get();
+  let res;
+  try {
+    res = await fetch('/api/owner' + path, { method, cache: 'no-store', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { return { status: 0, json: { error: 'offline' } }; }
+  let json = {};
+  try { json = await res.json(); } catch { /* пустой ответ */ }
+  return { status: res.status, json };
+}
+// Повторный пароль: на 403 «reauth» спрашиваем пароль и повторяем действие один раз.
+async function api(method, path, body) {
+  let r = await raw(method, path, body);
+  if (r.status === 401 && path !== '/login' && path !== '/reauth') { onExpired(); return r; }
+  if (r.status === 403 && r.json.error === 'reauth') {
+    if (await askPassword()) r = await raw(method, path, body); else return { status: 0, json: { error: 'cancelled' } };
+  }
+  return r;
+}
+
+// ── Окна поверх экрана ──
+let host = null; // корень .adm, куда добавляются окна
+function modal(build) {
+  return new Promise((resolve) => {
+    const close = (v) => { ov.remove(); resolve(v); };
+    const card = h('div', { class: 'card stackc', role: 'dialog', 'aria-modal': 'true' });
+    const ov = h('div', { class: 'overlay overlay--center' }, h('div', { class: 'scrim', onclick: () => close(undefined) }), card);
+    build(card, close);
+    (host ?? root).append(ov);
+    const first = card.querySelector('input, textarea, button');
+    if (first) first.focus();
+    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(undefined); });
+  });
+}
+function confirmDialog({ title, text, ok, danger = false, word = null }) {
+  return modal((c, close) => {
+    const inp = word ? h('input', { class: 'input', autocomplete: 'off', 'aria-label': 'Слово подтверждения' }) : null;
+    const okb = btn(ok, () => close(true), danger ? 'danger' : 'primary', null, word ? { disabled: true } : {});
+    if (inp) inp.addEventListener('input', () => { okb.disabled = inp.value.trim().toUpperCase() !== word; });
+    add(c, h('h3', { class: 't-h3' }, icon(danger ? 'alert' : 'info', 'ic--sm'), ' ', title), h('p', { class: 't-small t-muted' }, text), inp && field(`Введите слово ${word}`, inp), h('div', { class: 'actions' }, okb, btn('Отмена', () => close(false), 'ghost')));
+  });
+}
+function askText({ title, text, label, ok, minLen = 3, maxLen = 120, type = 'text', inputmode, autocomplete = 'off', hint }) {
+  return modal((c, close) => {
+    const err = h('p', { class: 'field__hint', role: 'alert' });
+    const inp = h('input', { class: 'input', type, maxlength: maxLen, autocomplete, inputmode, 'aria-label': label });
+    const go = () => { if (inp.value.trim().length < minLen) { err.textContent = hint ?? `Не короче ${minLen} знаков`; return; } close(inp.value.trim()); };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    add(c, h('h3', { class: 't-h3' }, title), text && h('p', { class: 't-small t-muted' }, text), field(label, inp), err, h('div', { class: 'actions' }, btn(ok, go, 'primary', 'check'), btn('Отмена', () => close(undefined), 'ghost')));
+  });
+}
+// Пароль заново: подтверждает на сервере; true — можно продолжать.
+function askPassword() {
+  return modal((c, close) => {
+    const err = h('p', { class: 'field__hint', role: 'alert' });
+    const inp = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', 'aria-label': 'Пароль' });
+    const go = async () => {
+      const r = await raw('POST', '/reauth', { password: inp.value });
+      if (r.status === 200) return close(true);
+      err.textContent = r.json.error === 'locked' ? `Слишком много попыток. Через ${mmss(r.json.waitMs)}` : r.json.error === 'bad-credentials' ? `Пароль не подошёл. Осталось попыток: ${r.json.left}` : errText(r.json);
+      inp.value = ''; inp.focus();
+    };
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    add(c, h('h3', { class: 't-h3' }, icon('lock', 'ic--sm'), ' Введите пароль'), h('p', { class: 't-small t-muted' }, 'Для этого действия нужен пароль: прошло больше 5 минут. После ввода действие продолжится.'), field('Пароль', inp), err, h('div', { class: 'actions' }, btn('Подтвердить', go, 'primary', 'check'), btn('Отмена', () => close(false), 'ghost')));
+  });
+}
+let toastTimer = null;
+function toast(text, action) {
+  document.querySelectorAll('.adm-toast').forEach(t => t.remove());
+  clearTimeout(toastTimer);
+  const t = h('div', { class: 'adm-toast', role: 'status' }, icon('check', 'ic--sm'), h('span', {}, text),
+    action && btn(action.label, () => { t.remove(); action.run(); }, 'ghost', null, { class: 'btn btn--ghost btn--sm' }));
+  (host ?? root).append(t);
+  toastTimer = setTimeout(() => t.remove(), action ? 10_000 : 4000);
+}
+
+// ── Вход ──
+function loginScreen(note) {
+  host = null;
+  const err = h('div', { role: 'alert' });
+  const login = h('input', { class: 'input', autocomplete: 'username', 'aria-label': 'Логин', autocapitalize: 'none', spellcheck: 'false' });
+  const pass = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', 'aria-label': 'Пароль' });
+  const eye = h('button', { type: 'button', class: 'btn btn--ghost btn--icon btn--sm', 'aria-label': 'Показать пароль', 'aria-pressed': 'false', onclick: () => { const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(on)); eye.setAttribute('aria-label', on ? 'Скрыть пароль' : 'Показать пароль'); } }, icon('eye-off', 'ic--sm'));
+  const caps = h('span', { class: 'field__hint' });
+  pass.addEventListener('keyup', (e) => { put(caps, ...(e.getModifierState && e.getModifierState('CapsLock') ? [icon('alert', 'ic--sm'), 'Включён Caps Lock'] : [])); });
+  const submit = btn('Войти', () => go(), 'primary', null, { class: 'btn btn--primary btn--md btn--block' });
+  let timer = null;
+  const lock = (ms) => {
+    const until = Date.now() + ms;
+    const text = h('span', {});
+    put(err, h('div', { class: 'banner banner--offline', style: 'border-radius:var(--r-md)' }, icon('lock'), text));
+    submit.disabled = true; login.disabled = true; pass.disabled = true;
+    const tick = () => { const left = until - Date.now(); if (left <= 0) { clearInterval(timer); put(err, ); submit.disabled = login.disabled = pass.disabled = false; return; } text.textContent = `Слишком много попыток. Через ${mmss(left)}`; };
+    clearInterval(timer); timer = setInterval(tick, 1000); tick();
+  };
+  async function go() {
+    if (!login.value.trim() || !pass.value) { put(err, banner('warning', 'alert', 'Введите логин и пароль')); return; }
+    submit.disabled = true;
+    const r = await raw('POST', '/login', { login: login.value.trim(), password: pass.value });
+    submit.disabled = false;
+    if (r.status === 200) { store.set(r.json.token); pass.value = ''; return start(); }
+    pass.value = '';
+    if (r.json.error === 'locked') return lock(r.json.waitMs);
+    put(err, banner('warning', 'alert', r.json.error === 'bad-credentials' ? `Логин или пароль не подошли. Осталось попыток: ${r.json.left}` : r.json.error === 'delay' ? `Подождите ${Math.ceil(r.json.waitMs / 1000)} с и повторите` : errText(r.json)));
+    pass.focus();
+  }
+  [login, pass].forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }));
+  put(root, h('div', { class: 'adm adm--bare sky' }, h('div', { class: 'adm__in' }, h('div', { class: 'card card--glass stackc', style: 'width:min(100%,340px)' },
+    h('div', { class: 'sp-between' }, h('span', { class: 't-h3' }, icon('moon'), ' Кабинет'), h('span', { class: 'tag' }, icon('lock', 'ic--sm'), 'вход')),
+    note && banner('info', 'clock', note), err,
+    field('Логин', login), field('Пароль', h('span', { class: 'inunit' }, pass, h('span', {}, eye)), caps), submit))));
+  login.focus();
+}
+
+// ── Каркас ──
+const NAV = [
+  ['Работа', [['overview', 'home', 'Обзор'], ['game', 'moon', 'Игра']]],
+  ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
+];
+const TABS = NAV.flatMap(([, items]) => items);
+let me = null;
+
+async function logoutDialog() {
+  const choice = await modal((c, close) => add(c, 
+    h('h3', { class: 't-h3' }, 'Выйти из кабинета?'),
+    h('div', { class: 'stackc' }, btn('Выйти на этом устройстве', () => close('one'), 'primary', 'lock'), btn('Выйти на всех устройствах', () => close('all'), 'secondary', 'lock'), btn('Отмена', () => close(undefined), 'ghost'))));
+  if (choice === 'one') { await raw('POST', '/logout'); store.del(); loginScreen(); }
+  if (choice === 'all') { const r = await api('POST', '/logout-all'); if (r.status === 200) { store.del(); loginScreen(); } else if (r.json.error !== 'cancelled') toast(errText(r.json)); }
+}
+
+function shell(active, title, actions, body) {
+  const nav = (items) => items.map(([id, ic, t]) => h('button', { type: 'button', class: 'adm__nav', 'aria-current': id === active ? 'page' : null, onclick: () => go(id) }, icon(ic), t));
+  const side = h('aside', { class: 'adm__side', 'aria-label': 'Разделы кабинета' }, h('div', { class: 'adm__sidein' },
+    h('div', { class: 'adm__brand' }, icon('moon'), 'Кабинет'),
+    h('nav', { class: 'adm__navs', 'aria-label': 'Оглавление' }, NAV.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...nav(items)])),
+    h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.login ?? ''), h('span', { class: 't-small t-muted' }, 'Владелец'))),
+      h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'))));
+  const tabs = h('nav', { class: 'adm__tabs', 'aria-label': 'Разделы', style: `grid-template-columns:repeat(${TABS.length},1fr)` },
+    TABS.map(([id, ic, t]) => h('button', { type: 'button', class: 'adm__tab', 'aria-current': id === active ? 'page' : null, onclick: () => go(id) }, icon(ic), h('span', {}, t))));
+  const main = h('main', { class: 'adm__main' }, h('header', { class: 'adm__head' }, h('h2', { class: 't-h2' }, title), h('button', { type: 'button', class: 'btn btn--ghost btn--icon out-mobile', 'aria-label': 'Выйти', onclick: logoutDialog }, icon('lock')), actions && h('div', { class: 'actions' }, actions)), body);
+  const adm = h('div', { class: 'adm adm--fill adm--touch-0' }, h('div', { class: 'adm__in' }, side, main, tabs));
+  host = adm;
+  put(root, adm);
+  return main;
+}
+
+// ── Маршрутизация ──
+const go = (id, sub) => { location.hash = '#/' + id + (sub ? '/' + sub : ''); };
+let renderToken = 0;
+async function route() {
+  if (!store.get()) return loginScreen();
+  const [id = 'overview', sub] = location.hash.replace(/^#\//, '').split('/');
+  const mine = ++renderToken;
+  const pages = { overview: pageOverview, game: pageGame, safe: pageSafe, log: pageLog };
+  const page = pages[id] ?? pageOverview;
+  const body = h('div', { class: 'stackc' });
+  const info = await page(body, sub, () => mine === renderToken);
+  if (mine !== renderToken) return;
+  const main = shell(id in pages ? id : 'overview', info.title, info.actions, body);
+  void main;
+}
+async function start() {
+  const r = await raw('GET', '/me');
+  if (r.status !== 200) { store.del(); return loginScreen(r.status === 401 ? null : errText(r.json)); }
+  me = r.json;
+  if (!location.hash) location.hash = '#/overview'; else route();
+}
+onExpired = () => { store.del(); loginScreen('Сессия закончилась. Войдите снова'); };
+window.addEventListener('hashchange', route);
+
+// Страницы получают пустой контейнер `body`, заполняют его и возвращают { title, actions }.
+async function loadOr(body, path, retry) {
+  const r = await api('GET', path);
+  if (r.status === 200) return r.json;
+  if (r.status !== 401) put(body, h('div', { class: 'state state--error' }, icon('alert', 'ic--lg'), h('h2', { class: 't-h2' }, 'Не получилось загрузить'), h('p', { class: 't-small' }, errText(r.json)), btn('Повторить', retry, 'primary', 'refresh')));
+  return null;
+}
+
+// ── Обзор ──
+async function pageOverview(body) {
+  const redo = () => route();
+  const o = await loadOr(body, '/overview', redo);
+  if (!o) return { title: 'Обзор' };
+  const kpi = (l, v, d) => h('div', { class: 'card kpi' }, h('span', { class: 'kpi__l' }, l), h('span', { class: 'kpi__v' }, v), h('span', { class: 'kpi__d' }, d));
+  const tagCard = card('Метка на стойке', h('div', { class: 'stackc' },
+    h('div', { class: 'sp-between' }, lvl(o.tag.enabled ? 'ok' : 'crit', o.tag.enabled ? 'Включена' : 'Выключена'), h('span', { class: 't-small t-muted' }, o.tag.lastAt ? `последнее касание ${dt(o.tag.lastAt)}` : 'касаний пока не было')),
+    h('div', { class: 'calc' }, h('div', {}, h('span', {}, 'Касаний сегодня'), h('b', {}, String(o.tag.touchesToday)))),
+    o.tag.enabled ? btn('Выключить метку…', () => setTag(false), 'secondary', 'lock')
+      : [h('p', { class: 't-small t-muted' }, 'Гости видят «Метка сейчас недоступна». Визиты не засчитываются.'), btn('Включить метку', () => setTag(true), 'primary', 'lock')]));
+  async function setTag(on) {
+    if (!on && !(await confirmDialog({ title: 'Выключить метку?', text: 'Гости увидят «Метка сейчас недоступна», визиты и штампы по метке не засчитываются. Включить обратно можно в любой момент.', ok: 'Выключить', danger: true }))) return;
+    const r = await api('POST', '/tag', { enabled: on });
+    if (r.status !== 200) return toast(errText(r.json));
+    await route();
+    toast(on ? 'Метка включена' : 'Метка выключена', on ? null : { label: 'Вернуть', run: async () => { await api('POST', '/tag', { enabled: true }); route(); } });
+  }
+  const seasonText = { running: 'Сезон идёт', paused: 'Сезон на паузе', between: 'Сезон закончился, следующий не назначен', none: 'Первый сезон ещё не запущен' }[o.season.state];
+  const todo = o.season.state === 'none'
+    ? card('С чего начать', h('div', { class: 'todo' }, h('div', {}, icon('moon', 'ic--sm'), h('span', {}, h('b', {}, 'Запустите первый сезон'), ' игры'), btn('Запустить сезон', () => go('game', 'season')))))
+    : card('Игра', h('div', { class: 'todo' }, h('div', {}, icon(o.season.state === 'paused' ? 'alert' : 'moon', 'ic--sm'), h('span', {}, seasonText), btn('Открыть', () => go('game', 'season'))),
+      h('div', {}, icon('qr', 'ic--sm'), h('span', {}, o.pending ? `Ждут штамп: ${o.pending}` : 'Заявок на штамп нет'))));
+  const events = o.events.length
+    ? h('div', { class: 'log' }, o.events.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)]))))
+    : empty('log', 'Событий пока нет', 'Действия владельца появятся здесь.');
+  put(body, 
+    !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
+    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Игроков всего', String(o.players), 'с профилем')),
+    h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
+  return { title: 'Обзор' };
+}
+
+// ── Игра ──
+const GAME_TABS = [['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК']];
+async function pageGame(body, sub = 'players', alive) {
+  const tab = GAME_TABS.some(t => t[0] === sub) ? sub : 'players';
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, GAME_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
+  const panel = h('div', { class: 'stackc' });
+  put(body, tabs, panel);
+  await ({ players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost }[tab])(panel, alive);
+  return { title: 'Игра' };
+}
+
+let playerQuery = '';
+async function tabPlayers(panel) {
+  const list = h('div', {});
+  const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Поиск по нику', placeholder: 'Ник или его часть', value: playerQuery, maxlength: '40' });
+  let t = null;
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { playerQuery = q.value.trim(); load(0); }, 250); });
+  put(panel, field('Поиск', q), list);
+  async function load(offset) {
+    const r = await api('GET', `/players?limit=30&offset=${offset}&q=${encodeURIComponent(playerQuery)}`);
+    if (r.status !== 200) { put(list, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => load(offset), 'primary', 'refresh')); return; }
+    const { players, total } = r.json;
+    if (!players.length) { put(list, playerQuery ? empty('search', 'Никого не нашли', 'Проверьте написание ника или сбросьте поиск.') : empty('user', 'Игроков пока нет', 'Профили появятся, когда гости зайдут в игру.')); return; }
+    const rows = players.map(p => h('div', { class: 'tbl__row is-click', role: 'button', tabindex: '0', onclick: () => playerDialog(p, () => load(offset)), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playerDialog(p, () => load(offset)); } } },
+      h('span', { 'data-l': 'Ник', class: 'nick' }, p.nick, p.hidden && h('span', { class: 'muted' }, p.nickReset ? 'ник сброшен, ждёт новый' : 'ник скрыт')),
+      h('span', { 'data-l': 'Статус' }, p.blocked ? h('span', { class: 'badge badge--danger' }, 'заблокирован') : h('span', { class: 'badge badge--soft' }, 'играет')),
+      h('span', { 'data-l': 'Визиты', class: 'r' }, String(p.visits)), h('span', { 'data-l': 'Звёзды', class: 'r' }, String(p.stars))));
+    const more = [];
+    if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
+    if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
+    put(list, h('div', { class: 'tbl', style: '--cols:2fr 1fr .6fr .6fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Ник'), h('span', {}, 'Статус'), h('span', { class: 'r' }, 'Визиты'), h('span', { class: 'r' }, 'Звёзды')), rows),
+      h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + players.length} из ${total}`), h('span', { class: 'actions' }, more)));
+  }
+  await load(0);
+}
+
+async function playerDialog(p, reload) {
+  const act = async (path, body, okText) => {
+    const r = await api('POST', `/players/${p.id}/${path}`, body);
+    if (r.status === 200) { toast(okText); reload(); } else if (r.json.error !== 'cancelled') toast(errText(r.json));
+  };
+  await modal((c, close) => {
+    const run = (fn) => async () => { close(); await fn(); };
+    add(c, h('h3', { class: 't-h3 nick' }, p.nick),
+      h('p', { class: 't-small t-muted' }, `Визитов в сезоне: ${p.visits}, звёзд: ${p.stars}`),
+      p.blocked && banner('warning', 'alert', `Заблокирован. Причина: ${p.blockReason ?? '—'}`),
+      p.nickReset && banner('info', 'info', 'Ник сброшен: игрок выберет новый при следующем открытии.'),
+      h('div', { class: 'stackc' },
+        p.hidden && !p.nickReset ? btn('Показать ник', run(() => act('hide', { hidden: false }, 'Ник показан')), 'secondary', 'eye-off')
+          : !p.hidden && btn('Скрыть ник', run(() => act('hide', { hidden: true }, 'Ник скрыт: другие видят «Игрок №…»')), 'secondary', 'eye-off'),
+        !p.nickReset && btn('Сбросить ник…', run(async () => { if (await confirmDialog({ title: 'Сбросить ник?', text: 'Ник скроется у всех, а игроку при следующем открытии предложат выбрать новый. Эта смена бесплатная.', ok: 'Сбросить', danger: true })) await act('reset-nick', {}, 'Ник сброшен'); }), 'secondary', 'refresh'),
+        p.blocked ? btn('Снять блок', run(() => act('block', { blocked: false }, 'Блок снят')), 'primary', 'lock')
+          : btn('Заблокировать…', run(async () => { const reason = await askText({ title: 'Заблокировать игрока?', text: 'Из рейтинга и постов игрок исчезнет, штампы и звёзды перестанут начисляться. Ждущая заявка отменится. Причину видите только вы.', label: 'Причина', ok: 'Заблокировать', hint: 'Причина обязательна, от 3 знаков' }); if (reason) await act('block', { blocked: true, reason }, 'Игрок заблокирован'); }), 'danger', 'lock'),
+        btn('Закрыть', () => close(), 'ghost')));
+  });
+}
+
+async function tabStand(panel) {
+  const r = await api('GET', '/stand');
+  if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
+  const { baristas, devices } = r.json;
+  const code = h('div', { class: 'stackc' }, h('p', { class: 't-small t-muted' }, 'Код одноразовый, действует 30 минут. Введите его на планшете или телефоне бариста.'));
+  const codeBtn = btn('Выдать код привязки', async () => {
+    const c = await api('POST', '/pairing-code');
+    if (c.status !== 201) return toast(errText(c.json));
+    put(code, h('pre', { class: 'code-out' }, c.json.code), h('p', { class: 't-small t-muted' }, 'Код виден только сейчас. Новый можно выдать в любой момент.'));
+  }, 'primary', 'qr');
+
+  const name = h('input', { class: 'input', maxlength: '40', autocomplete: 'off', 'aria-label': 'Имя бариста' });
+  const pin = h('input', { class: 'input', inputmode: 'numeric', autocomplete: 'off', maxlength: '8', 'aria-label': 'PIN', type: 'password' });
+  const add = btn('Добавить', async () => {
+    const a = await api('POST', '/baristas', { name: name.value, pin: pin.value });
+    if (a.status === 201) { toast('Бариста добавлен'); route(); } else toast(errText(a.json));
+  }, 'primary', 'plus');
+
+  const call = async (path, body, ok) => { const x = await api('POST', path, body); if (x.status === 200) { toast(ok); route(); } else if (x.json.error !== 'cancelled') toast(errText(x.json)); };
+  const bRows = baristas.map(b => h('div', { class: 'tbl__row' },
+    h('span', { 'data-l': 'Бариста', class: 'nick' }, b.name),
+    h('span', { 'data-l': 'Статус' }, b.disabled ? h('span', { class: 'badge badge--soft' }, 'отключён') : b.lockedUntil ? h('span', { class: 'badge badge--danger' }, `блок до ${dt(b.lockedUntil)}`) : h('span', { class: 'badge badge--success' }, 'работает')),
+    h('span', { 'data-l': '', class: 'act' }, h('span', { class: 'row-act' },
+      b.lockedUntil && btn('Разблокировать', () => call(`/baristas/${b.id}/unlock`, {}, 'Бариста разблокирован')),
+      btn('Сменить PIN', async () => { const v = await askText({ title: `Новый PIN: ${b.name}`, label: 'PIN, 4–8 цифр', ok: 'Сменить', minLen: 4, maxLen: 8, type: 'password', inputmode: 'numeric', hint: 'PIN: от 4 до 8 цифр' }); if (v) call(`/baristas/${b.id}/pin`, { pin: v }, 'PIN сменён, бариста войдёт заново'); }),
+      btn(b.disabled ? 'Включить' : 'Отключить', async () => { if (b.disabled || await confirmDialog({ title: `Отключить: ${b.name}?`, text: 'Бариста сразу выйдет из «Стойки» и не сможет войти, пока вы не включите доступ.', ok: 'Отключить', danger: true })) call(`/baristas/${b.id}/disable`, { disabled: !b.disabled }, b.disabled ? 'Бариста включён' : 'Бариста отключён'); }, b.disabled ? 'secondary' : 'ghost')))));
+  const dRows = devices.map(d => h('div', { class: 'tbl__row' },
+    h('span', { 'data-l': 'Устройство', class: 'nick' }, d.name, h('span', { class: 'muted' }, `привязано ${dt(d.createdAt)}`)),
+    h('span', { 'data-l': 'Статус' }, d.disabled ? h('span', { class: 'badge badge--soft' }, 'отключено') : h('span', { class: 'badge badge--success' }, 'работает')),
+    h('span', { 'data-l': '', class: 'act' }, btn(d.disabled ? 'Включить' : 'Отключить', async () => { if (d.disabled || await confirmDialog({ title: `Отключить: ${d.name}?`, text: 'Все входы на этом устройстве закроются.', ok: 'Отключить', danger: true })) call(`/devices/${d.id}/disable`, { disabled: !d.disabled }, d.disabled ? 'Устройство включено' : 'Устройство отключено'); }, 'ghost'))));
+  const table = (cols, heads, rows, emptyText) => rows.length ? h('div', { class: 'tbl', style: `--cols:${cols}` }, h('div', { class: 'tbl__head' }, heads.map(x => h('span', {}, x))), rows) : empty('user', emptyText, '');
+  put(panel, 
+    h('div', { class: 'split2 split2--even' }, card('Привязать устройство', code, codeBtn),
+      card('Добавить бариста', h('div', { class: 'stackc' }, field('Имя', name), field('Личный PIN', pin, 'От 4 до 8 цифр. Бариста вводит его при входе на «Стойку».'), add))),
+    card('Бариста', table('1.4fr 1.2fr 2fr', ['Имя', 'Статус', ''], bRows, 'Бариста пока нет')),
+    card('Устройства «Стойки»', table('1.6fr 1fr 1fr', ['Устройство', 'Статус', ''], dRows, 'Устройств пока нет')));
+}
+
+async function tabSeason(panel) {
+  const r = await api('GET', '/seasons');
+  if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
+  const { state, seasons } = r.json;
+  const today = new Date().toISOString().slice(0, 10);
+  const from = h('input', { class: 'input', type: 'date', value: today, 'aria-label': 'Первый день' });
+  const to = h('input', { class: 'input', type: 'date', 'aria-label': 'Последний день' });
+  const msg = h('div', { role: 'alert' });
+  const create = btn('Запустить сезон', async () => {
+    if (!from.value || !to.value) { put(msg, banner('warning', 'alert', 'Укажите оба дня')); return; }
+    const x = await api('POST', '/seasons', { startsAt: dayStartOf(from.value), endsAt: dayStartOf(to.value, 1) });
+    if (x.status === 201) { toast('Сезон добавлен'); route(); } else put(msg, banner('warning', 'alert', errText(x.json)));
+  }, 'primary', 'moon');
+  const range = (s) => `${fmtD.format(s.startsAt)} — ${fmtD.format(s.endsAt - 1)}`;
+  const label = { running: 'Идёт', paused: 'На паузе', between: 'Между сезонами', none: 'Не запущен' }[state];
+  const now = Date.now();
+  const rows = seasons.map(s => {
+    const cur = s.startsAt <= now && s.endsAt > now;
+    return h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Сезон' }, `Сезон ${s.id}`, h('span', { class: 'muted' }, range(s))),
+      h('span', { 'data-l': 'Статус' }, cur ? (s.paused ? h('span', { class: 'badge badge--danger' }, 'на паузе') : h('span', { class: 'badge badge--success' }, 'идёт')) : s.startsAt > now ? h('span', { class: 'badge badge--soft' }, 'скоро') : h('span', { class: 'badge badge--soft' }, 'закончился')),
+      h('span', { 'data-l': '', class: 'act' }, cur && (s.paused ? btn('Продолжить', async () => { const x = await api('POST', `/seasons/${s.id}/pause`, { paused: false }); if (x.status === 200) { toast('Пауза снята'); route(); } else toast(errText(x.json)); }, 'primary')
+        : btn('Пауза…', async () => { if (await confirmDialog({ title: 'Поставить сезон на паузу?', text: 'Заявки на штампы не создаются, визиты не засчитываются. Снять паузу можете только вы.', ok: 'Поставить на паузу', danger: true })) { const x = await api('POST', `/seasons/${s.id}/pause`, { paused: true }); if (x.status === 200) { toast('Сезон на паузе'); route(); } else toast(errText(x.json)); } }, 'secondary'))));
+  });
+  put(panel, 
+    state === 'paused' && banner('offline', 'alert', 'Сезон на паузе: заявки на штампы не создаются, визиты не засчитываются'),
+    card('Состояние', h('div', { class: 'sp-between' }, lvl(state === 'running' ? 'ok' : state === 'paused' ? 'crit' : 'few', label))),
+    seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:1.6fr 1fr 1.4fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', 'Запустите первый: укажите первый и последний день.'),
+    card('Новый сезон', h('div', { class: 'stackc' }, h('div', { class: 'fgrid' }, field('Первый день', from, 'Игровой день меняется в 04:00'), field('Последний день', to, 'Включительно')), msg, create)));
+}
+
+async function tabPost(panel) {
+  const week = h('select', { class: 'input', 'aria-label': 'Неделя' });
+  const lim = h('select', { class: 'input', 'aria-label': 'Сколько мест' }, [5, 10, 20].map(n => h('option', { value: String(n), selected: n === 10 }, `Топ-${n}`)));
+  const out = h('div', { class: 'stackc' });
+  let weeks = null;
+  async function load() {
+    const q = `?limit=${lim.value}` + (week.value ? `&week=${week.value}` : '');
+    const r = await api('GET', '/top-week' + q);
+    if (r.status !== 200) { put(out, banner('warning', 'alert', errText(r.json)), btn('Повторить', load, 'primary', 'refresh')); return; }
+    const p = r.json;
+    if (!p.week) { put(out, empty('chart', p.state === 'none' ? 'Сезона ещё нет' : 'Недели нет', 'Пост появится, когда начнётся сезон.')); return; }
+    if (!weeks) { weeks = p.week.of; put(week, ...Array.from({ length: weeks }, (_, i) => h('option', { value: String(i + 1), selected: i + 1 === p.week.n }, `Неделя ${i + 1} из ${weeks}`))); }
+    const ta = h('textarea', { class: 'input post-out', readonly: true, 'aria-label': 'Текст поста' });
+    ta.value = p.text;
+    const copy = btn('Скопировать', async () => {
+      try { await navigator.clipboard.writeText(p.text); toast('Текст скопирован'); }
+      catch { ta.focus(); ta.select(); toast('Выделено: нажмите «Копировать» в меню'); }
+    }, 'primary', 'copy');
+    put(out, 
+      banner('info', 'info', `Попало ${p.optedIn} из ${p.total}: остальные не включили «в постах ВК» или скрыты.`),
+      p.items.length ? ta : empty('user', 'Пока некого показать', 'Игроки появятся здесь, когда наберут звёзды и включат «в постах ВК».'), p.items.length && copy);
+  }
+  put(panel, h('div', { class: 'fgrid' }, field('Неделя', week), field('Места', lim)), out);
+  week.addEventListener('change', load); lim.addEventListener('change', load);
+  await load();
+}
+
+// ── Безопасность ──
+async function pageSafe(body) {
+  const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Новый пароль' });
+  const b = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Ещё раз' });
+  const msg = h('div', { role: 'alert' });
+  const change = btn('Сменить пароль', async () => {
+    if ([...a.value].length < 12) { put(msg, banner('warning', 'alert', 'Пароль не короче 12 знаков')); return; }
+    if (a.value !== b.value) { put(msg, banner('warning', 'alert', 'Пароли не совпали')); return; }
+    const r = await api('POST', '/password', { password: a.value });
+    if (r.status === 200) { a.value = b.value = ''; put(msg, banner('success', 'check', 'Пароль сменён. Другие устройства вышли.')); }
+    else if (r.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(r.json)));
+  }, 'primary', 'lock');
+  put(body, h('div', { class: 'split2 split2--even' },
+    card('Смена пароля', h('div', { class: 'stackc' }, field('Новый пароль', a, 'Не короче 12 знаков. Менеджер паролей поможет.'), field('Ещё раз', b), msg, change)),
+    card('Сессии', h('div', { class: 'stackc' }, h('p', { class: 't-small t-muted' }, 'Сессия закрывается через 30 минут без действий и в любом случае через 12 часов. Перед опасными действиями кабинет просит пароль заново.'),
+      btn('Выйти на всех устройствах', logoutAll, 'danger', 'lock')))));
+  async function logoutAll() {
+    if (!(await confirmDialog({ title: 'Выйти на всех устройствах?', text: 'Все сессии кабинета закроются, включая эту. Потребуется пароль.', ok: 'Выйти везде', danger: true }))) return;
+    const r = await api('POST', '/logout-all');
+    if (r.status === 200) { store.del(); loginScreen(); } else if (r.json.error !== 'cancelled') toast(errText(r.json));
+  }
+  return { title: 'Безопасность' };
+}
+
+// ── Журнал ──
+async function pageLog(body) {
+  const r = await loadOr(body, '/audit', () => route());
+  if (!r) return { title: 'Журнал' };
+  put(body, r.items.length ? card('Действия владельца', h('div', { class: 'log' }, r.items.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)], e.detail && h('span', { class: 'muted' }, ` · ${e.detail}`)))))) : empty('log', 'Журнал пуст', 'Здесь будут действия владельца.'));
+  return { title: 'Журнал действий' };
+}
+
+if (store.get()) start(); else loginScreen();

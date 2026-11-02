@@ -25,6 +25,14 @@ test('страница «Стойки» и её файлы раздаются', 
   for (const p of ['/stand.js', '/stand.css', '/ds/admin.css']) assert.equal((await get(p)).status, 200, p);
 });
 
+test('страница кабинета и её файлы раздаются, без индексации', async () => {
+  const page = await get('/cabinet');
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(await page.text(), /noindex/);
+  for (const p of ['/cabinet.js', '/cabinet.css', '/ds/admin.css']) assert.equal((await get(p)).status, 200, p);
+});
+
 test('иконки собираются из холста, стили и луна отдаются', async () => {
   const icons = await (await get('/ds/icons.svg')).text();
   assert.match(icons, /id="i-cup"/);

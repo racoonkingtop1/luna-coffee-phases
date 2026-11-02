@@ -79,6 +79,7 @@ const ERRORS = {
   'tag-replayed': 'Эта ссылка уже сработала. Приложи телефон к метке ещё раз.',
   'link-expired': 'Ссылка устарела. Приложи телефон к метке снова.',
   'rate-limit': 'Слишком часто. Подожди минуту.',
+  'tag-off': 'Метка сейчас недоступна. Скажи бариста.',
   'tag-check-not-configured': 'Метка пока не подключена. Скажи бариста.',
   'bad-nick': 'Ник: 3–16 знаков, буквы, цифры, пробел или дефис.',
   'nick-taken': 'Этот ник занят. Выбери другой.',
@@ -289,6 +290,9 @@ const SEASON = {
   between: 'Между сезонами штамп ставится, а визиты и звёзды вернутся с новым сезоном.',
 };
 
+const BLOCKED = 'Для этого профиля рейтинг и награды отключены. Если это ошибка, подойди к бариста.';
+const NICK_RESET = 'Твой ник не подошёл. Выбери новый.';
+
 async function home() {
   show(loader());
   const r = await api('GET', '/me');
@@ -301,6 +305,8 @@ async function home() {
     moon(phaseP(me.phase), 140),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
+    me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
+    me.nickReset && h('div', { class: 'banner banner--info', role: 'status' }, NICK_RESET, ' ', h('a', { href: '#profile', onclick: (e) => { e.preventDefault(); profile(); } }, 'Выбрать')),
     h('div', { class: 'stats' },
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
@@ -349,14 +355,14 @@ function editProfile(me) {
   for (let i = 0; i < 12; i++) {
     pick.append(h('button', { type: 'button', 'aria-pressed': i === chosen ? 'true' : 'false', 'aria-label': `Аватар ${i + 1}`, onclick: () => { chosen = i; pick.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); } }, avatar(i)));
   }
-  const input = h('input', { class: 'input', id: 'nick', maxlength: '16', autocomplete: 'off', autocapitalize: 'words', value: me.nick, disabled: me.nickLocked, 'aria-describedby': 'nick-hint' });
-  const hint = h('span', { class: 'field__hint', id: 'nick-hint' }, icon(me.nickLocked ? 'i-lock' : 'i-info', 'ic--sm'),
-    me.nickLocked ? 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне' : 'Ник меняется раз в сезон. Прежний ник до конца сезона никто не займёт');
+  const input = h('input', { class: 'input', id: 'nick', maxlength: '16', autocomplete: 'off', autocapitalize: 'words', value: me.nick, disabled: me.nickLocked && !me.nickReset, 'aria-describedby': 'nick-hint' });
+  const hint = h('span', { class: 'field__hint', id: 'nick-hint' }, icon(me.nickLocked && !me.nickReset ? 'i-lock' : 'i-info', 'ic--sm'),
+    me.nickReset ? 'Выбери новый ник. Эта смена не тратит «раз в сезон»' : me.nickLocked ? 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне' : 'Ник меняется раз в сезон. Прежний ник до конца сезона никто не займёт');
   const field = h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'nick' }, 'Ник'), input, hint);
   const go = btn('Сохранить', async () => {
     const body = {};
     if (chosen !== me.avatar) body.avatar = chosen;
-    if (!me.nickLocked && input.value.trim() !== me.nick) body.nick = input.value;
+    if ((!me.nickLocked || me.nickReset) && input.value.trim() !== me.nick) body.nick = input.value;
     if (!Object.keys(body).length) return profile();
     go.setAttribute('aria-busy', 'true');
     const r = await api('PATCH', '/profile', body);

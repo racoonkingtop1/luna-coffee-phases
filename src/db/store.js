@@ -18,6 +18,7 @@ export function openDb(path = ':memory:') {
     ['stamp_requests', 'reject_reason', 'TEXT'], ['players', 'nick_key', 'TEXT'], ['players', 'recovery_hash', 'TEXT'],
     ['players', 'avatar', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'nick_season', 'INTEGER'],
     ['players', 'show_in_posts', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
+    ['players', 'block_reason', 'TEXT'], ['players', 'nick_reset', 'INTEGER NOT NULL DEFAULT 0'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
@@ -225,6 +226,7 @@ export function playerState(db, playerId, now) {
   const next = p.last_stamp_at != null ? Number(p.last_stamp_at) + DEFAULT_CONFIG.stampGapMs : null;
   return {
     nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)),
+    blocked: !!p.blocked, nickReset: !!p.nick_reset,
     avatar: Number(p.avatar), showInPosts: !!p.show_in_posts, nickLocked: p.nick_season !== null && Number(p.nick_season) === (season ? Number(season.id) : 0),
     nextStampAt: next !== null && next > now ? next : null, // когда можно поставить следующий штамп (30 минут от прошлого)
   };
@@ -246,10 +248,14 @@ export function updateProfile(db, { playerId, now, avatar, showInPosts, nick }) 
     const { season } = seasonAt(db, now);
     if (nick !== undefined && nick.nick !== p.nick) {
       const slot = season ? Number(season.id) : 0;
-      if (p.nick_season !== null && Number(p.nick_season) === slot) return { ok: false, reason: 'nick-limit' };
+      // После «Сбросить ник» (SPEC 14.3) смена бесплатна и «раз в сезон» не тратит.
+      if (!p.nick_reset && p.nick_season !== null && Number(p.nick_season) === slot) return { ok: false, reason: 'nick-limit' };
       const frozen = db.prepare('SELECT 1 AS x FROM frozen_nicks WHERE key_hash = ? AND until > ?').get(hashToken(nick.key), now);
       if (frozen && nick.key !== p.nick_key) return { ok: false, reason: 'nick-taken' };
-      try { db.prepare('UPDATE players SET nick = ?, nick_key = ?, nick_season = ? WHERE id = ?').run(nick.nick, nick.key, slot, playerId); }
+      try {
+        db.prepare('UPDATE players SET nick = ?, nick_key = ?, nick_season = ?, nick_reset = 0, hidden = CASE WHEN nick_reset = 1 THEN 0 ELSE hidden END WHERE id = ?')
+          .run(nick.nick, nick.key, p.nick_reset ? p.nick_season : slot, playerId);
+      }
       catch (e) { if (/UNIQUE/.test(String(e.message))) return { ok: false, reason: 'nick-taken' }; throw e; }
       if (p.nick_key && p.nick_key !== nick.key && season) {
         db.prepare('INSERT OR REPLACE INTO frozen_nicks (key_hash, until) VALUES (?, ?)').run(hashToken(p.nick_key), season.ends_at);

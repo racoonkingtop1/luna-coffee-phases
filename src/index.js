@@ -15,6 +15,6 @@ if (!env.OWNER_KEY) console.warn('OWNER_KEY не задан: владельче�
 
 if (!env.RECOVERY_PEPPER) console.warn('RECOVERY_PEPPER не задан: код восстановления не выдаётся, «Уже играл?» отвечает 501.');
 
-const server = createApi({ db: openDb(env.DB_PATH || join(root, 'luna.db')), ownerKey: env.OWNER_KEY ?? '', verifyTag, serveStatic: createStatic(root), pepper: env.RECOVERY_PEPPER ?? '' });
+const server = createApi({ db: openDb(env.DB_PATH || join(root, 'luna.db')), verifyTag, serveStatic: createStatic(root), pepper: env.RECOVERY_PEPPER ?? '' });
 const port = Number(env.PORT) || 3000;
 server.listen(port, () => console.log(`Луна Кофе: http://localhost:${port}`));
