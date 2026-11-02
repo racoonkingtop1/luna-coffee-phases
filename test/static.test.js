@@ -1,0 +1,30 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../src/db/store.js';
+import { createApi } from '../src/api/server.js';
+import { createStatic } from '../src/api/static.js';
+
+const server = createApi({ db: openDb(), serveStatic: createStatic(process.cwd()) });
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+after(() => server.close());
+const get = (p, init) => fetch(`http://127.0.0.1:${server.address().port}${p}`, init);
+
+test('страница гостя открывается и по /, и по /t, с защитными заголовками', async () => {
+  for (const p of ['/', '/t?e=aa&c=bb']) {
+    const r = await get(p);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'self'/);
+  }
+});
+
+test('иконки собираются из холста, стили и луна отдаются', async () => {
+  const icons = await (await get('/ds/icons.svg')).text();
+  assert.match(icons, /id="i-cup"/);
+  for (const p of ['/ds/tokens.css', '/ds/system.css', '/ds/moon.js', '/app.js', '/app.css', '/manifest.webmanifest', '/sw.js']) assert.equal((await get(p)).status, 200, p);
+});
+
+test('чужие файлы и выход из папки не раздаются, метод только GET', async () => {
+  for (const p of ['/package.json', '/src/index.js', '/ds/../package.json', '/%2e%2e/package.json', '/design/index.html']) assert.equal((await get(p)).status, 404, p);
+  assert.notEqual((await get('/', { method: 'POST' })).status, 200);
+});

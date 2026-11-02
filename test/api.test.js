@@ -14,7 +14,7 @@ async function start(opts = {}) {
   const db = openDb();
   const server = createApi({
     db, ownerKey: 'k-owner', now: () => clock.t,
-    verifyTag: (tag) => (tag.good ? { ok: true, uid: 'UID1', counter: tag.n ?? ++counter } : { ok: false }),
+    verifyTag: (tag) => (tag.picc === 'good' ? { ok: true, uid: 'UID1', counter: Number(tag.cmac) || ++counter } : { ok: false }),
     ...opts,
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -43,7 +43,7 @@ async function start(opts = {}) {
 test('полный путь: заявка гостя, подтверждение на «Стойке», штамп и звезда', async () => {
   const { call, setup } = await start();
   const { stand, guest } = await setup();
-  const req = await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } });
+  const req = await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } });
   assert.equal(req.status, 201);
   const list = await call('GET', '/api/stand/requests', { token: stand });
   assert.deepEqual(list.json.requests.map(r => r.nick), ['Луна']);
@@ -57,19 +57,19 @@ test('полный путь: заявка гостя, подтверждение
 test('чужая и повторная метка отклоняются; неподписанная метка — 403', async () => {
   const { call, setup } = await start();
   const { guest } = await setup();
-  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: false } } })).status, 403);
-  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true, n: 5 } } })).status, 201);
-  const replay = await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true, n: 5 } } });
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'bad' } })).status, 403);
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '5' } })).status, 201);
+  const replay = await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '5' } });
   assert.deepEqual([replay.status, replay.json.error], [409, 'tag-replayed']);
 });
 
 test('не больше 6 заявок в минуту, потом снова можно', async () => {
   const { call, clock, setup } = await start();
   const { guest } = await setup();
-  for (let i = 0; i < 6; i++) assert.ok((await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).status < 300);
-  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).status, 429);
+  for (let i = 0; i < 6; i++) assert.ok((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).status < 300);
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).status, 429);
   clock.t += MIN + 1;
-  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).status, 200);
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).status, 200);
 });
 
 test('без токена и с чужим токеном — 401', async () => {
@@ -104,10 +104,10 @@ test('5 неверных PIN закрывают вход бариста на 15 
 test('штамп раньше 30 минут — 409 с ожиданием, заявка остаётся', async () => {
   const { call, clock, setup } = await start();
   const { stand, guest } = await setup();
-  const a = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).json.requestId;
+  const a = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
   await call('POST', `/api/stand/requests/${a}/confirm`, { token: stand });
   clock.t += 5 * MIN;
-  const b = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).json.requestId;
+  const b = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
   const early = await call('POST', `/api/stand/requests/${b}/confirm`, { token: stand });
   assert.deepEqual([early.status, early.json.error, early.json.waitMs], [409, 'too-soon', 25 * MIN]);
 });
@@ -115,7 +115,7 @@ test('штамп раньше 30 минут — 409 с ожиданием, за�
 test('отказ бариста, неизвестная заявка, плохие тела и маршруты', async () => {
   const { call, setup } = await start();
   const { stand, guest } = await setup();
-  const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { tag: { good: true } } })).json.requestId;
+  const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
   assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand })).status, 200);
   assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand })).status, 409);
   assert.equal((await call('POST', '/api/stand/requests/999/confirm', { token: stand })).status, 404);
@@ -130,4 +130,39 @@ test('удаление профиля через API стирает игрока
   assert.equal((await call('DELETE', '/api/guest/me', { token: guest })).status, 200);
   assert.equal((await call('GET', '/api/guest/me', { token: guest })).status, 401);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM players').get().n, 0);
+});
+
+test('окно ссылки: 10 минут от первого открытия, потом 410 и ссылка сгорает', async () => {
+  const { call, clock, setup } = await start();
+  const { guest } = await setup();
+  const peek = await call('POST', '/api/guest/tag-peek', { body: { picc: 'good', cmac: '50' } });
+  assert.equal(peek.json.expiresAt, clock.t + 10 * MIN);
+  clock.t += 11 * MIN;
+  const late = await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '50' } });
+  assert.deepEqual([late.status, late.json.error], [410, 'link-expired']);
+  const again = await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '50' } });
+  assert.equal(again.json.error, 'tag-replayed');
+});
+
+test('ссылки разных гостей могут прийти не по порядку, но не старше максимума минус 30', async () => {
+  const { call, setup } = await start();
+  const { guest } = await setup();
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '100' } })).status, 201);
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '90' } })).status, 200);
+  assert.equal((await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good', cmac: '60' } })).status, 409);
+});
+
+test('статус заявки для экрана «Жду бариста»', async () => {
+  const { call, clock, setup } = await start();
+  const { stand, guest } = await setup();
+  assert.equal((await call('GET', '/api/guest/request', { token: guest })).json.request, null);
+  const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
+  assert.equal((await call('GET', '/api/guest/request', { token: guest })).json.request.status, 'pending');
+  await call('POST', `/api/stand/requests/${id}/confirm`, { token: stand });
+  assert.equal((await call('GET', '/api/guest/request', { token: guest })).json.request.status, 'confirmed');
+  clock.t += 40 * MIN;
+  const id2 = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
+  clock.t += 11 * MIN;
+  assert.equal((await call('GET', '/api/guest/request', { token: guest })).json.request.status, 'expired');
+  assert.ok(id2 > id);
 });

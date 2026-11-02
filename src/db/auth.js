@@ -91,12 +91,27 @@ export function logout(db, token) {
   db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(sha(token));
 }
 
+export const LINK_WINDOW_MS = 10 * 60_000;
+export const COUNTER_SLACK = 30;
+
+/** Первое появление ссылки: запоминает время, повторно возвращает прежнее. Ничего не сжигает. */
+export function linkSeen(db, { uid, counter, now }) {
+  db.prepare('INSERT OR IGNORE INTO tag_links (uid, counter, seen_at) VALUES (?, ?, ?)').run(uid, counter, now);
+  const r = db.prepare('SELECT seen_at, used FROM tag_links WHERE uid = ? AND counter = ?').get(uid, counter);
+  return { seenAt: Number(r.seen_at), used: !!r.used };
+}
+
 /**
- * Счётчик метки NTAG 424 DNA: принимается только строго больший, использованный счётчик сгорает.
- * Вызывать после успешной проверки подписи метки.
+ * Использование ссылки метки (после проверки подписи). Ссылка сгорает при любом исходе.
+ * Отказы: 'tag-replayed' (уже использована или счётчик старше максимального минус 30),
+ * 'link-expired' (с первого появления прошло больше 10 минут).
  */
-export function acceptTagCounter(db, { uid, counter }) {
-  const r = db.prepare(`INSERT INTO tag_counters (uid, counter) VALUES (?, ?)
-    ON CONFLICT(uid) DO UPDATE SET counter = excluded.counter WHERE excluded.counter > tag_counters.counter`).run(uid, counter);
-  return r.changes === 1;
+export function useLink(db, { uid, counter, now }) {
+  const { seenAt, used } = linkSeen(db, { uid, counter, now });
+  if (used) return { ok: false, reason: 'tag-replayed' };
+  const top = db.prepare('SELECT MAX(counter) AS m FROM tag_links WHERE uid = ? AND used = 1').get(uid).m;
+  db.prepare('UPDATE tag_links SET used = 1 WHERE uid = ? AND counter = ?').run(uid, counter);
+  if (top !== null && counter < Number(top) - COUNTER_SLACK) return { ok: false, reason: 'tag-replayed' };
+  if (now - seenAt > LINK_WINDOW_MS) return { ok: false, reason: 'link-expired' };
+  return { ok: true, expiresAt: seenAt + LINK_WINDOW_MS };
 }

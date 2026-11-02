@@ -6,6 +6,7 @@
   "description": "Луна Кофе: игра «Фазы Луны», «Стойка» бариста, калькулятор себестоимости",
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "start": "node --no-warnings src/index.js"
   }
 }

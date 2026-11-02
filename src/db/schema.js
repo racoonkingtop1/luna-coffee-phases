@@ -95,8 +95,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at  INTEGER NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS tag_counters (
-  uid     TEXT PRIMARY KEY,
-  counter INTEGER NOT NULL
+-- Ссылки метки: когда сервер впервые увидел счётчик (окно 10 минут идёт отсюда) и сгорела ли ссылка.
+CREATE TABLE IF NOT EXISTS tag_links (
+  uid     TEXT NOT NULL,
+  counter INTEGER NOT NULL,
+  seen_at INTEGER NOT NULL,
+  used    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (uid, counter)
 );
 `;

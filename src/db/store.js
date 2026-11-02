@@ -3,7 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { SCHEMA } from './schema.js';
-import { DEFAULT_CONFIG, confirmStamp } from '../game/rules.js';
+import { DEFAULT_CONFIG, confirmStamp, phaseForVisits } from '../game/rules.js';
 import { gameDay } from '../game/day.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
@@ -91,6 +91,14 @@ export function pendingRequests(db, now) {
     WHERE r.status = 'pending' AND r.expires_at > ? ORDER BY r.created_at`).all(now);
 }
 
+/** Последняя заявка игрока для экрана «Жду бариста»: ждёт / подтверждена / отклонена / истекла. */
+export function latestRequest(db, playerId, now) {
+  const r = db.prepare('SELECT id, status, expires_at AS expiresAt FROM stamp_requests WHERE player_id = ? ORDER BY id DESC LIMIT 1').get(playerId);
+  if (!r) return null;
+  const status = r.status === 'pending' && r.expiresAt <= now ? 'expired' : r.status;
+  return { id: Number(r.id), status, expiresAt: Number(r.expiresAt) };
+}
+
 export function rejectRequest(db, { requestId, baristaId, now }) {
   const r = db.prepare("UPDATE stamp_requests SET status = 'rejected', decided_at = ?, decided_by = ? WHERE id = ? AND status = 'pending'")
     .run(now, baristaId ?? null, requestId);
@@ -156,5 +164,5 @@ export function playerState(db, playerId, now) {
   const { state, season } = seasonAt(db, now);
   const visits = season ? db.prepare('SELECT COUNT(*) AS n FROM visits WHERE player_id = ? AND season_id = ?').get(playerId, season.id).n : 0;
   const stars = season ? db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM stars_log WHERE player_id = ? AND season_id = ?').get(playerId, season.id).n : 0;
-  return { nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars) };
+  return { nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)) };
 }

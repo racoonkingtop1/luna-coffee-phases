@@ -9,14 +9,16 @@ import { createServer } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
-  createStampRequest, pendingRequests, confirmRequest, rejectRequest,
+  createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest,
 } from '../db/store.js';
 import {
-  addBarista, createPairingCode, pairDevice, deviceByToken, listBaristas, baristaLogin, sessionAuth, acceptTagCounter,
+  addBarista, createPairingCode, pairDevice, deviceByToken, listBaristas, baristaLogin, sessionAuth, linkSeen, useLink,
 } from '../db/auth.js';
+import { LINK_WINDOW_MS } from '../db/auth.js';
 import { createLimiter } from './ratelimit.js';
 
 const MAX_BODY = 4096;
+const NICK = /^[\p{L}\p{N} -]{3,16}$/u; // 3–16 знаков: буквы, цифры, пробел, дефис
 const bearer = (req) => (req.headers.authorization ?? '').replace(/^Bearer /, '') || null;
 
 class HttpError extends Error {
@@ -48,7 +50,7 @@ function sameKey(a, b) {
  * opts: db, ownerKey (пусто — кабинет закрыт), now (функция, мс), verifyTag(params) → {ok, uid, counter},
  *       requestLimit (заявок в минуту, по умолчанию 6).
  */
-export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null, requestLimit = 6 }) {
+export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null, requestLimit = 6, serveStatic = null }) {
   const byPlayer = createLimiter({ limit: requestLimit });
   const byIp = createLimiter({ limit: requestLimit * 5 });
 
@@ -72,7 +74,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   // ── Гость ──
   route('POST', '/api/guest/join', async (req) => {
     const { nick } = await readJson(req);
-    if (typeof nick !== 'string' || !nick.trim() || nick.trim().length > 24) throw new HttpError(400, 'bad-nick');
+    if (typeof nick !== 'string' || !NICK.test(nick.trim())) throw new HttpError(400, 'bad-nick');
     const { id, token } = createPlayer(db, { nick: nick.trim(), now: now() });
     return { status: 201, body: { token, id } };
   });
@@ -92,12 +94,29 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     const t = now();
     if (!byPlayer.take('p' + p.id, t) || !byIp.take('i' + ctx.ip, t)) throw new HttpError(429, 'rate-limit');
     if (!verifyTag) throw new HttpError(501, 'tag-check-not-configured');
-    const body = await readJson(req);
-    const tag = await verifyTag(body.tag ?? {});
+    const { picc, cmac } = await readJson(req);
+    const tag = await verifyTag({ picc, cmac });
     if (!tag?.ok) throw new HttpError(403, 'bad-tag');
-    if (!acceptTagCounter(db, { uid: tag.uid, counter: tag.counter })) throw new HttpError(409, 'tag-replayed');
+    const link = useLink(db, { uid: tag.uid, counter: tag.counter, now: t });
+    if (!link.ok) throw new HttpError(link.reason === 'link-expired' ? 410 : 409, link.reason);
     const r = createStampRequest(db, { playerId: Number(p.id), now: t });
     return { status: r.reused ? 200 : 201, body: { requestId: r.id } };
+  });
+
+  // Первое открытие ссылки метки (даже без профиля): запоминает время, ничего не сжигает.
+  route('POST', '/api/guest/tag-peek', async (req, ctx) => {
+    const t = now();
+    if (!byIp.take('peek' + ctx.ip, t)) throw new HttpError(429, 'rate-limit');
+    if (!verifyTag) throw new HttpError(501, 'tag-check-not-configured');
+    const { picc, cmac } = await readJson(req);
+    const tag = await verifyTag({ picc, cmac });
+    if (!tag?.ok) throw new HttpError(403, 'bad-tag');
+    const { seenAt, used } = linkSeen(db, { uid: tag.uid, counter: tag.counter, now: t });
+    return { body: { expiresAt: seenAt + LINK_WINDOW_MS, used } };
+  });
+
+  route('GET', '/api/guest/request', async (req) => {
+    return { body: { request: latestRequest(db, Number(needPlayer(req).id), now()) } };
   });
 
   // ── Стойка ──
@@ -170,6 +189,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
     };
     try {
       const path = new URL(req.url, 'http://x').pathname;
+      if (serveStatic && !path.startsWith('/api/') && serveStatic(req, res, path)) return;
       for (const r of routes) {
         const m = path.match(r.re);
         if (m && r.method === req.method) {

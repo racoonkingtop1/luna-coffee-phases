@@ -41,7 +41,7 @@ test('подтверждение: штамп, визит, звезда, сост
   const { db, player } = setup();
   const r = stamp(db, player.id, at('2026-11-10T10:00:00'));
   assert.equal(r.ok, true);
-  assert.deepEqual(playerState(db, player.id, at('2026-11-10T10:01:00')), { nick: 'Луна', cardStamps: 1, seasonState: 'running', visits: 1, stars: 1 });
+  assert.deepEqual(playerState(db, player.id, at('2026-11-10T10:01:00')), { nick: 'Луна', cardStamps: 1, seasonState: 'running', visits: 1, stars: 1, phase: 1 });
 });
 
 test('второй штамп того же дня — без визита; раньше 30 минут — отказ', () => {

@@ -1,0 +1,15 @@
+/* Раскладка приложения гостя. Цвета, отступы, размеры — только из токенов (design/tokens.css). */
+html, body { margin: 0; background: var(--night-950); color: var(--text); font-family: var(--font-body); min-height: 100%; }
+.app-root { min-height: 100dvh; display: grid; align-content: center; padding: var(--sp-6) var(--gutter); padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
+.col { width: 100%; max-width: var(--col-max); margin: 0 auto; display: grid; gap: var(--sp-5); }
+.center { justify-items: center; text-align: center; }
+.logo-ring { width: 120px; height: 120px; border-radius: 50%; background: var(--night-950); border: 2px solid var(--moon-500); display: grid; place-items: center; box-shadow: var(--glow-md); }
+.wordmark { display: grid; justify-items: center; line-height: .95; font: 800 var(--fs-36)/.95 var(--font-display); color: var(--moon-500); text-transform: uppercase; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); width: 100%; }
+.stat { display: grid; gap: 2px; padding: var(--sp-4); text-align: left; }
+.stat__v { font: 800 var(--fs-28)/1 var(--font-display); display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.stat__v .ic { color: var(--accent); }
+.timer { font: 700 var(--fs-22)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.stack { display: grid; gap: var(--sp-3); width: 100%; }
+.nick-big { overflow-wrap: anywhere; }
+.link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }

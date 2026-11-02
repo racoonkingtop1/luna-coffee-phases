@@ -1,0 +1,39 @@
+// Раздача страниц гостя: только известные файлы из белого списка, никаких путей из запроса.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+const typeOf = (name) => TYPES[name.split('.').pop()] ?? 'application/octet-stream';
+
+/** root — корень проекта. Иконки, стили и луна берутся из холста design/ (один источник). */
+export function createStatic(root) {
+  const read = (...p) => readFileSync(join(root, ...p));
+  const sprite = () => {
+    const html = read('design', 'index.html').toString('utf8');
+    const m = html.match(/<svg width="0" height="0"[^>]*>([\s\S]*?)<\/svg>/);
+    return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${m ? m[1] : ''}</svg>`);
+  };
+  const files = {
+    '/': ['public/index.html', 'text/html; charset=utf-8'],
+    '/t': ['public/index.html', 'text/html; charset=utf-8'],
+    '/app.js': ['public/app.js'], '/app.css': ['public/app.css'],
+    '/sw.js': ['public/sw.js'], '/manifest.webmanifest': ['public/manifest.webmanifest'],
+    '/ds/tokens.css': ['design/tokens.css'], '/ds/system.css': ['design/system.css'], '/ds/moon.js': ['design/moon.js'],
+  };
+  const cache = new Map();
+  return function serveStatic(req, res, path) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    let body, type;
+    if (path === '/ds/icons.svg') { body = cache.get(path) ?? sprite(); type = TYPES.svg; }
+    else if (files[path]) { const [f, t] = files[path]; body = read(...f.split('/')); type = t ?? typeOf(f); }
+    else return false;
+    res.writeHead(200, {
+      'content-type': type, 'content-length': body.length,
+      'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'", 'referrer-policy': 'no-referrer',
+    });
+    res.end(req.method === 'HEAD' ? undefined : body);
+    return true;
+  };
+}

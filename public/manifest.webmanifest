@@ -1,0 +1,9 @@
+{
+  "name": "Луна Кофе",
+  "short_name": "Луна",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050506",
+  "theme_color": "#050506",
+  "lang": "ru"
+}
