@@ -265,3 +265,84 @@ test('после штампа гость видит, когда можно сл�
   clock.t += 31 * MIN;
   assert.equal((await call('GET', '/api/guest/me', { token: guest })).json.nextStampAt, null);
 });
+
+// Один визит гостя: заявка по метке и подтверждение (даёт 1 звезду за визит).
+async function visit(call, stand, guest, clock) {
+  const id = (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;
+  await call('POST', `/api/stand/requests/${id}/confirm`, { token: stand });
+  clock.t += 31 * MIN;
+}
+
+test('профиль: аватар и флажок свободно, ник раз в сезон, старый ник заморожен', async () => {
+  const { call, clock, setup } = await start();
+  const { guest } = await setup();
+  const me0 = (await call('GET', '/api/guest/me', { token: guest })).json;
+  assert.deepEqual([me0.avatar, me0.showInPosts, me0.nickLocked], [0, false, false]);
+  const a = await call('PATCH', '/api/guest/profile', { token: guest, body: { avatar: 7, showInPosts: true } });
+  assert.deepEqual([a.status, a.json.avatar, a.json.showInPosts], [200, 7, true]);
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { avatar: 12 } })).json.error, 'bad-avatar');
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { avatar: 1.5 } })).json.error, 'bad-avatar');
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { showInPosts: 'yes' } })).json.error, 'bad-flag');
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { nick: 'Админ' } })).json.error, 'nick-reserved');
+  const n = await call('PATCH', '/api/guest/profile', { token: guest, body: { nick: 'Лунатик' } });
+  assert.deepEqual([n.status, n.json.nick, n.json.nickLocked], [200, 'Лунатик', true]);
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { nick: 'Другой' } })).json.error, 'nick-limit');
+  // тот же ник (например, при сохранении формы) смену не считает
+  assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { nick: 'Лунатик', avatar: 3 } })).status, 200);
+  // прежний ник занять нельзя до конца сезона
+  const other = (await call('POST', '/api/guest/join', { body: { nick: 'Другой' } })).json.token;
+  const r = await call('PATCH', '/api/guest/profile', { token: other, body: { nick: 'Звёздочка' } });
+  assert.deepEqual([r.status, r.json.error], [409, 'nick-taken']);
+  const dup = await call('PATCH', '/api/guest/profile', { token: other, body: { nick: 'лунатик' } });
+  assert.deepEqual([dup.status, dup.json.error], [409, 'nick-taken']);
+  assert.equal((await call('PATCH', '/api/guest/profile', { body: { avatar: 1 } })).status, 401);
+  void clock;
+});
+
+test('рейтинг: звёзды сезона, заблокированные и скрытые, место игрока вне топа', async () => {
+  const { call, clock, db, setup } = await start();
+  const { stand, guest } = await setup();
+  const second = (await call('POST', '/api/guest/join', { body: { nick: 'Орион' } })).json;
+  await visit(call, stand, guest, clock);
+  await visit(call, stand, second.token, clock);
+  db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, 1, 'task', ?)").run(second.id, clock.t);
+  const r = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.equal(r.state, 'running');
+  assert.deepEqual(r.top.map(x => [x.place, x.nick, x.stars]), [[1, 'Орион', 2], [2, 'Звёздочка', 1]]);
+  assert.deepEqual([r.me.place, r.me.nick, r.top[1].me], [2, 'Звёздочка', true]);
+  assert.equal(r.total, 2);
+  assert.equal('id' in r.top[0], false);
+  // скрытый ник: «Игрок №…», место остаётся
+  db.prepare('UPDATE players SET hidden = 1 WHERE id = ?').run(second.id);
+  const h = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.match(h.top[0].nick, /^Игрок №\d{4}$/);
+  // заблокированный в рейтинге не участвует
+  db.prepare('UPDATE players SET blocked = 1 WHERE id = ?').run(second.id);
+  const b = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.deepEqual(b.top.map(x => x.nick), ['Звёздочка']);
+  assert.equal((await call('GET', '/api/guest/rating', { token: second.token })).json.me, null);
+});
+
+test('рейтинг: топ-20 и «это ты» ниже, если игрок вне топа', async () => {
+  const { call, clock, db, setup } = await start();
+  const { guest } = await setup();
+  const me = db.prepare('SELECT id FROM players').get().id;
+  const season = db.prepare('SELECT id FROM seasons').get().id;
+  const add = db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, ?, ?, 'visit', ?)");
+  add.run(me, season, 1, clock.t);
+  for (let i = 0; i < 25; i++) {
+    const id = Number(db.prepare("INSERT INTO players (nick, token_hash, created_at) VALUES (?, ?, 0)").run('Игрок' + i, 'h' + i).lastInsertRowid);
+    add.run(id, season, 5 + i, clock.t);
+  }
+  const r = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.equal(r.top.length, 20);
+  assert.equal(r.top.some(x => x.me), false);
+  assert.deepEqual([r.me.place, r.me.stars, r.total], [26, 1, 26]);
+});
+
+test('рейтинг без сезона пуст', async () => {
+  const { call } = await start();
+  const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка' } })).json.token;
+  const r = (await call('GET', '/api/guest/rating', { token: guest })).json;
+  assert.deepEqual([r.state, r.top, r.me, r.total], ['none', [], null, 0]);
+});

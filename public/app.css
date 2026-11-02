@@ -16,3 +16,13 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .code-big { margin: 0; padding: var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface-2); font: 800 var(--fs-22)/1.2 var(--font-mono); letter-spacing: .06em; word-spacing: .2em; text-align: center; overflow-wrap: anywhere; }
 .code-in { font: 800 var(--fs-22)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }
+/* Нижняя панель гостя: три раздела (Созвездия и Награда добавятся вместе с функциями) */
+.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(3, 1fr); }
+.tabbar--app[hidden] { display: none; }
+.tab[aria-current="page"] { color: var(--accent-text); }
+body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+.col:not(.center) { justify-items: stretch; }
+.who { display: flex; align-items: center; gap: var(--sp-4); }
+.rating { padding: var(--sp-2); }
+.rating-note { text-align: center; margin: 0; }
+.avatar-pick { grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); }

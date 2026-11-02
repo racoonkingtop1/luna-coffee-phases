@@ -4,6 +4,7 @@
 const TOKEN_KEY = 'luna.token';
 const TAG_KEY = 'luna.tag';
 const CODE_KEY = 'luna.code'; // выданный код, пока гость не подтвердил, что сохранил его (sessionStorage)
+const RATING_KEY = 'luna.rating'; // последний рейтинг для показа без сети
 const POLL_MS = 2000;
 const root = document.getElementById('app');
 
@@ -40,7 +41,20 @@ const moon = (p, size = 120) => {
 };
 const loader = () => { const d = h('div'); d.innerHTML = window.Luna ? window.Luna.loaderSVG(72) : ''; return d; };
 let timers = [];
-function show(...nodes) { timers.forEach(clearInterval); timers = []; root.replaceChildren(h('div', { class: 'col center' }, nodes)); }
+function render(cls, nodes) { timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
+function show(...nodes) { render('col center', nodes); }
+// Нижняя панель: Луна, Рейтинг, Профиль. Созвездия и Награда появятся вместе с функциями.
+const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['profile', 'i-user', 'Профиль', () => profile()]];
+const tabs = h('nav', { class: 'tabbar tabbar--app', 'aria-label': 'Разделы игры', hidden: true });
+document.body.append(tabs);
+function showTab(active, cls, ...nodes) {
+  render(cls, nodes);
+  tabs.replaceChildren(...TABS.map(([id, ic, label, go]) =>
+    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) go(); } }, icon(ic), label)));
+  tabs.hidden = false; document.body.classList.add('has-tabs');
+}
+// Аватар строит наш moon.js по номеру, пользовательского текста в нём нет.
+const avatar = (i, size) => { const s = h('span'); s.innerHTML = window.Luna ? window.Luna.avatarHTML(Number(i) | 0, size) : ''; return s.firstElementChild ?? s; };
 const every = (fn, ms) => { fn(); timers.push(setInterval(fn, ms)); };
 
 // ── Сеть ──
@@ -73,6 +87,8 @@ const ERRORS = {
   'bad-code': 'Код не подошёл. Проверь, нет ли опечатки: в коде нет нулей и похожих букв.',
   'recovery-not-configured': 'Восстановление пока не подключено. Скажи бариста.',
   'not-pending': 'Заявки уже нет.',
+  'nick-limit': 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне.',
+  'bad-avatar': 'Такого значка нет. Выбери из списка.',
   unauthorized: 'Профиль не найден. Создай новый.',
 };
 const errText = (r) => ERRORS[r.json.error] ?? 'Что-то пошло не так. Попробуй ещё раз.';
@@ -138,7 +154,7 @@ function nick(error = '') {
 }
 
 // Правила одним экраном и заметка про ник (SPEC 1, шаг 3).
-function rules() {
+function rules(after = () => (store.get(CODE_KEY, sessionStorage) ? codeScreen() : start())) {
   show(
     h('h1', { class: 't-h1' }, 'Как играть'),
     h('ul', { class: 'rules t-body t-balance' },
@@ -147,7 +163,7 @@ function rules() {
       h('li', {}, 'День, в который был штамп, считается визитом. Визиты открывают фазы Луны и звёзды.'),
       h('li', {}, 'Набрал 8 штампов на карте: получаешь награду.')),
     h('div', { class: 'banner banner--info', role: 'note' }, 'Не используй настоящее имя: ник виден другим игрокам и может попасть в пост группы ВК, если ты сам это включишь.'),
-    btn('Понятно', () => (store.get(CODE_KEY, sessionStorage) ? codeScreen() : start())),
+    btn('Понятно', after),
   );
 }
 
@@ -197,11 +213,11 @@ function newCode() {
     h('div', { class: 'stack' },
       btn('Выпустить', async () => {
         const r = await api('POST', '/recovery-code');
-        if (r.status !== 200) return screenMessage('Не получилось', errText(r), btn('Назад', home));
+        if (r.status !== 200) return screenMessage('Не получилось', errText(r), btn('Назад', profile));
         store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
-        codeScreen(r.json.recoveryCode, home);
+        codeScreen(r.json.recoveryCode, profile);
       }),
-      btn('Отмена', home, 'btn btn--ghost btn--lg btn--block')),
+      btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block')),
   );
 }
 
@@ -212,7 +228,7 @@ function about() {
       h('p', {}, 'Игра не просит имя, телефон и почту. Мы храним твой ник, дни визитов и счёт.'),
       h('p', {}, 'Ник виден другим игрокам. В пост группы ВК он попадёт, только если ты сам это включишь. Не используй настоящее имя.'),
       h('p', {}, 'Код восстановления нужен, чтобы перенести прогресс на другой телефон. Без него прогресс при очистке браузера потеряется.')),
-    btn('Назад', home, 'btn btn--ghost btn--lg btn--block'),
+    btn('Назад', profile, 'btn btn--ghost btn--lg btn--block'),
   );
 }
 
@@ -281,7 +297,7 @@ async function home() {
   const me = r.json;
   const stamps = h('div', { class: 'stamps', role: 'img', 'aria-label': `Штампов на карте: ${me.cardStamps} из 8` },
     Array.from({ length: 8 }, (_, i) => h('div', { class: 'stamp' + (i < me.cardStamps ? ' is-full' : '') }, icon('i-cup'))));
-  show(
+  showTab('home', 'col center',
     moon(phaseP(me.phase), 140),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
@@ -292,10 +308,101 @@ async function home() {
     h('p', { class: 't-body t-muted t-balance' }, me.nextStampAt
       ? `Следующий штамп через ${Math.max(1, Math.ceil((me.nextStampAt - Date.now()) / 60_000))} мин`
       : 'Приложи телефон к метке на стойке, когда платишь за заказ.'),
-    h('button', { class: 'link', type: 'button', onclick: about }, 'О данных'),
-    h('button', { class: 'link', type: 'button', onclick: newCode }, 'Выпустить новый код'),
-    h('button', { class: 'link', type: 'button', onclick: confirmDelete }, 'Удалить мой профиль'),
   );
+}
+
+// Профиль: аватар, ник, флажок «в постах ВК», код, правила, данные, удаление.
+async function profile() {
+  showTab('profile', 'col center', loader());
+  const r = await api('GET', '/me');
+  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status !== 200) return showTab('profile', 'col center', h('h1', { class: 't-h2' }, 'Профиль'), h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', profile));
+  const me = r.json;
+  const flagText = (on) => (on ? 'Включено: ник может попасть в пост. Выключить можно в любой момент' : 'Выключено: твоего ника в постах не будет');
+  const flag = h('input', { type: 'checkbox', checked: me.showInPosts, 'aria-describedby': 'flag-hint' });
+  const flagHint = h('span', { class: 't-small', id: 'flag-hint' }, flagText(me.showInPosts));
+  flag.addEventListener('change', async () => {
+    flag.disabled = true;
+    const on = flag.checked;
+    const u = await api('PATCH', '/profile', { showInPosts: on });
+    flag.disabled = false;
+    if (u.status !== 200) { flag.checked = !on; flagHint.textContent = errText(u); return; }
+    flagHint.textContent = flagText(on);
+  });
+  const link = (label, sub, go) => h('button', { class: 'linkrow', type: 'button', onclick: go }, h('span', {}, label, sub && h('small', {}, sub)), icon('i-chev'));
+  showTab('profile', 'col',
+    h('div', { class: 'card who' }, avatar(me.avatar, 'lg'), h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, me.nick), h('span', { class: 't-small t-muted' }, `Визитов в сезоне: ${me.visits}`)),
+      h('button', { class: 'btn btn--secondary btn--sm', type: 'button', onclick: () => editProfile(me) }, 'Изменить')),
+    h('div', { class: 'card' }, h('label', { class: 'switch' }, flag, h('span', { class: 'switch__track' }), h('span', {}, 'Показывать меня в постах ВК', h('br'), flagHint))),
+    h('div', { class: 'card stack' }, h('div', {}, h('strong', {}, 'Код восстановления'), h('div', { class: 't-small t-muted' }, 'Нужен для переноса на другой телефон')),
+      h('button', { class: 'btn btn--secondary', type: 'button', onclick: newCode }, icon('i-refresh'), 'Выпустить новый код')),
+    link('Правила игры', '', () => rules(profile)),
+    link('О данных', 'Что мы храним', about),
+    h('button', { class: 'btn btn--danger btn--block', type: 'button', onclick: confirmDelete }, icon('i-trash'), 'Удалить мой профиль'),
+  );
+}
+
+// Правка профиля: аватар свободно, ник раз в сезон.
+function editProfile(me) {
+  let chosen = me.avatar;
+  const pick = h('div', { class: 'avatar-pick' });
+  for (let i = 0; i < 12; i++) {
+    pick.append(h('button', { type: 'button', 'aria-pressed': i === chosen ? 'true' : 'false', 'aria-label': `Аватар ${i + 1}`, onclick: () => { chosen = i; pick.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); } }, avatar(i)));
+  }
+  const input = h('input', { class: 'input', id: 'nick', maxlength: '16', autocomplete: 'off', autocapitalize: 'words', value: me.nick, disabled: me.nickLocked, 'aria-describedby': 'nick-hint' });
+  const hint = h('span', { class: 'field__hint', id: 'nick-hint' }, icon(me.nickLocked ? 'i-lock' : 'i-info', 'ic--sm'),
+    me.nickLocked ? 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне' : 'Ник меняется раз в сезон. Прежний ник до конца сезона никто не займёт');
+  const field = h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'nick' }, 'Ник'), input, hint);
+  const go = btn('Сохранить', async () => {
+    const body = {};
+    if (chosen !== me.avatar) body.avatar = chosen;
+    if (!me.nickLocked && input.value.trim() !== me.nick) body.nick = input.value;
+    if (!Object.keys(body).length) return profile();
+    go.setAttribute('aria-busy', 'true');
+    const r = await api('PATCH', '/profile', body);
+    go.removeAttribute('aria-busy');
+    if (r.status !== 200) { field.classList.add('is-error'); hint.replaceChildren(icon('i-alert', 'ic--sm'), errText(r)); return; }
+    profile();
+  });
+  showTab('profile', 'col',
+    h('h1', { class: 't-h2' }, 'Изменить профиль'),
+    h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Аватар'), pick, h('span', { class: 'field__hint' }, 'Аватар можно менять свободно.')),
+    field, go, btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'));
+}
+
+// Рейтинг сезона: топ-20, строка «это ты» подсвечена; без сети — последний сохранённый.
+function ratingRow(r) {
+  return h('div', { class: 'row' + (r.me ? ' row--me' : '') },
+    h('span', { class: 'row__rank', 'data-top': r.place <= 3 ? String(r.place) : false }, String(r.place)),
+    avatar(r.avatar, 'sm'),
+    h('div', { class: 'row__main' }, h('span', { class: 't-clip' }, h('strong', {}, r.nick), r.me && ' ', r.me && h('span', { class: 'tag' }, 'это ты'))),
+    h('span', { class: 'row__score t-num' }, icon('i-star', 'ic--sm'), String(r.stars)));
+}
+const PLAYERS = (n) => { const a = n % 100, b = n % 10; return `${n} ${a > 10 && a < 20 ? 'игроков' : b === 1 ? 'игрок' : b > 1 && b < 5 ? 'игрока' : 'игроков'}`; };
+
+async function rating() {
+  showTab('rating', 'col center', loader());
+  const r = await api('GET', '/rating');
+  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  let data = null, savedAt = null;
+  if (r.status === 200) { data = r.json; store.set(RATING_KEY, JSON.stringify({ at: Date.now(), data })); }
+  else { try { const c = JSON.parse(store.get(RATING_KEY)); data = c.data; savedAt = c.at; } catch { /* сохранённого нет */ } }
+  const title = h('h1', { class: 't-h2' }, 'Рейтинг');
+  if (!data) return showTab('rating', 'col center', title, h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', rating));
+  const empty = (head, text) => h('div', { class: 'state' }, h('div', { class: 'state__art' }, icon('i-trophy', 'ic--lg')), h('h2', { class: 't-h2' }, head), h('p', { class: 't-small t-balance' }, text));
+  let body;
+  if (data.state === 'none') body = empty('Сезон ещё не начался', 'Рейтинг появится вместе с сезоном.');
+  else if (data.state === 'between') body = empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.');
+  else if (!data.top.length) body = empty('Пока никого нет', 'Сезон только начался. Будь первым, кто зажжёт звезду.');
+  else {
+    const rows = data.top.map(ratingRow);
+    if (data.me && !data.top.some(x => x.me)) rows.push(h('hr', { class: 'divider' }), ratingRow(data.me));
+    body = h('div', { class: 'card card--glass rating' }, rows);
+  }
+  showTab('rating', 'col',
+    savedAt && h('div', { class: 'banner banner--offline', role: 'status' }, icon('i-wifi-off'), `Нет сети. Показываю сохранённое от ${fmtTime(savedAt)}`),
+    title, body,
+    data.total > 0 && h('p', { class: 't-small t-muted rating-note' }, `${PLAYERS(data.total)} · звёзды за сезон`));
 }
 
 function confirmDelete() {
@@ -303,10 +410,10 @@ function confirmDelete() {
     h('h1', { class: 't-h1' }, 'Удалить профиль?'),
     h('p', { class: 't-body t-muted t-balance' }, 'Ник, визиты, штампы и звёзды сотрутся без возврата. Заявка, которая ждёт бариста, отменится.'),
     h('div', { class: 'stack' },
-      btn('Отмена', home, 'btn btn--ghost btn--lg btn--block'),
+      btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'),
       btn('Удалить', async () => {
         const r = await api('DELETE', '/me');
-        if (r.status !== 200 && r.status !== 401) return screenMessage('Не получилось', errText(r), btn('Назад', home));
+        if (r.status !== 200 && r.status !== 401) return screenMessage('Не получилось', errText(r), btn('Назад', profile));
         store.del(TOKEN_KEY); dropTag();
         screenMessage('Профиль удалён', 'Если захочешь сыграть снова, начнёшь с нуля.', btn('Хорошо', welcome));
       }, 'btn btn--danger btn--lg btn--block')),

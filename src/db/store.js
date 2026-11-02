@@ -14,8 +14,12 @@ export function openDb(path = ':memory:') {
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
   // База, созданная до этих колонок, дополняется ими.
-  for (const [table, column] of [['stamp_requests', 'reject_reason'], ['players', 'nick_key'], ['players', 'recovery_hash']]) {
-    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  for (const [table, column, type] of [
+    ['stamp_requests', 'reject_reason', 'TEXT'], ['players', 'nick_key', 'TEXT'], ['players', 'recovery_hash', 'TEXT'],
+    ['players', 'avatar', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'nick_season', 'INTEGER'],
+    ['players', 'show_in_posts', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
   // Уникальность ника и кода восстановления (пустые значения не мешают).
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_nick_key ON players(nick_key) WHERE nick_key IS NOT NULL');
@@ -221,6 +225,59 @@ export function playerState(db, playerId, now) {
   const next = p.last_stamp_at != null ? Number(p.last_stamp_at) + DEFAULT_CONFIG.stampGapMs : null;
   return {
     nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)),
+    avatar: Number(p.avatar), showInPosts: !!p.show_in_posts, nickLocked: p.nick_season !== null && Number(p.nick_season) === (season ? Number(season.id) : 0),
     nextStampAt: next !== null && next > now ? next : null, // когда можно поставить следующий штамп (30 минут от прошлого)
   };
+}
+
+// ── Профиль и рейтинг ───────────────────────────────────────────────────
+
+export const AVATARS = 12;
+const shownNick = (p) => (p.hidden ? `Игрок №${String(p.id).padStart(4, '0')}` : p.nick);
+
+/**
+ * Правка профиля: аватар и флажок «в постах ВК» свободно, ник — раз в сезон (вне сезона — один раз, пока не начнётся сезон).
+ * Ник уже проверен (checkNick). Старый ник замораживается до конца сезона. Возвращает { ok } или { ok:false, reason }.
+ */
+export function updateProfile(db, { playerId, now, avatar, showInPosts, nick }) {
+  return transaction(db, () => {
+    const p = db.prepare('SELECT * FROM players WHERE id = ?').get(playerId);
+    if (!p) return { ok: false, reason: 'unauthorized' };
+    const { season } = seasonAt(db, now);
+    if (nick !== undefined && nick.nick !== p.nick) {
+      const slot = season ? Number(season.id) : 0;
+      if (p.nick_season !== null && Number(p.nick_season) === slot) return { ok: false, reason: 'nick-limit' };
+      const frozen = db.prepare('SELECT 1 AS x FROM frozen_nicks WHERE key_hash = ? AND until > ?').get(hashToken(nick.key), now);
+      if (frozen && nick.key !== p.nick_key) return { ok: false, reason: 'nick-taken' };
+      try { db.prepare('UPDATE players SET nick = ?, nick_key = ?, nick_season = ? WHERE id = ?').run(nick.nick, nick.key, slot, playerId); }
+      catch (e) { if (/UNIQUE/.test(String(e.message))) return { ok: false, reason: 'nick-taken' }; throw e; }
+      if (p.nick_key && p.nick_key !== nick.key && season) {
+        db.prepare('INSERT OR REPLACE INTO frozen_nicks (key_hash, until) VALUES (?, ?)').run(hashToken(p.nick_key), season.ends_at);
+      }
+    }
+    if (avatar !== undefined) db.prepare('UPDATE players SET avatar = ? WHERE id = ?').run(avatar, playerId);
+    if (showInPosts !== undefined) db.prepare('UPDATE players SET show_in_posts = ? WHERE id = ?').run(showInPosts ? 1 : 0, playerId);
+    return { ok: true };
+  });
+}
+
+export function setHidden(db, playerId, hidden) {
+  db.prepare('UPDATE players SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, playerId);
+}
+
+/**
+ * Рейтинг сезона: сумма звёзд; при равенстве выше тот, кто набрал их раньше. Заблокированные не участвуют.
+ * Возвращает { state, top: [{place,nick,avatar,stars,me}], me: {place,nick,avatar,stars}|null, total }.
+ */
+export function ratingFor(db, playerId, now, topN = 20) {
+  const { state, season } = seasonAt(db, now);
+  if (!season) return { state, top: [], me: null, total: 0 };
+  const all = db.prepare(`
+    SELECT p.id, p.nick, p.avatar, p.hidden, SUM(s.amount) AS stars, MAX(s.at) AS reached
+    FROM stars_log s JOIN players p ON p.id = s.player_id
+    WHERE s.season_id = ? AND p.blocked = 0
+    GROUP BY p.id HAVING SUM(s.amount) > 0
+    ORDER BY stars DESC, reached ASC, p.id ASC`).all(season.id);
+  const rows = all.map((r, i) => ({ place: i + 1, nick: shownNick(r), avatar: Number(r.avatar), stars: Number(r.stars), me: Number(r.id) === playerId }));
+  return { state, top: rows.slice(0, topN), me: rows.find(r => r.me) ?? null, total: rows.length };
 }

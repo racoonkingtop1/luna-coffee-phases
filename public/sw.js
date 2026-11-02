@@ -1,5 +1,5 @@
 // Кэшируется только оболочка (страница, стили, скрипты). Запросы к /api никогда не кэшируются.
-const CACHE = 'luna-shell-2';
+const CACHE = 'luna-shell-3';
 const SHELL = ['/', '/app.js', '/app.css', '/ds/tokens.css', '/ds/system.css', '/ds/moon.js', '/ds/icons.svg'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));

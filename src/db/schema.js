@@ -19,7 +19,11 @@ CREATE TABLE IF NOT EXISTS players (
   card_stamps   INTEGER NOT NULL DEFAULT 0,
   created_at    INTEGER NOT NULL,
   nick_key      TEXT,                                 -- ник для сравнения (без регистра, похожие символы унифицированы)
-  recovery_hash TEXT                                  -- HMAC кода восстановления; самого кода в базе нет
+  recovery_hash TEXT,                                 -- HMAC кода восстановления; самого кода в базе нет
+  avatar        INTEGER NOT NULL DEFAULT 0,           -- номер значка 0–11
+  nick_season   INTEGER,                              -- в каком сезоне ник уже менялся (0 — вне сезона)
+  show_in_posts INTEGER NOT NULL DEFAULT 0,           -- показывать в постах ВК; по умолчанию выключено
+  hidden        INTEGER NOT NULL DEFAULT 0            -- ник скрыт по жалобе: другие видят «Игрок №…»
 );
 
 -- Освободившийся ник заморожен до конца сезона; хранится только отпечаток, не сам ник.

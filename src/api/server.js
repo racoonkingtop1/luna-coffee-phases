@@ -10,7 +10,7 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
   createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
-  cancelRequest, recoverPlayer, setRecoveryHash,
+  cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, AVATARS,
 } from '../db/store.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
@@ -109,6 +109,33 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   route('GET', '/api/guest/me', async (req) => {
     const p = needPlayer(req);
     return { body: playerState(db, Number(p.id), now()) };
+  });
+
+  // Профиль: аватар и флажок свободно, ник — раз в сезон.
+  route('PATCH', '/api/guest/profile', async (req) => {
+    const p = needPlayer(req);
+    const b = await readJson(req);
+    const edit = { playerId: Number(p.id), now: now() };
+    if (b.avatar !== undefined) {
+      if (!Number.isInteger(b.avatar) || b.avatar < 0 || b.avatar >= AVATARS) throw new HttpError(400, 'bad-avatar');
+      edit.avatar = b.avatar;
+    }
+    if (b.showInPosts !== undefined) {
+      if (typeof b.showInPosts !== 'boolean') throw new HttpError(400, 'bad-flag');
+      edit.showInPosts = b.showInPosts;
+    }
+    if (b.nick !== undefined) {
+      const chk = checkNick(b.nick);
+      if (!chk.ok) throw new HttpError(400, chk.reason);
+      edit.nick = chk;
+    }
+    const r = updateProfile(db, edit);
+    if (!r.ok) throw new HttpError(r.reason === 'nick-taken' ? 409 : r.reason === 'nick-limit' ? 409 : 401, r.reason);
+    return { body: playerState(db, Number(p.id), now()) };
+  });
+
+  route('GET', '/api/guest/rating', async (req) => {
+    return { body: ratingFor(db, Number(needPlayer(req).id), now()) };
   });
 
   route('DELETE', '/api/guest/me', async (req) => {
