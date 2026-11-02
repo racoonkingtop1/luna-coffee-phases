@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { SCHEMA } from './schema.js';
 import { DEFAULT_CONFIG, confirmStamp, phaseForVisits } from '../game/rules.js';
 import { gameDay } from '../game/day.js';
+import { nickKey } from '../game/nick.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
 
@@ -12,10 +13,13 @@ export function openDb(path = ':memory:') {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
-  // База, созданная до причины отклонения, дополняется колонкой.
-  if (!db.prepare('PRAGMA table_info(stamp_requests)').all().some(c => c.name === 'reject_reason')) {
-    db.exec('ALTER TABLE stamp_requests ADD COLUMN reject_reason TEXT');
+  // База, созданная до этих колонок, дополняется ими.
+  for (const [table, column] of [['stamp_requests', 'reject_reason'], ['players', 'nick_key'], ['players', 'recovery_hash']]) {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
   }
+  // Уникальность ника и кода восстановления (пустые значения не мешают).
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_nick_key ON players(nick_key) WHERE nick_key IS NOT NULL');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_recovery ON players(recovery_hash) WHERE recovery_hash IS NOT NULL');
   return db;
 }
 
@@ -59,11 +63,40 @@ export function seasonAt(db, now) {
 
 // ── Игроки ──────────────────────────────────────────────────────────────
 
-/** Создаёт игрока; возвращает { id, token }. В базе хранится только хеш токена. */
-export function createPlayer(db, { nick, now }) {
+/**
+ * Создаёт игрока; возвращает { id, token }. В базе хранится только хеш токена.
+ * Ник должен быть свободен: не занят (без учёта регистра и похожих символов) и не заморожен. Иначе бросает 'nick-taken'.
+ */
+export function createPlayer(db, { nick, now, recoveryHash = null }) {
+  const key = nickKey(nick);
+  if (db.prepare('SELECT 1 AS x FROM frozen_nicks WHERE key_hash = ? AND until > ?').get(hashToken(key), now)) throw new Error('nick-taken');
   const token = randomBytes(24).toString('base64url');
-  const r = db.prepare('INSERT INTO players (nick, token_hash, created_at) VALUES (?, ?, ?)').run(nick, hashToken(token), now);
-  return { id: Number(r.lastInsertRowid), token };
+  try {
+    const r = db.prepare('INSERT INTO players (nick, nick_key, token_hash, created_at, recovery_hash) VALUES (?, ?, ?, ?, ?)').run(nick, key, hashToken(token), now, recoveryHash);
+    return { id: Number(r.lastInsertRowid), token };
+  } catch (e) {
+    if (/UNIQUE/.test(String(e.message)) && /nick_key/.test(String(e.message))) throw new Error('nick-taken');
+    throw e;
+  }
+}
+
+/** Новый код восстановления: старый перестаёт действовать. */
+export function setRecoveryHash(db, playerId, hash) {
+  db.prepare('UPDATE players SET recovery_hash = ? WHERE id = ?').run(hash, playerId);
+}
+
+/**
+ * Вход по коду восстановления: выдаёт новый токен (старый перестаёт действовать) и ставит новый хеш кода.
+ * Возвращает { token, id } или null.
+ */
+export function recoverPlayer(db, { oldHash, newHash }) {
+  return transaction(db, () => {
+    const p = db.prepare('SELECT id FROM players WHERE recovery_hash = ?').get(oldHash);
+    if (!p) return null;
+    const token = randomBytes(24).toString('base64url');
+    db.prepare('UPDATE players SET token_hash = ?, recovery_hash = ? WHERE id = ?').run(hashToken(token), newHash, p.id);
+    return { id: Number(p.id), token };
+  });
 }
 
 export function playerByToken(db, token) {
@@ -75,8 +108,16 @@ export function setBlocked(db, playerId, blocked) {
 }
 
 /** Полное удаление профиля, звёзд и истории (решение 5). Каскад чистит зависимые таблицы. */
-export function deletePlayer(db, playerId) {
-  db.prepare('DELETE FROM players WHERE id = ?').run(playerId);
+export function deletePlayer(db, playerId, now = Date.now()) {
+  transaction(db, () => {
+    const p = db.prepare('SELECT nick_key FROM players WHERE id = ?').get(playerId);
+    const { season } = seasonAt(db, now);
+    // Ник заморожен до конца сезона; хранится отпечаток, не сам ник.
+    if (p?.nick_key && season) {
+      db.prepare('INSERT OR REPLACE INTO frozen_nicks (key_hash, until) VALUES (?, ?)').run(hashToken(p.nick_key), season.ends_at);
+    }
+    db.prepare('DELETE FROM players WHERE id = ?').run(playerId);
+  });
 }
 
 // ── Заявки на штамп ─────────────────────────────────────────────────────
@@ -86,6 +127,12 @@ export function createStampRequest(db, { playerId, now }) {
   if (pending) return { id: Number(pending.id), reused: true };
   const r = db.prepare('INSERT INTO stamp_requests (player_id, created_at, expires_at) VALUES (?, ?, ?)').run(playerId, now, now + REQUEST_TTL_MS);
   return { id: Number(r.lastInsertRowid), reused: false };
+}
+
+/** Гость отменяет свою ждущую заявку. { ok:false } — ждущей заявки нет. */
+export function cancelRequest(db, { playerId, now }) {
+  const r = db.prepare("UPDATE stamp_requests SET status = 'cancelled', decided_at = ? WHERE player_id = ? AND status = 'pending' AND expires_at > ?").run(now, playerId, now);
+  return { ok: r.changes > 0 };
 }
 
 /** Заявки, ждущие бариста (для «Стойки»), с ником игрока. */
@@ -171,5 +218,9 @@ export function playerState(db, playerId, now) {
   const { state, season } = seasonAt(db, now);
   const visits = season ? db.prepare('SELECT COUNT(*) AS n FROM visits WHERE player_id = ? AND season_id = ?').get(playerId, season.id).n : 0;
   const stars = season ? db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM stars_log WHERE player_id = ? AND season_id = ?').get(playerId, season.id).n : 0;
-  return { nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)) };
+  const next = p.last_stamp_at != null ? Number(p.last_stamp_at) + DEFAULT_CONFIG.stampGapMs : null;
+  return {
+    nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)),
+    nextStampAt: next !== null && next > now ? next : null, // когда можно поставить следующий штамп (30 минут от прошлого)
+  };
 }

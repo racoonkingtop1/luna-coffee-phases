@@ -12,4 +12,7 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .timer { font: 700 var(--fs-22)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .stack { display: grid; gap: var(--sp-3); width: 100%; }
 .nick-big { overflow-wrap: anywhere; }
+.rules { display: grid; gap: var(--sp-3); margin: 0; padding-left: var(--sp-5); text-align: left; }
+.code-big { margin: 0; padding: var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface-2); font: 800 var(--fs-22)/1.2 var(--font-mono); letter-spacing: .06em; word-spacing: .2em; text-align: center; overflow-wrap: anywhere; }
+.code-in { font: 800 var(--fs-22)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }

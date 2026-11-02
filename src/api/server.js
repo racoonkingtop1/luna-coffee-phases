@@ -10,7 +10,10 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   addSeason, createPlayer, playerByToken, playerState, deletePlayer,
   createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
+  cancelRequest, recoverPlayer, setRecoveryHash,
 } from '../db/store.js';
+import { checkNick } from '../game/nick.js';
+import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
   addBarista, createPairingCode, pairDevice, deviceByToken, listBaristas, baristaLogin, sessionAuth, logout, linkSeen, useLink,
 } from '../db/auth.js';
@@ -18,7 +21,6 @@ import { LINK_WINDOW_MS } from '../db/auth.js';
 import { createLimiter } from './ratelimit.js';
 
 const MAX_BODY = 4096;
-const NICK = /^[\p{L}\p{N} -]{3,16}$/u; // 3–16 знаков: буквы, цифры, пробел, дефис
 const bearer = (req) => (req.headers.authorization ?? '').replace(/^Bearer /, '') || null;
 
 class HttpError extends Error {
@@ -50,9 +52,13 @@ function sameKey(a, b) {
  * opts: db, ownerKey (пусто — кабинет закрыт), now (функция, мс), verifyTag(params) → {ok, uid, counter},
  *       requestLimit (заявок в минуту, по умолчанию 6).
  */
-export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null, requestLimit = 6, serveStatic = null }) {
+export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null, requestLimit = 6, serveStatic = null, pepper = '' }) {
   const byPlayer = createLimiter({ limit: requestLimit });
   const byIp = createLimiter({ limit: requestLimit * 5 });
+  const byRecoverIp = createLimiter({ limit: 30, windowMs: 3_600_000 }); // мягкий высокий лимит: зал на одном Wi-Fi не блокируется
+  const recoveryOn = () => { if (!pepper) throw new HttpError(501, 'recovery-not-configured'); };
+  // Новый код: хеш уходит в базу, сам код возвращается один раз.
+  const issueCode = (playerId) => { const code = newCode(); setRecoveryHash(db, playerId, hashCode(pepper, code)); return groupCode(code); };
 
   const routes = [];
   const route = (method, pattern, handler) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:id/, '(\\d+)') + '$'), handler });
@@ -73,10 +79,31 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
 
   // ── Гость ──
   route('POST', '/api/guest/join', async (req) => {
-    const { nick } = await readJson(req);
-    if (typeof nick !== 'string' || !NICK.test(nick.trim())) throw new HttpError(400, 'bad-nick');
-    const { id, token } = createPlayer(db, { nick: nick.trim(), now: now() });
-    return { status: 201, body: { token, id } };
+    const chk = checkNick((await readJson(req)).nick);
+    if (!chk.ok) throw new HttpError(400, chk.reason);
+    const code = pepper ? newCode() : null;
+    let created;
+    try { created = createPlayer(db, { nick: chk.nick, now: now(), recoveryHash: code && hashCode(pepper, code) }); }
+    catch (e) { if (e.message === 'nick-taken') throw new HttpError(409, 'nick-taken'); throw e; }
+    return { status: 201, body: { token: created.token, id: created.id, ...(code ? { recoveryCode: groupCode(code) } : {}) } };
+  });
+
+  // «Уже играл?»: код → новый секрет для этого браузера и новый код (старый недействителен).
+  route('POST', '/api/guest/recover', async (req, ctx) => {
+    recoveryOn();
+    if (!byRecoverIp.take('rec' + ctx.ip, now())) throw new HttpError(429, 'rate-limit');
+    const { code } = await readJson(req);
+    if (!isCodeShape(code)) throw new HttpError(403, 'bad-code');
+    const fresh = newCode();
+    const r = recoverPlayer(db, { oldHash: hashCode(pepper, code), newHash: hashCode(pepper, fresh) });
+    if (!r) throw new HttpError(403, 'bad-code');
+    return { body: { token: r.token, recoveryCode: groupCode(fresh) } };
+  });
+
+  // «Выпустить новый код»: выданный код показать нельзя, можно выпустить новый.
+  route('POST', '/api/guest/recovery-code', async (req) => {
+    recoveryOn();
+    return { body: { recoveryCode: issueCode(Number(needPlayer(req).id)) } };
   });
 
   route('GET', '/api/guest/me', async (req) => {
@@ -85,7 +112,7 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
   });
 
   route('DELETE', '/api/guest/me', async (req) => {
-    deletePlayer(db, Number(needPlayer(req).id));
+    deletePlayer(db, Number(needPlayer(req).id), now());
     return { body: { ok: true } };
   });
 
@@ -117,6 +144,12 @@ export function createApi({ db, ownerKey = '', now = Date.now, verifyTag = null,
 
   route('GET', '/api/guest/request', async (req) => {
     return { body: { request: latestRequest(db, Number(needPlayer(req).id), now()) } };
+  });
+
+  route('DELETE', '/api/guest/request', async (req) => {
+    const r = cancelRequest(db, { playerId: Number(needPlayer(req).id), now: now() });
+    if (!r.ok) throw new HttpError(409, 'not-pending');
+    return { body: { ok: true } };
   });
 
   // ── Стойка ──

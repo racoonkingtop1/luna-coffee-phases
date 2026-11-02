@@ -17,7 +17,15 @@ CREATE TABLE IF NOT EXISTS players (
   blocked       INTEGER NOT NULL DEFAULT 0,
   last_stamp_at INTEGER,
   card_stamps   INTEGER NOT NULL DEFAULT 0,
-  created_at    INTEGER NOT NULL
+  created_at    INTEGER NOT NULL,
+  nick_key      TEXT,                                 -- ник для сравнения (без регистра, похожие символы унифицированы)
+  recovery_hash TEXT                                  -- HMAC кода восстановления; самого кода в базе нет
+);
+
+-- Освободившийся ник заморожен до конца сезона; хранится только отпечаток, не сам ник.
+CREATE TABLE IF NOT EXISTS frozen_nicks (
+  key_hash TEXT PRIMARY KEY,
+  until    INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS stamp_requests (
@@ -25,7 +33,7 @@ CREATE TABLE IF NOT EXISTS stamp_requests (
   player_id    INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
   created_at   INTEGER NOT NULL,
   expires_at   INTEGER NOT NULL,
-  status       TEXT NOT NULL DEFAULT 'pending',   -- pending | confirmed | rejected | expired
+  status       TEXT NOT NULL DEFAULT 'pending',   -- pending | confirmed | rejected | expired | cancelled
   decided_at   INTEGER,
   decided_by   INTEGER,
   reject_reason TEXT                                  -- unpaid | wrong-guest | multi-profile | other; гость её не видит

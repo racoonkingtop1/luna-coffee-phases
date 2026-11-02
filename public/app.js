@@ -3,6 +3,7 @@
 
 const TOKEN_KEY = 'luna.token';
 const TAG_KEY = 'luna.tag';
+const CODE_KEY = 'luna.code'; // выданный код, пока гость не подтвердил, что сохранил его (sessionStorage)
 const POLL_MS = 2000;
 const root = document.getElementById('app');
 
@@ -66,6 +67,12 @@ const ERRORS = {
   'rate-limit': 'Слишком часто. Подожди минуту.',
   'tag-check-not-configured': 'Метка пока не подключена. Скажи бариста.',
   'bad-nick': 'Ник: 3–16 знаков, буквы, цифры, пробел или дефис.',
+  'nick-taken': 'Этот ник занят. Выбери другой.',
+  'nick-reserved': 'Этот ник нельзя использовать. Выбери другой.',
+  'nick-rude': 'Этот ник не подходит. Выбери другой.',
+  'bad-code': 'Код не подошёл. Проверь, нет ли опечатки: в коде нет нулей и похожих букв.',
+  'recovery-not-configured': 'Восстановление пока не подключено. Скажи бариста.',
+  'not-pending': 'Заявки уже нет.',
   unauthorized: 'Профиль не найден. Создай новый.',
 };
 const errText = (r) => ERRORS[r.json.error] ?? 'Что-то пошло не так. Попробуй ещё раз.';
@@ -104,6 +111,7 @@ function welcome() {
     h('p', { class: 't-body t-muted t-balance' }, 'Приходи, собирай фазы Луны и звёзды. Без телефона и почты: достаточно ника.'),
     hasTag && h('div', { class: 'banner banner--info', role: 'status' }, 'Метка прочитана. Создай профиль, и штамп запросим сразу.'),
     btn('Начать', nick),
+    h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
   );
 }
 
@@ -117,14 +125,95 @@ function nick(error = '') {
     go.removeAttribute('aria-busy');
     if (r.status !== 201) return nick(errText(r));
     store.set(TOKEN_KEY, r.json.token);
-    start();
+    if (r.json.recoveryCode) store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
+    rules();
   });
   show(
     h('h1', { class: 't-h1' }, 'Как тебя зовут в игре?'),
     h('p', { class: 't-small t-muted t-balance' }, 'Ник видят другие игроки. Настоящее имя лучше не использовать. Мы храним ник, дни визитов и счёт.'),
     h('div', { class: 'stack' }, field, go),
+    h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
   );
   input.focus();
+}
+
+// Правила одним экраном и заметка про ник (SPEC 1, шаг 3).
+function rules() {
+  show(
+    h('h1', { class: 't-h1' }, 'Как играть'),
+    h('ul', { class: 'rules t-body t-balance' },
+      h('li', {}, 'Платишь за заказ и прикладываешь телефон к метке на стойке.'),
+      h('li', {}, 'Бариста подтверждает, и на карте появляется штамп. Между штампами проходит 30 минут.'),
+      h('li', {}, 'День, в который был штамп, считается визитом. Визиты открывают фазы Луны и звёзды.'),
+      h('li', {}, 'Набрал 8 штампов на карте: получаешь награду.')),
+    h('div', { class: 'banner banner--info', role: 'note' }, 'Не используй настоящее имя: ник виден другим игрокам и может попасть в пост группы ВК, если ты сам это включишь.'),
+    btn('Понятно', () => (store.get(CODE_KEY, sessionStorage) ? codeScreen() : start())),
+  );
+}
+
+// Код восстановления: показан один раз, гость подтверждает, что сохранил (4 последних символа).
+function codeScreen(code = store.get(CODE_KEY, sessionStorage), after = start) {
+  if (!code) return after();
+  const tail = code.replace(/\s/g, '').slice(-4);
+  const input = h('input', { class: 'input code-in', id: 'tail', maxlength: '4', autocomplete: 'off', autocapitalize: 'characters', 'aria-label': 'Последние 4 символа кода' });
+  const go = btn('Я сохранил код', () => { store.del(CODE_KEY, sessionStorage); after(); });
+  go.disabled = true;
+  input.addEventListener('input', () => { go.disabled = input.value.trim().toUpperCase() !== tail; });
+  show(
+    h('h1', { class: 't-h2 nick-big' }, 'Твой код восстановления'),
+    h('p', { class: 'code-big', 'aria-label': 'Код восстановления' }, code),
+    h('p', { class: 't-small t-muted t-balance' }, 'Код нужен, чтобы перенести прогресс на другой телефон. Без него при очистке браузера прогресс потеряется. Запиши его или сделай снимок экрана: потом показать этот код нельзя, можно только выпустить новый.'),
+    h('div', { class: 'field' }, h('label', { class: 'field__label', for: 'tail' }, 'Введи последние 4 символа, чтобы подтвердить'), input),
+    go,
+  );
+}
+
+// «Уже играл?»: ввод кода, новый секрет и новый код.
+function recover(error = '') {
+  const input = h('input', { class: 'input code-in', id: 'code', autocomplete: 'off', autocapitalize: 'characters', maxlength: '14', 'aria-label': 'Код восстановления', 'aria-invalid': error ? 'true' : false });
+  const hint = h('span', { class: 'field__hint' }, error || '12 символов, например K7Q2 M9XA T4WE');
+  const go = btn('Войти', async () => {
+    go.setAttribute('aria-busy', 'true');
+    const r = await api('POST', '/recover', { code: input.value });
+    go.removeAttribute('aria-busy');
+    if (r.status !== 200) return recover(errText(r));
+    store.set(TOKEN_KEY, r.json.token);
+    store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
+    codeScreen(r.json.recoveryCode, start);
+  });
+  show(
+    h('h1', { class: 't-h1' }, 'Уже играл?'),
+    h('p', { class: 't-small t-muted t-balance' }, 'Введи код восстановления, и прогресс вернётся на этот телефон. После входа выдадим новый код, а старый перестанет работать.'),
+    h('div', { class: 'stack' }, h('div', { class: 'field' + (error ? ' is-error' : '') }, h('label', { class: 'field__label', for: 'code' }, 'Код'), input, hint), go,
+      btn('Назад', welcome, 'btn btn--ghost btn--lg btn--block')),
+  );
+  input.focus();
+}
+
+function newCode() {
+  show(
+    h('h1', { class: 't-h1' }, 'Выпустить новый код?'),
+    h('p', { class: 't-body t-muted t-balance' }, 'Прежний код перестанет работать. Новый покажем один раз.'),
+    h('div', { class: 'stack' },
+      btn('Выпустить', async () => {
+        const r = await api('POST', '/recovery-code');
+        if (r.status !== 200) return screenMessage('Не получилось', errText(r), btn('Назад', home));
+        store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
+        codeScreen(r.json.recoveryCode, home);
+      }),
+      btn('Отмена', home, 'btn btn--ghost btn--lg btn--block')),
+  );
+}
+
+function about() {
+  show(
+    h('h1', { class: 't-h1' }, 'О данных'),
+    h('div', { class: 'stack t-body t-balance' },
+      h('p', {}, 'Игра не просит имя, телефон и почту. Мы храним твой ник, дни визитов и счёт.'),
+      h('p', {}, 'Ник виден другим игрокам. В пост группы ВК он попадёт, только если ты сам это включишь. Не используй настоящее имя.'),
+      h('p', {}, 'Код восстановления нужен, чтобы перенести прогресс на другой телефон. Без него прогресс при очистке браузера потеряется.')),
+    btn('Назад', home, 'btn btn--ghost btn--lg btn--block'),
+  );
 }
 
 // Касание метки: проверка окна, заявка, ожидание.
@@ -148,6 +237,7 @@ function waiting() {
     h('p', { class: 't-body t-muted t-balance' }, 'Бариста увидит твой ник и подтвердит штамп. Покажи, что ты на месте.'),
     h('p', { class: 't-small t-muted' }, 'Заявка действует ещё ', left),
     btn('Назад', home, 'btn btn--ghost btn--lg btn--block'),
+    btn('Отменить заявку', async () => { await api('DELETE', '/request'); home(); }, 'btn btn--ghost btn--lg btn--block'),
   );
   every(async () => {
     const r = await api('GET', '/request');
@@ -157,6 +247,7 @@ function waiting() {
     left.textContent = fmtLeft(q.expiresAt - Date.now());
     if (q.status === 'confirmed') return stamped();
     if (q.status === 'rejected') return screenMessage('Бариста не подтвердил штамп', 'Если это ошибка, подойди к бариста.', btn('Понятно', home));
+    if (q.status === 'cancelled') return home();
     if (q.status === 'expired') {
       return screenMessage('Время вышло', 'Приложи телефон к метке снова.', btn('Понятно', home));
     }
@@ -198,7 +289,11 @@ async function home() {
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
     h('div', { class: 'card stack' }, h('p', { class: 't-small t-muted' }, `Карта: ${me.cardStamps} из 8 штампов`), stamps),
-    h('p', { class: 't-body t-muted t-balance' }, 'Приложи телефон к метке на стойке, когда платишь за заказ.'),
+    h('p', { class: 't-body t-muted t-balance' }, me.nextStampAt
+      ? `Следующий штамп через ${Math.max(1, Math.ceil((me.nextStampAt - Date.now()) / 60_000))} мин`
+      : 'Приложи телефон к метке на стойке, когда платишь за заказ.'),
+    h('button', { class: 'link', type: 'button', onclick: about }, 'О данных'),
+    h('button', { class: 'link', type: 'button', onclick: newCode }, 'Выпустить новый код'),
     h('button', { class: 'link', type: 'button', onclick: confirmDelete }, 'Удалить мой профиль'),
   );
 }
@@ -221,6 +316,7 @@ function confirmDelete() {
 // ── Запуск ──
 async function start() {
   const hasProfile = !!store.get(TOKEN_KEY);
+  if (hasProfile && store.get(CODE_KEY, sessionStorage)) return codeScreen();
   if (tag) {
     const peek = await api('POST', '/tag-peek', tag); // запоминаем время первого открытия: от него идёт окно 10 минут
     if (peek.status !== 200) { dropTag(); return screenMessage('Не получилось', errText(peek), btn('Понятно', hasProfile ? home : welcome)); }

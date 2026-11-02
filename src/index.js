@@ -1,4 +1,5 @@
-// Запуск сервера. Всё из окружения: PORT, DB_PATH, OWNER_KEY, TAG_META_KEY (hex, 16 байт), TAG_FILE_KEY (необязательно).
+// Запуск сервера. Всё из окружения: PORT, DB_PATH, OWNER_KEY, TAG_META_KEY (hex, 16 байт), TAG_FILE_KEY (необязательно),
+// RECOVERY_PEPPER (секретная строка для кодов восстановления; хранится вне базы, при смене старые коды перестают работать).
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openDb } from './db/store.js';
@@ -12,6 +13,8 @@ const verifyTag = env.TAG_META_KEY ? createTagVerifier({ metaKey: env.TAG_META_K
 if (!verifyTag) console.warn('TAG_META_KEY не задан: касание метки отвечает 501.');
 if (!env.OWNER_KEY) console.warn('OWNER_KEY не задан: владельческие запросы закрыты.');
 
-const server = createApi({ db: openDb(env.DB_PATH || join(root, 'luna.db')), ownerKey: env.OWNER_KEY ?? '', verifyTag, serveStatic: createStatic(root) });
+if (!env.RECOVERY_PEPPER) console.warn('RECOVERY_PEPPER не задан: код восстановления не выдаётся, «Уже играл?» отвечает 501.');
+
+const server = createApi({ db: openDb(env.DB_PATH || join(root, 'luna.db')), ownerKey: env.OWNER_KEY ?? '', verifyTag, serveStatic: createStatic(root), pepper: env.RECOVERY_PEPPER ?? '' });
 const port = Number(env.PORT) || 3000;
 server.listen(port, () => console.log(`Луна Кофе: http://localhost:${port}`));
