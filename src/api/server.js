@@ -30,7 +30,7 @@ import {
 } from '../db/rewards.js';
 import { kLimit } from '../db/params.js';
 import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
-import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, TEAMS, isTeam } from '../db/teams.js';
+import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -94,12 +94,13 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const body = await readJson(req);
     const chk = checkNick(body.nick);
     if (!chk.ok) throw new HttpError(400, chk.reason);
-    if (body.team !== undefined && !isTeam(body.team)) throw new HttpError(400, 'bad-team');
+    if (body.team === undefined || body.team === null) throw new HttpError(400, 'team-required');
+    if (!isTeam(body.team)) throw new HttpError(400, 'bad-team');
     const code = pepper ? newCode() : null;
     let created;
     try { created = createPlayer(db, { nick: chk.nick, now: now(), recoveryHash: code && hashCode(pepper, code) }); }
     catch (e) { if (e.message === 'nick-taken') throw new HttpError(409, 'nick-taken'); throw e; }
-    if (body.team !== undefined) setTeam(db, { playerId: created.id, team: body.team, now: now() });
+    setTeam(db, { playerId: created.id, team: body.team, now: now() });
     return { status: 201, body: { token: created.token, id: created.id, ...(code ? { recoveryCode: groupCode(code) } : {}) } };
   });
 
@@ -154,6 +155,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: playerState(db, Number(p.id), now()) };
   });
 
+  route('GET', '/api/guest/team-names', async () => ({ body: { teams: teamNames(db).map((name, i) => ({ id: TEAMS[i].id, name })) } }));
   route('GET', '/api/guest/teams', async (req) => ({ body: teamsView(db, Number(needPlayer(req).id), now()) }));
 
   route('GET', '/api/guest/rating', async (req) => {
@@ -519,22 +521,27 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
   route('GET', '/api/owner/reward-options', async (req) => {
     needOwner(req);
-    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db) } };
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db), defaultTeamNames: TEAMS.map(t => t.name) } };
   });
   route('POST', '/api/owner/reward-options', async (req) => {
     const s = needOwner(req);
     const b = await readJson(req);
     let changed;
-    let w = null, tb = null;
+    let w = null, tb = null, tn = [];
     try {
       changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon, place: b.place });
       if (b.winners !== undefined) w = saveWinnersCount(db, b.winners);
       if (b.teamBonus !== undefined) tb = saveTeamBonus(db, b.teamBonus);
-    } catch (e) { throw new HttpError(400, ['bad-winners', 'bad-bonus'].includes(e.message) ? e.message : 'bad-option'); }
+      if (b.teamNames !== undefined) tn = saveTeamNames(db, b.teamNames);
+    } catch (e) {
+      if (e.message === 'team-name-taken') throw new HttpError(409, e.message);
+      throw new HttpError(400, ['bad-winners', 'bad-bonus', 'bad-team-name'].includes(e.message) ? e.message : 'bad-option');
+    }
     for (const c of changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-choice', target: c.kind, detail: `${REWARD_OPTIONS[c.from]} → ${REWARD_OPTIONS[c.to]}` });
     if (w) audit(db, { now: now(), ownerId: s.ownerId, action: 'winners-count', detail: `${w.from} → ${w.to}` });
     if (tb) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-bonus', detail: `${tb.from} → ${tb.to}` });
-    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db) } };
+    for (const c of tn) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-rename', target: String(c.id), detail: `${c.from} → ${c.to}` });
+    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db) } };
   });
 
   route('GET', '/api/owner/stamp-log', async (req) => {

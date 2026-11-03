@@ -42,7 +42,7 @@ async function start() {
     const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
     const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
     const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
-    const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка' } })).json.token;
+    const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка', team: 1 } })).json.token;
     // сессия «Стойки» живёт 12 часов: после больших прыжков часов бариста входит заново
     const relogin = async () => (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
     return { season, stand, guest, relogin };

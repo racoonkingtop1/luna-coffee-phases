@@ -165,7 +165,7 @@ export function stampLog(db, { period = 'today', kinds = [], q = '', limit = 30,
   const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...args).n);
   const items = db.prepare(`SELECT r.id, r.status, r.decided_at AS at, r.reject_reason AS reason, p.nick, p.team, b.name AS barista, s.visit ${base}
     ORDER BY r.decided_at DESC, r.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset)
-    .map(r => ({ id: Number(r.id), kind: r.status, at: Number(r.at), nick: r.nick, team: teamName(r.team), barista: r.barista, reason: r.status === 'rejected' ? r.reason : null, visit: r.visit == null ? null : !!r.visit }));
+    .map(r => ({ id: Number(r.id), kind: r.status, at: Number(r.at), nick: r.nick, team: teamName(db, r.team), barista: r.barista, reason: r.status === 'rejected' ? r.reason : null, visit: r.visit == null ? null : !!r.visit }));
   const by = db.prepare(`SELECT b.name AS name, COUNT(*) AS n FROM stamp_requests r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.decided_by
     WHERE r.status = 'confirmed' AND r.decided_at >= ? AND r.decided_at < ? GROUP BY b.id ORDER BY n DESC`).all(from, to)
     .map(r => ({ name: r.name ?? '—', count: Number(r.n) }));
@@ -207,7 +207,7 @@ export function listPlayers(db, { q = '', limit = 30, offset = 0, now }) {
       (SELECT COUNT(*) FROM visits v WHERE v.player_id = p.id AND v.season_id = ?) AS visits,
       (SELECT COALESCE(SUM(amount), 0) FROM stars_log s WHERE s.player_id = p.id AND s.season_id = ?) AS stars
     FROM players p ${where} ORDER BY p.id DESC LIMIT ? OFFSET ?`).all(sid, sid, ...args, limit, offset)
-    .map(r => ({ id: Number(r.id), nick: r.nick, team: teamName(r.team), hidden: !!r.hidden, blocked: !!r.blocked, blockReason: r.block_reason, nickReset: !!r.nick_reset, visits: Number(r.visits), stars: Number(r.stars) }));
+    .map(r => ({ id: Number(r.id), nick: r.nick, team: teamName(db, r.team), hidden: !!r.hidden, blocked: !!r.blocked, blockReason: r.block_reason, nickReset: !!r.nick_reset, visits: Number(r.visits), stars: Number(r.stars) }));
   return { total, players: rows };
 }
 

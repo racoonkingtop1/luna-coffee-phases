@@ -45,7 +45,7 @@ async function start() {
   let stand = await login();
   const relogin = async () => { stand = await login(); return stand; };
   const guest = async (nick) => {
-    const token = (await call('POST', '/api/guest/join', { body: { nick } })).json.token;
+    const token = (await call('POST', '/api/guest/join', { body: { nick, team: 1 } })).json.token;
     const id = Number(db.prepare('SELECT id FROM players WHERE nick = ?').get(nick).id);
     return { token, id };
   };

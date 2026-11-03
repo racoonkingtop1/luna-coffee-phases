@@ -48,7 +48,7 @@ async function start(opts = {}) {
     const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
     const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
     const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
-    const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка' } })).json.token;
+    const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка', team: 1 } })).json.token;
     return { b, code, device, stand, guest };
   };
   return { call, clock, db, setup, base };
@@ -160,7 +160,7 @@ test('отказ бариста, неизвестная заявка, плохи
   assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'unpaid' } })).status, 200);
   assert.equal((await call('POST', `/api/stand/requests/${id}/reject`, { token: stand, body: { reason: 'unpaid' } })).status, 409);
   assert.equal((await call('POST', '/api/stand/requests/999/confirm', { token: stand })).status, 404);
-  assert.equal((await call('POST', '/api/guest/join', { body: { nick: '' } })).status, 400);
+  assert.equal((await call('POST', '/api/guest/join', { body: { nick: '', team: 1 } })).status, 400);
   assert.equal((await call('GET', '/api/guest/join')).status, 405);
   assert.equal((await call('GET', '/api/нет')).status, 404);
 });
@@ -208,7 +208,7 @@ test('статус заявки для экрана «Жду бариста»', 
   assert.ok(id2 > id);
 });
 
-const join = (call, nick) => call('POST', '/api/guest/join', { body: { nick } });
+const join = (call, nick) => call('POST', '/api/guest/join', { body: { nick, team: 1 } });
 
 test('ник: занятый, зарезервированный, грубый и с подменой символов отклоняются', async () => {
   const { call } = await start();
@@ -304,7 +304,7 @@ test('профиль: аватар и флажок свободно, ник ра
   // тот же ник (например, при сохранении формы) смену не считает
   assert.equal((await call('PATCH', '/api/guest/profile', { token: guest, body: { nick: 'Лунатик', avatar: 3 } })).status, 200);
   // прежний ник занять нельзя до конца сезона
-  const other = (await call('POST', '/api/guest/join', { body: { nick: 'Другой' } })).json.token;
+  const other = (await call('POST', '/api/guest/join', { body: { nick: 'Другой', team: 1 } })).json.token;
   const r = await call('PATCH', '/api/guest/profile', { token: other, body: { nick: 'Звёздочка' } });
   assert.deepEqual([r.status, r.json.error], [409, 'nick-taken']);
   const dup = await call('PATCH', '/api/guest/profile', { token: other, body: { nick: 'лунатик' } });
@@ -316,7 +316,7 @@ test('профиль: аватар и флажок свободно, ник ра
 test('рейтинг: звёзды сезона, заблокированные и скрытые, место игрока вне топа', async () => {
   const { call, clock, db, setup } = await start();
   const { stand, guest } = await setup();
-  const second = (await call('POST', '/api/guest/join', { body: { nick: 'Орион' } })).json;
+  const second = (await call('POST', '/api/guest/join', { body: { nick: 'Орион', team: 1 } })).json;
   await visit(call, stand, guest, clock);
   await visit(call, stand, second.token, clock);
   db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, 1, 1, 'task', ?)").run(second.id, clock.t);
@@ -356,7 +356,7 @@ test('рейтинг: топ-20 и «это ты» ниже, если игрок
 
 test('рейтинг без сезона пуст', async () => {
   const { call } = await start();
-  const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка' } })).json.token;
+  const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка', team: 1 } })).json.token;
   const r = (await call('GET', '/api/guest/rating', { token: guest })).json;
   assert.deepEqual([r.state, r.top, r.me, r.total], ['none', [], null, 0]);
 });

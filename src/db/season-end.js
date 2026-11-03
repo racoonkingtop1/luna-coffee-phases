@@ -127,7 +127,7 @@ function guestTeamResult(db, playerId, seasonId) {
   const place = mine == null ? null : teamStandings(db, seasonId).find(x => x.id === mine)?.place ?? null;
   const bonus = db.prepare('SELECT amount FROM team_bonus WHERE player_id = ? AND won_season = ?').get(playerId, seasonId);
   return {
-    winner: { id: win.id, name: win.name }, mine: mine == null ? null : { id: mine, name: teamName(mine), place },
+    winner: { id: win.id, name: win.name }, mine: mine == null ? null : { id: mine, name: teamName(db, mine), place },
     bonus: bonus ? Number(bonus.amount) : 0,
     needVisits: mine === win.id && !bonus ? MIN_TEAM_VISITS : 0,
   };

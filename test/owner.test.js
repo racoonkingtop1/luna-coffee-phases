@@ -119,7 +119,7 @@ test('смена пароля: другие сессии закрываются,
 test('игроки: поиск, скрыть и показать ник, сброс ника, блок с причиной', async () => {
   const { call, login } = await api();
   const t = await login();
-  const mk = async (nick) => (await call('POST', '/api/guest/join', { body: { nick } })).json;
+  const mk = async (nick) => (await call('POST', '/api/guest/join', { body: { nick, team: 1 } })).json;
   const a = await mk('Соня'), b = await mk('Кот');
   assert.equal((await call('GET', '/api/owner/players?q=%25', { token: t })).json.total, 0, 'знак % ищется буквально');
   assert.deepEqual((await call('GET', '/api/owner/players?q=Со', { token: t })).json.players.map(p => p.nick), ['Соня']);
@@ -158,7 +158,7 @@ test('блок отменяет ждущую заявку', async () => {
   const { call, login, db } = await api();
   const t = await login();
   await call('POST', '/api/owner/seasons', { token: t, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
-  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис' } })).json;
+  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис', team: 1 } })).json;
   const r = await call('POST', '/api/guest/stamp-request', { token: g.token, body: { picc: 'good', cmac: '1' } });
   assert.equal(r.status, 201);
   await call('POST', `/api/owner/players/${g.id}/block`, { token: t, body: { blocked: true, reason: 'жалоба' } });
@@ -199,7 +199,7 @@ test('метка: выключение закрывает касания гос�
   const { call, login } = await api();
   const t = await login();
   await call('POST', '/api/owner/seasons', { token: t, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
-  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис' } })).json;
+  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис', team: 1 } })).json;
   assert.equal((await call('POST', '/api/owner/tag', { token: t, body: { enabled: false } })).status, 200);
   assert.equal((await call('POST', '/api/guest/tag-peek', { body: { picc: 'good', cmac: '1' } })).json.error, 'tag-off');
   assert.equal((await call('POST', '/api/guest/stamp-request', { token: g.token, body: { picc: 'good', cmac: '2' } })).json.error, 'tag-off');
@@ -212,7 +212,7 @@ test('обзор: визиты сегодня и за неделю, активн
   const { call, login, db } = await api();
   const t = await login();
   await call('POST', '/api/owner/seasons', { token: t, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
-  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис' } })).json;
+  const g = (await call('POST', '/api/guest/join', { body: { nick: 'Лис', team: 1 } })).json;
   const ins = db.prepare('INSERT INTO visits (player_id, season_id, day) VALUES (?, 1, ?)');
   ins.run(g.id, '2026-11-10'); ins.run(g.id, '2026-11-05'); ins.run(g.id, '2026-10-20');
   await call('POST', '/api/guest/stamp-request', { token: g.token, body: { picc: 'good', cmac: '1' } });

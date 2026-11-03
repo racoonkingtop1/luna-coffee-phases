@@ -93,6 +93,7 @@ const ERRORS = {
   'nick-limit': 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне.',
   'bad-avatar': 'Такого значка нет. Выбери из списка.',
   'bad-team': 'Такого созвездия нет. Выбери из списка.',
+  'team-required': 'Выбери созвездие, чтобы продолжить.',
   'team-locked': 'Созвездие уже не сменить в этом сезоне.',
   'team-limit': 'В этом сезоне созвездие уже менялось.',
   unauthorized: 'Профиль не найден. Создай новый.',
@@ -102,13 +103,18 @@ const errText = (r) => ERRORS[r.json.error] ?? 'Что-то пошло не та
 // ── Созвездия (SPEC 14.8в) ──
 const TEAM_NAMES = { 1: 'Орион', 2: 'Лира', 3: 'Лебедь', 4: 'Дракон' };
 const TEAM_COLOR = { 1: 'var(--team-orion)', 2: 'var(--team-lyra)', 3: 'var(--team-cygnus)', 4: 'var(--team-draco)' };
-/** Ряд кнопок выбора созвездия; get() — выбранное (или null), `locked` — все кнопки недоступны. */
-function teamPicker(current, locked = false) {
+/** Названия созвездий задаёт владелец: подтягиваем с сервера (без входа), при ошибке остаются прежние. */
+async function loadTeamNames() {
+  const r = await api('GET', '/team-names');
+  if (r.status === 200) for (const t of r.json.teams) TEAM_NAMES[t.id] = t.name;
+}
+/** Ряд кнопок выбора созвездия; get() — выбранное (или null), `locked` — все кнопки недоступны, onPick — после выбора. */
+function teamPicker(current, locked = false, onPick = () => {}) {
   let chosen = current ?? null;
   const row = h('div', { class: 'demo', role: 'group', 'aria-label': 'Созвездие' });
   for (const id of [1, 2, 3, 4]) {
     row.append(h('button', { class: 'chip chip--select', type: 'button', style: `--chip-c:${TEAM_COLOR[id]}`, 'aria-pressed': String(id === chosen), disabled: locked,
-      onclick: () => { chosen = chosen === id && current == null ? null : id; row.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k + 1 === chosen))); } },
+      onclick: () => { chosen = id; row.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k + 1 === chosen))); onPick(chosen); } },
       h('span', { class: 'chip__dot' }), TEAM_NAMES[id]));
   }
   return { node: row, get: () => chosen };
@@ -156,10 +162,10 @@ function nick(error = '') {
   const input = h('input', { class: 'input', id: 'nick', maxlength: '16', autocomplete: 'off', autocapitalize: 'words', placeholder: 'Например, Звёздочка', 'aria-describedby': 'nick-hint' });
   const hint = h('span', { class: 'field__hint', id: 'nick-hint' }, error || '3–16 знаков: буквы, цифры, пробел, дефис');
   const field = h('div', { class: 'field' + (error ? ' is-error' : '') }, h('label', { class: 'field__label', for: 'nick' }, 'Твой ник'), input, hint);
-  const pickTeam = teamPicker(null);
+  const pickTeam = teamPicker(null, false, () => { go.disabled = false; });
   const go = btn('Создать профиль', async () => {
     go.setAttribute('aria-busy', 'true');
-    const r = await api('POST', '/join', { nick: input.value, ...(pickTeam.get() ? { team: pickTeam.get() } : {}) });
+    const r = await api('POST', '/join', { nick: input.value, team: pickTeam.get() });
     go.removeAttribute('aria-busy');
     if (r.status !== 201) return nick(errText(r));
     store.set(TOKEN_KEY, r.json.token);
@@ -170,9 +176,10 @@ function nick(error = '') {
     h('h1', { class: 't-h1' }, 'Как тебя зовут в игре?'),
     h('p', { class: 't-small t-muted t-balance' }, 'Ник видят другие игроки. Настоящее имя лучше не использовать. Мы храним ник, дни визитов и счёт.'),
     h('div', { class: 'stack' }, field,
-      h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, 'Можно выбрать позже в профиле. Сменить можно раз в сезон и до середины сезона.')), go),
+      h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, 'Обязательно: без созвездия профиль не создаётся. Сменить потом можно раз в сезон и только в первой половине.')), go),
     h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
   );
+  go.disabled = true;
   input.focus();
 }
 
@@ -495,6 +502,7 @@ async function home() {
 // Профиль: аватар, ник, флажок «в постах ВК», код, правила, данные, удаление.
 async function profile() {
   showTab('profile', 'col center', loader());
+  await loadTeamNames();
   const r = await api('GET', '/me');
   if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
   if (r.status !== 200) return showTab('profile', 'col center', h('h1', { class: 't-h2' }, 'Профиль'), h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', profile));
@@ -527,6 +535,7 @@ async function profile() {
 // Вкладка «Созвездия»: командный счёт «на активного участника».
 async function teams() {
   showTab('teams', 'col', loader());
+  await loadTeamNames();
   const r = await api('GET', '/teams');
   if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
   if (r.status !== 200) return showTab('teams', 'col', h('div', { class: 'banner banner--warning', role: 'alert' }, errText(r)), btn('Повторить', teams));
@@ -641,10 +650,36 @@ function confirmDelete() {
   );
 }
 
+// Старый профиль без созвездия: выбрать обязательно, пропустить нельзя (SPEC 14.8в).
+function teamRequired(error = '') {
+  const pick = teamPicker(null, false, () => { go.disabled = false; });
+  const go = btn('Сохранить и продолжить', async () => {
+    go.setAttribute('aria-busy', 'true');
+    const r = await api('PATCH', '/profile', { team: pick.get() });
+    go.removeAttribute('aria-busy');
+    if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+    if (r.status !== 200) return teamRequired(errText(r));
+    start();
+  });
+  go.disabled = true;
+  show(
+    h('h1', { class: 't-h1' }, 'В какое созвездие ты идёшь?'),
+    h('p', { class: 't-body t-muted t-balance' }, 'Теперь у каждого игрока есть созвездие: его звёзды идут в командный счёт. Твои звёзды и штампы остаются с тобой. Первый выбор бесплатный, потом сменить можно раз в сезон.'),
+    error ? h('div', { class: 'banner banner--warning', role: 'alert' }, error) : null,
+    h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pick.node, h('span', { class: 'field__hint' }, 'Пропустить нельзя. Сменить потом можно раз в сезон и только в первой половине.')),
+    go,
+  );
+}
+
 // ── Запуск ──
 async function start() {
   const hasProfile = !!store.get(TOKEN_KEY);
+  await loadTeamNames();
   if (hasProfile && store.get(CODE_KEY, sessionStorage)) return codeScreen();
+  if (hasProfile) {
+    const me = await api('GET', '/me');
+    if (me.status === 200 && me.json.team == null) return teamRequired();
+  }
   if (tag) {
     const peek = await api('POST', '/tag-peek', tag); // запоминаем время первого открытия: от него идёт окно 10 минут
     if (peek.status !== 200) { dropTag(); return screenMessage('Не получилось', errText(peek), btn('Понятно', hasProfile ? home : welcome)); }

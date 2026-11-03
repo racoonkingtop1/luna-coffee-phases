@@ -12,7 +12,35 @@ export const TEAMS = [
   { id: 4, key: 'draco', name: 'Дракон' },
 ];
 export const isTeam = (id) => Number.isInteger(id) && TEAMS.some(t => t.id === id);
-export const teamName = (id) => TEAMS.find(t => t.id === Number(id))?.name ?? null;
+
+/** Названия созвездий: по умолчанию из TEAMS, владелец переименовывает (настройка 'team_names', JSON-массив из четырёх строк, '' = по умолчанию). */
+function storedNames(db) {
+  try {
+    const v = JSON.parse(getSetting(db, 'team_names', '[]'));
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+}
+export function teamNames(db) {
+  const st = storedNames(db);
+  return TEAMS.map((t, i) => (typeof st[i] === 'string' && st[i] !== '' ? st[i] : t.name));
+}
+export const teamName = (db, id) => teamNames(db)[TEAMS.findIndex(t => t.id === Number(id))] ?? null;
+const NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} -]*$/u;
+/**
+ * Переименование (SPEC 14.8в): names — массив из четырёх строк, пустая строка = название по умолчанию.
+ * Бросает 'bad-team-name' | 'team-name-taken'. Возвращает [{ id, from, to }] по изменившимся.
+ */
+export function saveTeamNames(db, names) {
+  if (!Array.isArray(names) || names.length !== TEAMS.length || names.some(n => typeof n !== 'string')) throw new Error('bad-team-name');
+  const clean = names.map(n => n.trim());
+  for (const n of clean) if (n !== '' && (n.length < 2 || n.length > 16 || !NAME_RE.test(n))) throw new Error('bad-team-name');
+  const eff = clean.map((n, i) => (n === '' ? TEAMS[i].name : n));
+  if (new Set(eff.map(n => n.toLocaleLowerCase('ru'))).size !== eff.length) throw new Error('team-name-taken');
+  const before = teamNames(db);
+  const changes = eff.map((to, i) => ({ id: TEAMS[i].id, from: before[i], to })).filter(c => c.from !== c.to);
+  if (changes.length) setSetting(db, 'team_names', JSON.stringify(clean.map((n, i) => (n === TEAMS[i].name ? '' : n))));
+  return changes;
+}
 
 export const MIN_TEAM_VISITS = 3;
 export const DEFAULT_TEAM_BONUS = 5;
@@ -71,9 +99,10 @@ export function setTeam(db, { playerId, team, now }) {
 export function teamStandings(db, seasonId) {
   const stars = db.prepare("SELECT COALESCE(SUM(amount), 0) AS n FROM stars_log WHERE season_id = ? AND team = ? AND source != 'team-bonus'");
   const active = db.prepare('SELECT COUNT(DISTINCT player_id) AS n FROM visits WHERE season_id = ? AND team = ?');
-  return TEAMS.map(t => {
+  const names = teamNames(db);
+  return TEAMS.map((t, i) => {
     const s = Number(stars.get(seasonId, t.id).n), a = Number(active.get(seasonId, t.id).n);
-    return { ...t, active: a, stars: s, score: a ? s / a : 0 };
+    return { ...t, name: names[i], active: a, stars: s, score: a ? s / a : 0 };
   }).sort((x, y) => y.score - x.score || y.stars - x.stars || x.id - y.id).map((t, i) => ({ ...t, place: i + 1 }));
 }
 
@@ -117,7 +146,7 @@ export function teamsView(db, playerId, now) {
   const win = season ? teamWindow(db, season, now) : null;
   const slot = season ? Number(season.id) : 0;
   const used = mine != null && p.team_season != null && Number(p.team_season) === slot;
-  const list = season ? teamStandings(db, Number(season.id)) : TEAMS.map(t => ({ ...t, active: 0, stars: 0, score: 0, place: null }));
+  const list = season ? teamStandings(db, Number(season.id)) : TEAMS.map((t, i) => ({ ...t, name: teamNames(db)[i], active: 0, stars: 0, score: 0, place: null }));
   return {
     state, mine,
     teams: list.map(t => ({ id: t.id, key: t.key, name: t.name, active: t.active, score: Math.round(t.score * 10) / 10, place: t.place, mine: t.id === mine })),

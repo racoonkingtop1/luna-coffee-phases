@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, addSeason, createPlayer, playerState } from '../src/db/store.js';
-import { setTeam, teamStandings, teamsView, applyTeamBonuses, saveTeamBonus, teamBonus } from '../src/db/teams.js';
+import { setTeam, teamStandings, teamsView, applyTeamBonuses, saveTeamBonus, teamBonus, saveTeamNames, teamNames, teamName } from '../src/db/teams.js';
 import { createOwner } from '../src/db/owner.js';
 import { createApi } from '../src/api/server.js';
 import { closeSeason, seasonSummary, guestSeasonResult } from '../src/db/season-end.js';
@@ -118,6 +118,8 @@ test('API: создание с созвездием, смена, экран «С
       const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: res.status, json: await res.json() };
     };
+    assert.deepEqual([(await call('POST', '/api/guest/join', null, { nick: 'Без' })).status, (await call('POST', '/api/guest/join', null, { nick: 'Без' })).json.error], [400, 'team-required']);
+    assert.equal((await call('POST', '/api/guest/join', null, { nick: 'Без', team: null })).json.error, 'team-required');
     assert.equal((await call('POST', '/api/guest/join', null, { nick: 'Лунатик', team: 7 })).json.error, 'bad-team');
     const g = (await call('POST', '/api/guest/join', null, { nick: 'Лунатик', team: 2 })).json.token;
     assert.equal((await call('GET', '/api/guest/me', g)).json.team, 2);
@@ -135,5 +137,46 @@ test('API: создание с созвездием, смена, экран «С
     assert.equal((await call('POST', '/api/owner/reward-options', o, { teamBonus: 51 })).json.error, 'bad-bonus');
     assert.equal((await call('POST', '/api/owner/reward-options', o, { teamBonus: 7 })).json.teamBonus, 7);
     assert.ok((await call('GET', '/api/owner/audit', o)).json.items.some(e => e.action === 'team-bonus' && e.detail === '5 → 7'));
+  } finally { server.close(); }
+});
+
+test('переименование: 2–16 знаков, без повторов, пустое — по умолчанию; видно везде и в журнале', async () => {
+  const db = openDb();
+  assert.deepEqual(teamNames(db), ['Орион', 'Лира', 'Лебедь', 'Дракон']);
+  assert.deepEqual(saveTeamNames(db, ['  Сириус ', '', 'Ёж-2', '']), [{ id: 1, from: 'Орион', to: 'Сириус' }, { id: 3, from: 'Лебедь', to: 'Ёж-2' }]);
+  assert.deepEqual(teamNames(db), ['Сириус', 'Лира', 'Ёж-2', 'Дракон']);
+  assert.equal(teamName(db, 3), 'Ёж-2');
+  assert.deepEqual(saveTeamNames(db, ['Сириус', '', 'Ёж-2', '']), [], 'без изменений');
+  for (const bad of [['А', '', '', ''], ['x'.repeat(17), '', '', ''], ['Ок!', '', '', ''], ['-Дефис', '', '', ''], ['Ок', '', ''], ['Ок', '', '', 5]]) assert.throws(() => saveTeamNames(db, bad), /bad-team-name/);
+  assert.throws(() => saveTeamNames(db, ['Лира', '', '', '']), /team-name-taken/, 'совпадает с названием другого');
+  assert.throws(() => saveTeamNames(db, ['Сириус', 'сириус', '', '']), /team-name-taken/, 'без учёта регистра');
+  assert.deepEqual(saveTeamNames(db, ['', '', '', '']).map(c => c.to), ['Орион', 'Лебедь'], 'сброс к названиям по умолчанию');
+
+  addSeason(db, S1);
+  const t = { now: at('2026-11-10T10:00:00') };
+  createOwner(db, { login: 'boss', password: 'test-password-12345', now: t.now });
+  const server = createApi({ db, now: () => t.now, verifyTag: () => ({ ok: true, uid: 'U', counter: 1 }), pepper: 'test-pepper' });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const call = async (method, path, token, body) => {
+      const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { status: res.status, json: await res.json() };
+    };
+    const o = (await call('POST', '/api/owner/login', null, { login: 'boss', password: 'test-password-12345' })).json.token;
+    const g = (await call('POST', '/api/guest/join', null, { nick: 'Лунатик', team: 1 })).json.token;
+    assert.equal((await call('POST', '/api/owner/reward-options', null, { teamNames: ['Сириус', '', '', ''] })).status, 401);
+    const bad = await call('POST', '/api/owner/reward-options', o, { teamNames: ['А', '', '', ''] });
+    assert.deepEqual([bad.status, bad.json.error], [400, 'bad-team-name']);
+    const dup = await call('POST', '/api/owner/reward-options', o, { teamNames: ['Лира', '', '', ''] });
+    assert.deepEqual([dup.status, dup.json.error], [409, 'team-name-taken']);
+    assert.deepEqual((await call('POST', '/api/owner/reward-options', o, { teamNames: ['Сириус', '', '', 'Змей'] })).json.teamNames, ['Сириус', 'Лира', 'Лебедь', 'Змей']);
+    const opts = (await call('GET', '/api/owner/reward-options', o)).json;
+    assert.deepEqual([opts.teamNames[3], opts.defaultTeamNames[3]], ['Змей', 'Дракон']);
+    assert.deepEqual((await call('GET', '/api/guest/team-names', null)).json.teams.map(x => x.name), ['Сириус', 'Лира', 'Лебедь', 'Змей']);
+    assert.equal((await call('GET', '/api/guest/teams', g)).json.teams.find(x => x.mine).name, 'Сириус');
+    assert.equal((await call('GET', '/api/owner/players', o)).json.players[0].team, 'Сириус');
+    const log = (await call('GET', '/api/owner/audit', o)).json.items.filter(e => e.action === 'team-rename').map(e => e.detail);
+    assert.deepEqual(log.sort(), ['Дракон → Змей', 'Орион → Сириус']);
   } finally { server.close(); }
 });

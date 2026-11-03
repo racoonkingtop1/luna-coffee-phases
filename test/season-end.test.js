@@ -40,7 +40,7 @@ async function start({ winners, seasonStart = SEASON_START } = {}) {
   if (winners) await call('POST', '/api/owner/reward-options', { owner: true, body: { winners } });
   const sid = (await call('POST', '/api/owner/seasons', { owner: true, body: { startsAt: seasonStart, endsAt: SEASON_END } })).json.id;
   const guest = async (nick, stars = 0, reachedAt = clock.t - DAY) => {
-    const token = (await call('POST', '/api/guest/join', { body: { nick } })).json.token;
+    const token = (await call('POST', '/api/guest/join', { body: { nick, team: 1 } })).json.token;
     const id = Number(db.prepare('SELECT id FROM players WHERE nick = ?').get(nick).id);
     if (stars) db.prepare("INSERT INTO stars_log (player_id, season_id, amount, source, at) VALUES (?, ?, ?, 'phase', ?)").run(id, sid, stars, reachedAt);
     return { token, id };
@@ -120,7 +120,7 @@ test('сезон без звёзд закрывается без победит�
   a.clock.t = SEASON_END + DAY;
   const ok = await a.call('GET', `/api/owner/seasons/${a.sid}/summary`, { owner: true });
   assert.deepEqual([ok.status, ok.json.winners.length, ok.json.players, ok.json.badges], [200, 0, 0, 0]);
-  assert.equal((await a.result({ token: (await a.call('POST', '/api/guest/join', { body: { nick: 'Другой' } })).json.token })).json.me, null);
+  assert.equal((await a.result({ token: (await a.call('POST', '/api/guest/join', { body: { nick: 'Другой', team: 1 } })).json.token })).json.me, null);
 
   const b = await start();
   const g = await b.guest('Пауза', 3);
