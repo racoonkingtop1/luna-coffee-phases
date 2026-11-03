@@ -43,8 +43,8 @@ const loader = () => { const d = h('div'); d.innerHTML = window.Luna ? window.Lu
 let timers = [];
 function render(cls, nodes) { timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
 function show(...nodes) { render('col center', nodes); }
-// Нижняя панель: Луна, Рейтинг, Награда, Профиль. Созвездия появятся вместе с функцией.
-const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['reward', 'i-gift', 'Награда', () => rewardTab()], ['profile', 'i-user', 'Профиль', () => profile()]];
+// Нижняя панель: Луна, Рейтинг, Созвездия, Награда, Профиль.
+const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['teams', 'i-const', 'Созвездия', () => teams()], ['reward', 'i-gift', 'Награда', () => rewardTab()], ['profile', 'i-user', 'Профиль', () => profile()]];
 let rewardsWaiting = 0; // сколько наград ждёт: значок на вкладке «Награда»
 const tabs = h('nav', { class: 'tabbar tabbar--app', 'aria-label': 'Разделы игры', hidden: true });
 document.body.append(tabs);
@@ -92,9 +92,27 @@ const ERRORS = {
   'not-pending': 'Заявки уже нет.',
   'nick-limit': 'Ник уже менялся в этом сезоне. Следующая смена будет в новом сезоне.',
   'bad-avatar': 'Такого значка нет. Выбери из списка.',
+  'bad-team': 'Такого созвездия нет. Выбери из списка.',
+  'team-locked': 'Созвездие уже не сменить в этом сезоне.',
+  'team-limit': 'В этом сезоне созвездие уже менялось.',
   unauthorized: 'Профиль не найден. Создай новый.',
 };
 const errText = (r) => ERRORS[r.json.error] ?? 'Что-то пошло не так. Попробуй ещё раз.';
+
+// ── Созвездия (SPEC 14.8в) ──
+const TEAM_NAMES = { 1: 'Орион', 2: 'Лира', 3: 'Лебедь', 4: 'Дракон' };
+const TEAM_COLOR = { 1: 'var(--team-orion)', 2: 'var(--team-lyra)', 3: 'var(--team-cygnus)', 4: 'var(--team-draco)' };
+/** Ряд кнопок выбора созвездия; get() — выбранное (или null), `locked` — все кнопки недоступны. */
+function teamPicker(current, locked = false) {
+  let chosen = current ?? null;
+  const row = h('div', { class: 'demo', role: 'group', 'aria-label': 'Созвездие' });
+  for (const id of [1, 2, 3, 4]) {
+    row.append(h('button', { class: 'chip chip--select', type: 'button', style: `--chip-c:${TEAM_COLOR[id]}`, 'aria-pressed': String(id === chosen), disabled: locked,
+      onclick: () => { chosen = chosen === id && current == null ? null : id; row.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k + 1 === chosen))); } },
+      h('span', { class: 'chip__dot' }), TEAM_NAMES[id]));
+  }
+  return { node: row, get: () => chosen };
+}
 
 // ── Метка ──
 let tag = null; // { picc, cmac }, живёт только в памяти и в sessionStorage этой вкладки
@@ -138,9 +156,10 @@ function nick(error = '') {
   const input = h('input', { class: 'input', id: 'nick', maxlength: '16', autocomplete: 'off', autocapitalize: 'words', placeholder: 'Например, Звёздочка', 'aria-describedby': 'nick-hint' });
   const hint = h('span', { class: 'field__hint', id: 'nick-hint' }, error || '3–16 знаков: буквы, цифры, пробел, дефис');
   const field = h('div', { class: 'field' + (error ? ' is-error' : '') }, h('label', { class: 'field__label', for: 'nick' }, 'Твой ник'), input, hint);
+  const pickTeam = teamPicker(null);
   const go = btn('Создать профиль', async () => {
     go.setAttribute('aria-busy', 'true');
-    const r = await api('POST', '/join', { nick: input.value });
+    const r = await api('POST', '/join', { nick: input.value, ...(pickTeam.get() ? { team: pickTeam.get() } : {}) });
     go.removeAttribute('aria-busy');
     if (r.status !== 201) return nick(errText(r));
     store.set(TOKEN_KEY, r.json.token);
@@ -150,7 +169,8 @@ function nick(error = '') {
   show(
     h('h1', { class: 't-h1' }, 'Как тебя зовут в игре?'),
     h('p', { class: 't-small t-muted t-balance' }, 'Ник видят другие игроки. Настоящее имя лучше не использовать. Мы храним ник, дни визитов и счёт.'),
-    h('div', { class: 'stack' }, field, go),
+    h('div', { class: 'stack' }, field,
+      h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, 'Можно выбрать позже в профиле. Сменить можно раз в сезон и до середины сезона.')), go),
     h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
   );
   input.focus();
@@ -388,7 +408,8 @@ const NICK_RESET = 'Твой ник не подошёл. Выбери новый
 
 // ── Итоги сезона, значки и зал славы (SPEC 14.8б) ──
 const REWARD_CAP_PLACE = 'Награда за место';
-const badgeText = (b) => (b.kind === 'winner' ? `Победитель · ${b.place} место · сезон ${b.seasonId}` : `Полнолуние · сезон ${b.seasonId}`);
+const badgeText = (b) => (b.kind === 'winner' ? `Победитель · ${b.place} место · сезон ${b.seasonId}` : b.kind === 'team' ? `Победившее созвездие · ${TEAM_NAMES[b.place] ?? ''} · сезон ${b.seasonId}` : `Полнолуние · сезон ${b.seasonId}`);
+const badgeIcon = (b) => (b.kind === 'winner' ? 'i-trophy' : b.kind === 'team' ? 'i-const' : 'i-moon');
 const starsText = (n) => { const a = n % 100, b = n % 10; return `${n} ${a > 10 && a < 20 ? 'звёзд' : b === 1 ? 'звезда' : b > 1 && b < 5 ? 'звезды' : 'звёзд'}`; };
 
 async function seasonResult(back = home) {
@@ -407,6 +428,11 @@ async function seasonResult(back = home) {
       d.me
         ? h('div', { class: 'demo' }, h('span', { class: 'chip' }, icon('i-star', 'ic--sm'), starsText(d.me.stars)), h('span', { class: 'chip' }, icon('i-moon', 'ic--sm'), `${d.me.visits} визитов`))
         : h('p', { class: 't-small t-muted t-balance' }, 'Новый сезон скоро начнётся. Штампы на карте сохранились')),
+    d.team && h('div', { class: 'card stack' }, h('strong', {}, 'Созвездие-победитель'),
+      h('div', { class: 'row__main' }, h('span', { class: 'chip', style: `--chip-c:${TEAM_COLOR[d.team.winner.id]}` }, h('span', { class: 'chip__dot' }), d.team.winner.name),
+        d.team.mine && h('span', { class: 't-small' }, d.team.mine.id === d.team.winner.id ? `Твоё созвездие ${d.team.mine.name} победило` : `Твоё созвездие ${d.team.mine.name} заняло ${d.team.mine.place} место`)),
+      d.team.bonus > 0 && h('p', { class: 't-small' }, icon('i-star', 'ic--sm'), ` Бонус созвездия: +${d.team.bonus} ★ в следующем сезоне. Значок «Победившее созвездие» уже в профиле`),
+      d.team.needVisits > 0 && h('p', { class: 't-small t-muted' }, `Нужно ${d.team.needVisits} визита в созвездии, чтобы получить значок и бонус`)),
     d.reward && h('div', { class: 'card card--glow stack' },
       h('strong', {}, REWARD_CAP_PLACE),
       h('p', { class: 't-small' }, `${d.reward.text} · ${validUntil(d.reward)}`),
@@ -426,8 +452,8 @@ async function badgesScreen() {
   render('col', [
     h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: profile }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Значки и зал славы')),
     h('div', { class: 'card' }, h('strong', {}, 'Значки'),
-      badges.length ? h('div', { class: 'demo', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(b.kind === 'winner' ? 'i-trophy' : 'i-moon', 'ic--sm'), badgeText(b))))
-        : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Значков пока нет. Они приходят за полнолуние и за победу в рейтинге.')),
+      badges.length ? h('div', { class: 'demo', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(badgeIcon(b), 'ic--sm'), badgeText(b))))
+        : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Значков пока нет. Они приходят за полнолуние, за победу в рейтинге и за победу твоего созвездия (нужно 3 визита в нём).')),
     h('div', { class: 'card' }, h('strong', {}, 'Зал славы'),
       hall.length ? h('div', { class: 'stack', style: 'margin-top:var(--sp-2)' }, hall.map(x => h('div', { class: 't-small' }, `Сезон ${x.seasonId}: ${x.place} место из ${x.total}, ${starsText(x.stars)}`)))
         : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Здесь появятся итоги сезонов, в которых ты набрал звёзды.')),
@@ -498,8 +524,39 @@ async function profile() {
   );
 }
 
-// Правка профиля: аватар свободно, ник раз в сезон.
-function editProfile(me) {
+// Вкладка «Созвездия»: командный счёт «на активного участника».
+async function teams() {
+  showTab('teams', 'col', loader());
+  const r = await api('GET', '/teams');
+  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status !== 200) return showTab('teams', 'col', h('div', { class: 'banner banner--warning', role: 'alert' }, errText(r)), btn('Повторить', teams));
+  const d = r.json;
+  const best = Math.max(...d.teams.map(t => t.score), 0);
+  const card = (t) => h('div', { class: 'card team-card' + (t.mine ? ' is-mine' : ''), style: `--chip-c:${TEAM_COLOR[t.id]}` },
+    h('div', { class: 'team-card__head' }, icon('i-const'),
+      h('div', { class: 'row__main' }, h('strong', { class: 't-h3' }, t.name),
+        h('span', { class: 't-small' }, t.active ? `${t.active} ${t.active % 10 === 1 && t.active !== 11 ? 'активный игрок' : 'активных'} · счёт ${String(t.score).replace('.', ',')} ★` : 'нет активных игроков · счёт 0')),
+      t.mine && h('span', { class: 'tag' }, 'твоё'), t.place && h('span', { class: t.place === 1 ? 'badge' : 'badge badge--soft' }, String(t.place))),
+    h('div', { class: 'team-bar' }, h('i', { style: `--w:${best ? Math.round(t.score / best * 100) : 0}%` })));
+  showTab('teams', 'col',
+    h('h1', { class: 't-h2' }, 'Созвездия'),
+    d.state === 'none' || d.state === 'between' ? h('div', { class: 'banner banner--info', role: 'status' }, 'Сезона сейчас нет. Счёт начнётся вместе с новым сезоном.') : null,
+    h('div', { class: 'stack' }, d.teams.map(card)),
+    h('p', { class: 't-small t-muted t-balance' }, 'Счёт = звёзды / число активных игроков, поэтому большая команда не выигрывает только числом. Победившее созвездие получает значок, а его участники с 3 визитами ещё и бонус звёзд в следующем сезоне.'),
+    h('button', { class: 'link', type: 'button', onclick: async () => { const m = await api('GET', '/me'); if (m.status === 200) editProfile(m.json); } },
+      d.mine == null ? 'Выбрать созвездие' : 'Сменить созвездие'));
+}
+
+// Правка профиля: аватар свободно, ник и созвездие раз в сезон.
+async function editProfile(me) {
+  const tv = await api('GET', '/teams');
+  const tinfo = tv.status === 200 ? tv.json : { change: 'open', day: null, lastDay: null };
+  const locked = tinfo.change === 'limit' || tinfo.change === 'locked';
+  const pickTeam = teamPicker(me.team, locked);
+  const teamHint = tinfo.change === 'first' ? 'Выбери созвездие. Первый выбор свободный'
+    : tinfo.change === 'limit' ? 'В этом сезоне созвездие уже менялось'
+    : tinfo.change === 'locked' ? `После ${tinfo.lastDay}-го дня сезона созвездие менять нельзя`
+    : `Созвездие можно сменить до ${tinfo.lastDay}-го дня сезона${tinfo.day ? `. Сейчас день ${tinfo.day}` : ''}. Звёзды останутся у тебя, в командный счёт пойдут с этого момента`;
   let chosen = me.avatar;
   const pick = h('div', { class: 'avatar-pick' });
   for (let i = 0; i < 12; i++) {
@@ -513,6 +570,7 @@ function editProfile(me) {
     const body = {};
     if (chosen !== me.avatar) body.avatar = chosen;
     if ((!me.nickLocked || me.nickReset) && input.value.trim() !== me.nick) body.nick = input.value;
+    if (!locked && pickTeam.get() && pickTeam.get() !== me.team) body.team = pickTeam.get();
     if (!Object.keys(body).length) return profile();
     go.setAttribute('aria-busy', 'true');
     const r = await api('PATCH', '/profile', body);
@@ -523,7 +581,9 @@ function editProfile(me) {
   showTab('profile', 'col',
     h('h1', { class: 't-h2' }, 'Изменить профиль'),
     h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Аватар'), pick, h('span', { class: 'field__hint' }, 'Аватар можно менять свободно.')),
-    field, go, btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'));
+    field,
+    h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, icon(locked ? 'i-lock' : 'i-info', 'ic--sm'), teamHint)),
+    go, btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'));
 }
 
 // Рейтинг сезона: топ-20, строка «это ты» подсвечена; без сети — последний сохранённый.

@@ -5,6 +5,7 @@ import { transaction } from './tx.js';
 import { standings } from './store.js';
 import { createReward } from './rewards.js';
 import { audit } from './owner.js';
+import { awardWinningTeam, teamStandings, teamName, MIN_TEAM_VISITS } from './teams.js';
 
 const shownNick = (p) => (p.hidden ? `Игрок №${String(p.id).padStart(4, '0')}` : p.nick);
 
@@ -34,8 +35,9 @@ export function closeSeason(db, id, { now, by }) {
       db.prepare("INSERT INTO badges (player_id, kind, season_id, place, at) VALUES (?, 'winner', ?, ?, ?)").run(w.playerId, id, w.place, now);
       createReward(db, { playerId: w.playerId, kind: 'place', seasonId: id, now });
     }
+    const winnerTeam = awardWinningTeam(db, id, now);
     db.prepare('UPDATE seasons SET closed_at = ?, closed_by = ? WHERE id = ?').run(now, by, id);
-    return { ok: true, winners };
+    return { ok: true, winners, winnerTeam };
   });
 }
 
@@ -50,6 +52,15 @@ export function closeDueSeasons(db, now) {
     }
   }
   return closed;
+}
+
+/** Созвездие-победитель сезона и число получивших значок и бонус; null, если победителя нет. */
+function teamResult(db, seasonId) {
+  const s = db.prepare('SELECT winner_team FROM seasons WHERE id = ?').get(seasonId);
+  if (s?.winner_team == null) return null;
+  const t = teamStandings(db, seasonId).find(x => x.id === Number(s.winner_team));
+  const members = Number(db.prepare("SELECT COUNT(*) AS n FROM badges WHERE kind = 'team' AND season_id = ?").get(seasonId).n);
+  return { id: t.id, name: t.name, score: Math.round(t.score * 10) / 10, active: t.active, members };
 }
 
 /** Итог закрытого сезона для владельца: null, если сезона нет; { open:true }, если он ещё не закрыт. */
@@ -67,6 +78,7 @@ export function seasonSummary(db, id) {
   return {
     id: Number(s.id), startsAt: Number(s.starts_at), endsAt: Number(s.ends_at), closedAt: Number(s.closed_at), closedBy: s.closed_by,
     winners,
+    team: teamResult(db, id),
     players: standings(db, id).length,
     visits: count('SELECT COUNT(*) AS n FROM visits WHERE season_id = ?', id),
     badges: count('SELECT COUNT(*) AS n FROM badges WHERE season_id = ?', id),
@@ -89,7 +101,7 @@ export function guestSeasonResult(db, playerId, now) {
     const i = rows.findIndex(r => Number(r.id) === playerId);
     if (i >= 0) hall.push({ seasonId: Number(s.id), place: i + 1, stars: Number(rows[i].stars), total: rows.length });
   }
-  if (!closed.length) return { season: null, me: null, total: 0, winners: [], reward: null, badges, hall };
+  if (!closed.length) return { season: null, me: null, total: 0, winners: [], reward: null, team: null, badges, hall };
   const s = closed[0], rows = standings(db, Number(s.id));
   const mine = rows.findIndex(r => Number(r.id) === playerId);
   const visits = Number(db.prepare('SELECT COUNT(*) AS n FROM visits WHERE player_id = ? AND season_id = ?').get(playerId, s.id).n);
@@ -101,6 +113,22 @@ export function guestSeasonResult(db, playerId, now) {
     me: mine >= 0 ? { place: mine + 1, stars: Number(rows[mine].stars), visits } : null,
     total: rows.length, winners,
     reward: r ? { id: Number(r.id), text: r.text, expiresAt: Number(r.expires_at) } : null,
+    team: guestTeamResult(db, playerId, Number(s.id)),
     badges, hall,
+  };
+}
+
+/** Итог созвездий для гостя: победитель, место его созвездия в сезоне, положен ли бонус. null, если победителя не было. */
+function guestTeamResult(db, playerId, seasonId) {
+  const win = teamResult(db, seasonId);
+  if (!win) return null;
+  const mineVisit = db.prepare('SELECT team, COUNT(*) AS n FROM visits WHERE player_id = ? AND season_id = ? GROUP BY team ORDER BY n DESC LIMIT 1').get(playerId, seasonId);
+  const mine = mineVisit?.team == null ? null : Number(mineVisit.team);
+  const place = mine == null ? null : teamStandings(db, seasonId).find(x => x.id === mine)?.place ?? null;
+  const bonus = db.prepare('SELECT amount FROM team_bonus WHERE player_id = ? AND won_season = ?').get(playerId, seasonId);
+  return {
+    winner: { id: win.id, name: win.name }, mine: mine == null ? null : { id: mine, name: teamName(mine), place },
+    bonus: bonus ? Number(bonus.amount) : 0,
+    needVisits: mine === win.id && !bonus ? MIN_TEAM_VISITS : 0,
   };
 }

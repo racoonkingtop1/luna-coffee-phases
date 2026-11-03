@@ -5,6 +5,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import { gameDay, gameDayStart, gameDayNumber } from '../game/day.js';
 import { seasonAt, pendingRequests } from './store.js';
 import { nickKey } from '../game/nick.js';
+import { teamName } from './teams.js';
 import { getSetting, setSetting, tagEnabled, clockAt, setClock, getParams, MAX_K, MAX_SHIFT_HOUR } from './params.js';
 import { setBaristaBlocked, setDeviceBlocked, hashPin } from './auth.js';
 
@@ -162,9 +163,9 @@ export function stampLog(db, { period = 'today', kinds = [], q = '', limit = 30,
   const where = `r.status IN (${marks}) AND r.decided_at >= ? AND r.decided_at < ?${q ? " AND COALESCE(p.nick_key, p.nick) LIKE ? ESCAPE '\\'" : ''}`;
   const base = `FROM stamp_requests r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.decided_by LEFT JOIN stamps s ON s.request_id = r.id WHERE ${where}`;
   const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...args).n);
-  const items = db.prepare(`SELECT r.id, r.status, r.decided_at AS at, r.reject_reason AS reason, p.nick, b.name AS barista, s.visit ${base}
+  const items = db.prepare(`SELECT r.id, r.status, r.decided_at AS at, r.reject_reason AS reason, p.nick, p.team, b.name AS barista, s.visit ${base}
     ORDER BY r.decided_at DESC, r.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset)
-    .map(r => ({ id: Number(r.id), kind: r.status, at: Number(r.at), nick: r.nick, barista: r.barista, reason: r.status === 'rejected' ? r.reason : null, visit: r.visit == null ? null : !!r.visit }));
+    .map(r => ({ id: Number(r.id), kind: r.status, at: Number(r.at), nick: r.nick, team: teamName(r.team), barista: r.barista, reason: r.status === 'rejected' ? r.reason : null, visit: r.visit == null ? null : !!r.visit }));
   const by = db.prepare(`SELECT b.name AS name, COUNT(*) AS n FROM stamp_requests r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.decided_by
     WHERE r.status = 'confirmed' AND r.decided_at >= ? AND r.decided_at < ? GROUP BY b.id ORDER BY n DESC`).all(from, to)
     .map(r => ({ name: r.name ?? '—', count: Number(r.n) }));
@@ -202,11 +203,11 @@ export function listPlayers(db, { q = '', limit = 30, offset = 0, now }) {
   const where = q ? "WHERE COALESCE(p.nick_key, p.nick) LIKE ? ESCAPE '\\'" : '';
   const args = q ? [like(nickKey(q))] : [];
   const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM players p ${where}`).get(...args).n);
-  const rows = db.prepare(`SELECT p.id, p.nick, p.hidden, p.blocked, p.block_reason, p.nick_reset, p.created_at,
+  const rows = db.prepare(`SELECT p.id, p.nick, p.team, p.hidden, p.blocked, p.block_reason, p.nick_reset, p.created_at,
       (SELECT COUNT(*) FROM visits v WHERE v.player_id = p.id AND v.season_id = ?) AS visits,
       (SELECT COALESCE(SUM(amount), 0) FROM stars_log s WHERE s.player_id = p.id AND s.season_id = ?) AS stars
     FROM players p ${where} ORDER BY p.id DESC LIMIT ? OFFSET ?`).all(sid, sid, ...args, limit, offset)
-    .map(r => ({ id: Number(r.id), nick: r.nick, hidden: !!r.hidden, blocked: !!r.blocked, blockReason: r.block_reason, nickReset: !!r.nick_reset, visits: Number(r.visits), stars: Number(r.stars) }));
+    .map(r => ({ id: Number(r.id), nick: r.nick, team: teamName(r.team), hidden: !!r.hidden, blocked: !!r.blocked, blockReason: r.block_reason, nickReset: !!r.nick_reset, visits: Number(r.visits), stars: Number(r.stars) }));
   return { total, players: rows };
 }
 

@@ -24,6 +24,8 @@ export function openDb(path = ':memory:') {
     ['players', 'block_reason', 'TEXT'], ['players', 'nick_reset', 'INTEGER NOT NULL DEFAULT 0'],
     ['seasons', 'gap_after_days', 'INTEGER NOT NULL DEFAULT 0'], ['stamps', 'visit', 'INTEGER'],
     ['seasons', 'closed_at', 'INTEGER'], ['seasons', 'closed_by', 'TEXT'], ['seasons', 'winners', 'INTEGER NOT NULL DEFAULT 1'],
+    ['players', 'team', 'INTEGER'], ['players', 'team_season', 'INTEGER'], ['stars_log', 'team', 'INTEGER'], ['visits', 'team', 'INTEGER'],
+    ['seasons', 'winner_team', 'INTEGER'],
     ['rewards', 'code', 'TEXT'], ['rewards', 'text', 'TEXT'], ['rewards', 'expires_at', 'INTEGER'],
     ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
   ]) {
@@ -33,6 +35,7 @@ export function openDb(path = ':memory:') {
   db.exec("UPDATE rewards SET status = CASE WHEN issued_at IS NOT NULL THEN 'issued' ELSE 'cancelled' END WHERE code IS NULL AND status = 'waiting'");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS rewards_code_waiting ON rewards(code) WHERE status = 'waiting' AND code IS NOT NULL");
   // Уникальность ника и кода восстановления (пустые значения не мешают).
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS badges_team ON badges(player_id, season_id) WHERE kind = 'team'");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_nick_key ON players(nick_key) WHERE nick_key IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_recovery ON players(recovery_hash) WHERE recovery_hash IS NOT NULL');
   return db;
@@ -250,10 +253,10 @@ export function confirmRequest(db, { requestId, baristaId = null, now, cfg = con
     if (res.cardReady) createReward(db, { playerId: player.id, kind: 'card', now });
 
     if (res.visit) {
-      db.prepare('INSERT INTO visits (player_id, season_id, day) VALUES (?, ?, ?)').run(player.id, season.id, gameDay(now, cfg.clock));
+      db.prepare('INSERT INTO visits (player_id, season_id, day, team) VALUES (?, ?, ?, ?)').run(player.id, season.id, gameDay(now, cfg.clock), player.team ?? null);
       for (const s of res.stars) {
-        db.prepare('INSERT INTO stars_log (player_id, season_id, amount, source, phase, at) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(player.id, season.id, s.amount, s.source, s.phase ?? null, now);
+        db.prepare('INSERT INTO stars_log (player_id, season_id, amount, source, phase, at, team) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(player.id, season.id, s.amount, s.source, s.phase ?? null, now, player.team ?? null);
       }
       if (res.fullMoon) {
         createReward(db, { playerId: player.id, kind: 'full-moon', seasonId: season.id, now });
@@ -276,7 +279,7 @@ export function playerState(db, playerId, now) {
   const next = p.last_stamp_at != null ? Number(p.last_stamp_at) + DEFAULT_CONFIG.stampGapMs : null;
   return {
     nick: p.nick, cardStamps: p.card_stamps, seasonState: state, visits: Number(visits), stars: Number(stars), phase: phaseForVisits(Number(visits)),
-    blocked: !!p.blocked, nickReset: !!p.nick_reset,
+    blocked: !!p.blocked, nickReset: !!p.nick_reset, team: p.team == null ? null : Number(p.team),
     avatar: Number(p.avatar), showInPosts: !!p.show_in_posts, nickLocked: p.nick_season !== null && Number(p.nick_season) === (season ? Number(season.id) : 0),
     nextStampAt: next !== null && next > now ? next : null, // когда можно поставить следующий штамп (30 минут от прошлого)
   };

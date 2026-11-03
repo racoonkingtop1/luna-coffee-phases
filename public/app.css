@@ -22,7 +22,7 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .code-in { font: 800 var(--fs-22)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }
 /* Нижняя панель гостя: Луна, Рейтинг, Награда, Профиль (Созвездия добавятся вместе с функцией) */
-.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(4, 1fr); }
+.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(5, 1fr); }
 .tabbar--app[hidden] { display: none; }
 .tab[aria-current="page"] { color: var(--accent-text); }
 body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
@@ -32,3 +32,8 @@ body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6)
 .rating-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .rating-note { text-align: center; margin: 0; }
 .avatar-pick { grid-template-columns: repeat(auto-fill, minmax(var(--tap), 1fr)); }
+
+.team-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
+.team-card__head { display: flex; align-items: center; gap: var(--sp-3); }
+.team-card__head > .ic { color: var(--chip-c); }
+.team-card.is-mine { border-color: var(--chip-c); box-shadow: 0 0 18px color-mix(in srgb, var(--chip-c) 30%, transparent); }

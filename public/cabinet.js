@@ -58,7 +58,7 @@ const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
   'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
   'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
-  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'bad-bonus': 'Звёзды созвездию: целое число от 0 до 50', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
 const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
 
@@ -67,7 +67,7 @@ const ACTIONS = {
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
   'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
-  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
+  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'team-bonus': 'Изменены звёзды победившему созвездию', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -308,12 +308,13 @@ async function tabPlayers(panel) {
     if (!players.length) { put(list, playerQuery ? empty('search', 'Никого не нашли', 'Проверьте написание ника или сбросьте поиск.') : empty('user', 'Игроков пока нет', 'Профили появятся, когда гости зайдут в игру.')); return; }
     const rows = players.map(p => h('div', { class: 'tbl__row is-click', role: 'button', tabindex: '0', onclick: () => playerDialog(p, () => load(offset)), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playerDialog(p, () => load(offset)); } } },
       h('span', { 'data-l': 'Ник', class: 'nick' }, p.nick, p.hidden && h('span', { class: 'muted' }, p.nickReset ? 'ник сброшен, ждёт новый' : 'ник скрыт')),
+      h('span', { 'data-l': 'Созвездие' }, p.team ?? '—'),
       h('span', { 'data-l': 'Статус' }, p.blocked ? h('span', { class: 'badge badge--danger' }, 'заблокирован') : h('span', { class: 'badge badge--soft' }, 'играет')),
       h('span', { 'data-l': 'Визиты', class: 'r' }, String(p.visits)), h('span', { 'data-l': 'Звёзды', class: 'r' }, String(p.stars))));
     const more = [];
     if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
     if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
-    put(list, h('div', { class: 'tbl', style: '--cols:2fr 1fr .6fr .6fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Ник'), h('span', {}, 'Статус'), h('span', { class: 'r' }, 'Визиты'), h('span', { class: 'r' }, 'Звёзды')), rows),
+    put(list, h('div', { class: 'tbl', style: '--cols:2fr 1fr 1fr .6fr .6fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Ник'), h('span', {}, 'Созвездие'), h('span', {}, 'Статус'), h('span', { class: 'r' }, 'Визиты'), h('span', { class: 'r' }, 'Звёзды')), rows),
       h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + players.length} из ${total}`), h('span', { class: 'actions' }, more)));
   }
   await load(0);
@@ -327,7 +328,7 @@ async function playerDialog(p, reload) {
   await modal((c, close) => {
     const run = (fn) => async () => { close(); await fn(); };
     add(c, h('h3', { class: 't-h3 nick' }, p.nick),
-      h('p', { class: 't-small t-muted' }, `Визитов в сезоне: ${p.visits}, звёзд: ${p.stars}`),
+      h('p', { class: 't-small t-muted' }, `Созвездие: ${p.team ?? 'не выбрано'}. Визитов в сезоне: ${p.visits}, звёзд: ${p.stars}`),
       p.blocked && banner('warning', 'alert', `Заблокирован. Причина: ${p.blockReason ?? '—'}`),
       p.nickReset && banner('info', 'info', 'Ник сброшен: игрок выберет новый при следующем открытии.'),
       h('div', { class: 'stackc' },
@@ -420,16 +421,19 @@ async function tabParams(panel) {
 async function tabPrizes(panel) {
   const r = await api('GET', '/reward-options');
   if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
-  const { options, kinds, choices, winners } = r.json;
+  const { options, kinds, choices, winners, teamBonus } = r.json;
   const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней и приходит со значком',
     place: 'Создаётся при закрытии сезона, одна на всех победителей, живёт 30 дней. Победители получают и значок' };
   const winnersIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '1', max: '3', step: '1', value: String(winners), 'aria-label': 'Победителей рейтинга' });
+  const bonusIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', max: '50', step: '1', value: String(teamBonus), 'aria-label': 'Звёзды участникам победившего созвездия' });
   const selects = Object.fromEntries(kinds.map(k => [k.kind, h('select', { class: 'input', 'aria-label': 'Награда: ' + k.name }, options.map((o, i) => h('option', { value: String(i), selected: i === choices[k.kind] }, o)))]));
   const msg = h('div', { role: 'alert' });
   const save = btn('Сохранить', async () => {
     const w = Number(winnersIn.value);
     if (winnersIn.value.trim() === '' || !Number.isInteger(w) || w < 1 || w > 3) { put(msg, banner('warning', 'alert', errText({ error: 'bad-winners' }))); return; }
-    const x = await api('POST', '/reward-options', { card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value), place: Number(selects.place.value), winners: w });
+    const tb = Number(bonusIn.value);
+    if (bonusIn.value.trim() === '' || !Number.isInteger(tb) || tb < 0 || tb > 50) { put(msg, banner('warning', 'alert', errText({ error: 'bad-bonus' }))); return; }
+    const x = await api('POST', '/reward-options', { teamBonus: tb, card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value), place: Number(selects.place.value), winners: w });
     if (x.status === 200) { toast('Сохранено. Действует для новых наград'); route(); } else if (x.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(x.json)));
   }, 'primary', 'check');
   put(panel,
@@ -437,7 +441,8 @@ async function tabPrizes(panel) {
     h('div', { class: 'split2 split2--even' },
       kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind]),
         k.kind === 'place' && field('Победителей рейтинга', winnersIn, '1–3. Берёт сезон при создании: правка действует на сезоны, созданные после неё')))),
-      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы, награда созвездия и позиции склада появятся вместе с созвездиями и калькулятором.'))),
+      card('Победившее созвездие', h('div', { class: 'stackc' }, field('Звёзды участникам в следующем сезоне', bonusIn, '0–50. Получают игроки с 3 и более визитами в этом созвездии. Зачисляются в следующий сезон при первом обращении после его начала и в счёт созвездий не входят. Значок получают те же игроки'))),
+      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы и позиции склада появятся вместе с калькулятором.'))),
     msg, h('div', { class: 'actions' }, save));
 }
 
@@ -504,7 +509,7 @@ async function tabStamps(panel) {
     const { items, total, confirmed, byBarista } = r.json;
     if (!items.length) { put(list, empty('log', 'Штампов за этот период нет', 'Смените период или сбросьте фильтры.')); return; }
     const rows = items.map(i => h('div', { class: 'tbl__row' },
-      h('span', { 'data-l': 'Время' }, dt(i.at)), h('span', { 'data-l': 'Игрок', class: 'nick' }, i.nick),
+      h('span', { 'data-l': 'Время' }, dt(i.at)), h('span', { 'data-l': 'Игрок', class: 'nick' }, i.nick), h('span', { 'data-l': 'Созвездие' }, i.team ?? '—'),
       h('span', { 'data-l': 'Источник' }, i.kind === 'rejected' ? `отклонено: ${REJECT_TEXT[i.reason] ?? 'другое'}` : 'подтверждение'),
       h('span', { 'data-l': 'Штампы', class: 'r' }, i.kind === 'rejected' ? '—' : '+1'),
       h('span', { 'data-l': 'Бариста' }, i.barista ?? '—'),
@@ -512,7 +517,7 @@ async function tabStamps(panel) {
     const more = [];
     if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
     if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
-    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.3fr 1.6fr .6fr 1fr .6fr' }, h('div', { class: 'tbl__head' }, ['Время', 'Игрок', 'Источник', 'Штампы', 'Бариста', 'Визит'].map((x, n) => h('span', { class: n === 3 || n === 5 ? 'r' : '' }, x))), rows),
+    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.3fr 1fr 1.6fr .6fr 1fr .6fr' }, h('div', { class: 'tbl__head' }, ['Время', 'Игрок', 'Созвездие', 'Источник', 'Штампы', 'Бариста', 'Визит'].map((x, n) => h('span', { class: n === 4 || n === 6 ? 'r' : '' }, x))), rows),
       h('p', { class: 't-small t-muted' }, `Подтверждено за период: ${confirmed}`, byBarista.length ? ` · ${byBarista.map(b => `${b.name} ${b.count}`).join(' · ')}` : ''),
       h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + items.length} из ${total}`), h('span', { class: 'actions' }, more)),
       h('p', { class: 't-small t-muted' }, 'Колонка «Визит»: да, если штамп стал первым за игровой день. Причину отклонения видите только вы, гость её не видит.'));
@@ -559,7 +564,7 @@ function endSeasonDialog(s) {
     const sync = () => { go.disabled = word.value.trim().toUpperCase() !== END_WORD || !pw.value; };
     word.addEventListener('input', sync); pw.addEventListener('input', sync);
     add(c, h('h3', { class: 't-h3' }, icon('alert', 'ic--sm'), ` Завершить сезон ${s.id}?`),
-      h('p', { class: 't-small t-muted' }, 'Победители рейтинга получат значок и награду за место на 30 дней. Вернуть сезон нельзя. Введите слово ЗАВЕРШИТЬ и пароль.'),
+      h('p', { class: 't-small t-muted' }, 'Победители рейтинга получат значок и награду за место на 30 дней, созвездие-победитель получит значок. Вернуть сезон нельзя. Введите слово ЗАВЕРШИТЬ и пароль.'),
       field(`Введите слово ${END_WORD}`, word), field('Пароль', pw, 'Нужен для необратимых действий'), err,
       h('div', { class: 'actions' }, go, btn('Отмена', () => close(undefined), 'ghost')));
   });
@@ -577,8 +582,8 @@ function summaryView(sum, fresh) {
       card('Победители рейтинга', sum.winners.length
         ? h('ol', { class: 't-small stackc', style: 'padding-left:20px' }, sum.winners.map(w => h('li', {}, `${w.nick}${w.hidden ? ' (ник скрыт)' : ''} ★ ${w.stars} · код `, h('span', { class: 't-num' }, w.code ?? '—'), w.rewardStatus ? ` · ${REWARD_STATE[w.rewardStatus]}` : '')))
         : h('p', { class: 't-small t-muted' }, 'Победителей нет: никто не набрал звёзд. Штампы игроков сохранены.')),
-      card('Итоги', h('div', { class: 'kpis' }, kpi('Игроков со звёздами', sum.players), kpi('Значков выдано', sum.badges), kpi('Наград за место создано', sum.placeRewards), kpi('Наград выдано за сезон', sum.issuedRewards), kpi('Визитов за сезон', sum.visits)))),
-    h('p', { class: 't-small t-muted' }, 'Награда за место живёт 30 дней с момента закрытия и выдаётся на «Стойке» по коду. Созвездие-победитель появится вместе с созвездиями.'),
+      card('Итоги', h('div', { class: 'kpis' }, kpi('Созвездие-победитель', sum.team ? `${sum.team.name} · ${String(sum.team.score).replace('.', ',')} ★` : 'нет'), kpi('Получат бонус звёзд', sum.team ? sum.team.members : 0), kpi('Игроков со звёздами', sum.players), kpi('Значков выдано', sum.badges), kpi('Наград за место создано', sum.placeRewards), kpi('Наград выдано за сезон', sum.issuedRewards), kpi('Визитов за сезон', sum.visits)))),
+    h('p', { class: 't-small t-muted' }, 'Награда за место живёт 30 дней с момента закрытия и выдаётся на «Стойке» по коду. Участники победившего созвездия (от 3 визитов в нём) получают значок и бонус звёзд в следующем сезоне.'),
   ];
 }
 

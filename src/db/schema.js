@@ -79,6 +79,25 @@ CREATE TABLE IF NOT EXISTS stars_log (
 );
 
 -- Значки (SPEC 14.8б): winner — победитель рейтинга сезона (place — место), full-moon — полнолуние, один раз на игрока.
+-- Созвездия (SPEC 14.8в): набор фиксирован в коде (teams.js). История смен и отложенный бонус победившего созвездия.
+CREATE TABLE IF NOT EXISTS team_history (
+  id        INTEGER PRIMARY KEY,
+  player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  season_id INTEGER,
+  team      INTEGER NOT NULL,
+  at        INTEGER NOT NULL
+);
+
+-- Бонус ждёт, пока не начнётся следующий сезон; applied_at пуст, пока не зачислен.
+CREATE TABLE IF NOT EXISTS team_bonus (
+  id         INTEGER PRIMARY KEY,
+  player_id  INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  won_season INTEGER NOT NULL REFERENCES seasons(id),
+  amount     INTEGER NOT NULL,
+  applied_at INTEGER,
+  UNIQUE (player_id, won_season)
+);
+
 CREATE TABLE IF NOT EXISTS badges (
   id        INTEGER PRIMARY KEY,
   player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,

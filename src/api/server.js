@@ -30,6 +30,7 @@ import {
 } from '../db/rewards.js';
 import { kLimit } from '../db/params.js';
 import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
+import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -90,12 +91,15 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
 
   // ── Гость ──
   route('POST', '/api/guest/join', async (req) => {
-    const chk = checkNick((await readJson(req)).nick);
+    const body = await readJson(req);
+    const chk = checkNick(body.nick);
     if (!chk.ok) throw new HttpError(400, chk.reason);
+    if (body.team !== undefined && !isTeam(body.team)) throw new HttpError(400, 'bad-team');
     const code = pepper ? newCode() : null;
     let created;
     try { created = createPlayer(db, { nick: chk.nick, now: now(), recoveryHash: code && hashCode(pepper, code) }); }
     catch (e) { if (e.message === 'nick-taken') throw new HttpError(409, 'nick-taken'); throw e; }
+    if (body.team !== undefined) setTeam(db, { playerId: created.id, team: body.team, now: now() });
     return { status: 201, body: { token: created.token, id: created.id, ...(code ? { recoveryCode: groupCode(code) } : {}) } };
   });
 
@@ -140,10 +144,17 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
       if (!chk.ok) throw new HttpError(400, chk.reason);
       edit.nick = chk;
     }
+    if (b.team !== undefined) {
+      if (!isTeam(b.team)) throw new HttpError(400, 'bad-team');
+      const t = setTeam(db, { playerId: Number(p.id), team: b.team, now: now() });
+      if (!t.ok) throw new HttpError(t.reason === 'unauthorized' ? 401 : 409, t.reason);
+    }
     const r = updateProfile(db, edit);
     if (!r.ok) throw new HttpError(r.reason === 'nick-taken' ? 409 : r.reason === 'nick-limit' ? 409 : 401, r.reason);
     return { body: playerState(db, Number(p.id), now()) };
   });
+
+  route('GET', '/api/guest/teams', async (req) => ({ body: teamsView(db, Number(needPlayer(req).id), now()) }));
 
   route('GET', '/api/guest/rating', async (req) => {
     const scope = new URL(req.url, 'http://x').searchParams.get('scope') ?? 'season';
@@ -508,20 +519,22 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
   route('GET', '/api/owner/reward-options', async (req) => {
     needOwner(req);
-    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db) } };
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db) } };
   });
   route('POST', '/api/owner/reward-options', async (req) => {
     const s = needOwner(req);
     const b = await readJson(req);
     let changed;
-    let w = null;
+    let w = null, tb = null;
     try {
       changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon, place: b.place });
       if (b.winners !== undefined) w = saveWinnersCount(db, b.winners);
-    } catch (e) { throw new HttpError(400, e.message === 'bad-winners' ? 'bad-winners' : 'bad-option'); }
+      if (b.teamBonus !== undefined) tb = saveTeamBonus(db, b.teamBonus);
+    } catch (e) { throw new HttpError(400, ['bad-winners', 'bad-bonus'].includes(e.message) ? e.message : 'bad-option'); }
     for (const c of changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-choice', target: c.kind, detail: `${REWARD_OPTIONS[c.from]} → ${REWARD_OPTIONS[c.to]}` });
     if (w) audit(db, { now: now(), ownerId: s.ownerId, action: 'winners-count', detail: `${w.from} → ${w.to}` });
-    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db) } };
+    if (tb) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-bonus', detail: `${tb.from} → ${tb.to}` });
+    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db) } };
   });
 
   route('GET', '/api/owner/stamp-log', async (req) => {
@@ -543,7 +556,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     };
     try {
       const path = new URL(req.url, 'http://x').pathname;
-      if (path.startsWith('/api/')) closeDueSeasons(db, now()); // сезон с вышедшей датой конца закрывается при первом обращении
+      if (path.startsWith('/api/')) { closeDueSeasons(db, now()); applyTeamBonuses(db, now()); } // сезон с вышедшей датой конца закрывается при первом обращении
       if (serveStatic && !path.startsWith('/api/') && serveStatic(req, res, path)) return;
       for (const r of routes) {
         const m = path.match(r.re);
