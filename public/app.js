@@ -299,7 +299,7 @@ const DAY_MS = 86_400_000;
 const REWARD_POLL_MS = 5000;
 const fmtDate = (ms) => new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
 const daysLeft = (ms) => Math.max(0, Math.ceil((ms - Date.now()) / DAY_MS));
-const REWARD_CAP = { card: 'Награда за карту штампов', 'full-moon': 'Приз полнолуния' };
+const REWARD_CAP = { card: 'Награда за карту штампов', 'full-moon': 'Приз полнолуния', place: 'Награда за место в рейтинге' };
 const REWARD_OUTCOME = {
   issued: ['Награда выдана', 'Приятного кофе! Награда выдана один раз.'],
   expired: ['Срок награды вышел', 'Награда действовала 30 дней и закончилась. Если это ошибка, подойди к бариста.'],
@@ -386,6 +386,54 @@ function rewardOutcome(status) {
 }
 const NICK_RESET = 'Твой ник не подошёл. Выбери новый.';
 
+// ── Итоги сезона, значки и зал славы (SPEC 14.8б) ──
+const REWARD_CAP_PLACE = 'Награда за место';
+const badgeText = (b) => (b.kind === 'winner' ? `Победитель · ${b.place} место · сезон ${b.seasonId}` : `Полнолуние · сезон ${b.seasonId}`);
+const starsText = (n) => { const a = n % 100, b = n % 10; return `${n} ${a > 10 && a < 20 ? 'звёзд' : b === 1 ? 'звезда' : b > 1 && b < 5 ? 'звезды' : 'звёзд'}`; };
+
+async function seasonResult(back = home) {
+  show(loader());
+  const r = await api('GET', '/season-result');
+  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', () => seasonResult(back)), btn('Назад', back, 'btn btn--ghost btn--lg btn--block'));
+  const d = r.json;
+  const head = (title) => h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: back }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, title));
+  if (!d.season) return render('col', [head('Итоги сезона'), h('div', { class: 'card' }, h('p', { class: 't-small t-muted' }, 'Закрытых сезонов пока нет. Итоги появятся, когда закончится первый сезон.'))]);
+  render('col', [
+    head(`Итоги сезона ${d.season.id}`),
+    h('div', { class: 'card card--glow', style: 'text-align:center;display:grid;gap:var(--sp-2);justify-items:center' },
+      moon(0.5, 96),
+      d.me ? h('p', { class: 't-script' }, `ты на ${d.me.place} месте из ${d.total}`) : h('p', { class: 't-script' }, 'В этом сезоне у тебя не было звёзд'),
+      d.me
+        ? h('div', { class: 'demo' }, h('span', { class: 'chip' }, icon('i-star', 'ic--sm'), starsText(d.me.stars)), h('span', { class: 'chip' }, icon('i-moon', 'ic--sm'), `${d.me.visits} визитов`))
+        : h('p', { class: 't-small t-muted t-balance' }, 'Новый сезон скоро начнётся. Штампы на карте сохранились')),
+    d.reward && h('div', { class: 'card card--glow stack' },
+      h('strong', {}, REWARD_CAP_PLACE),
+      h('p', { class: 't-small' }, `${d.reward.text} · ${validUntil(d.reward)}`),
+      h('button', { class: 'btn btn--primary btn--block', type: 'button', onclick: rewardTab }, icon('i-gift'), 'Награда за место: показать код')),
+    h('div', { class: 'card' }, h('strong', {}, 'Победители рейтинга'),
+      d.winners.length ? h('div', { class: 'rating' }, d.winners.map(w => ratingRow({ ...w, me: false }))) : h('p', { class: 't-small t-muted' }, 'Победителей нет')),
+    btn('К моей Луне', home),
+  ]);
+}
+
+async function badgesScreen() {
+  show(loader());
+  const r = await api('GET', '/season-result');
+  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', badgesScreen), btn('Назад', profile, 'btn btn--ghost btn--lg btn--block'));
+  const { badges, hall } = r.json;
+  render('col', [
+    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: profile }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Значки и зал славы')),
+    h('div', { class: 'card' }, h('strong', {}, 'Значки'),
+      badges.length ? h('div', { class: 'demo', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(b.kind === 'winner' ? 'i-trophy' : 'i-moon', 'ic--sm'), badgeText(b))))
+        : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Значков пока нет. Они приходят за полнолуние и за победу в рейтинге.')),
+    h('div', { class: 'card' }, h('strong', {}, 'Зал славы'),
+      hall.length ? h('div', { class: 'stack', style: 'margin-top:var(--sp-2)' }, hall.map(x => h('div', { class: 't-small' }, `Сезон ${x.seasonId}: ${x.place} место из ${x.total}, ${starsText(x.stars)}`)))
+        : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Здесь появятся итоги сезонов, в которых ты набрал звёзды.')),
+  ]);
+}
+
 async function home() {
   show(loader());
   const r = await api('GET', '/me');
@@ -394,12 +442,17 @@ async function home() {
   const me = r.json;
   rewardsWaiting = me.rewardsWaiting ?? 0;
   const stamps = cardStamps(me.cardStamps);
+  // Между сезонами показываем итоги последнего закрытого сезона
+  const done = me.seasonState === 'between' ? await api('GET', '/season-result') : null;
+  const last = done?.status === 200 ? done.json.season : null;
   showTab('home', 'col center',
     moon(phaseP(me.phase), 140),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
     me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
     me.nickReset && h('div', { class: 'banner banner--info', role: 'status' }, NICK_RESET, ' ', h('a', { href: '#profile', onclick: (e) => { e.preventDefault(); profile(); } }, 'Выбрать')),
+    last && h('div', { class: 'card stack' }, h('p', { class: 't-small' }, `Сезон ${last.id} закончился. Звёзды и визиты начнутся заново в новом сезоне.`),
+      h('button', { class: 'link', type: 'button', onclick: () => seasonResult(home) }, `Итоги сезона ${last.id}`)),
     h('div', { class: 'stats' },
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
@@ -438,6 +491,7 @@ async function profile() {
     h('div', { class: 'card' }, h('label', { class: 'switch' }, flag, h('span', { class: 'switch__track' }), h('span', {}, 'Показывать меня в постах ВК', h('br'), flagHint))),
     h('div', { class: 'card stack' }, h('div', {}, h('strong', {}, 'Код восстановления'), h('div', { class: 't-small t-muted' }, 'Нужен для переноса на другой телефон')),
       h('button', { class: 'btn btn--secondary', type: 'button', onclick: newCode }, icon('i-refresh'), 'Выпустить новый код')),
+    link('Значки и зал славы', 'Победы в рейтинге и полнолуния', badgesScreen),
     link('Правила игры', '', () => rules(profile)),
     link('О данных', 'Что мы храним', about),
     h('button', { class: 'btn btn--danger btn--block', type: 'button', onclick: confirmDelete }, icon('i-trash'), 'Удалить мой профиль'),
@@ -497,7 +551,7 @@ async function rating(scope = 'season') {
   const empty = (head, text) => h('div', { class: 'state' }, h('div', { class: 'state__art' }, icon('i-trophy', 'ic--lg')), h('h2', { class: 't-h2' }, head), h('p', { class: 't-small t-balance' }, text));
   let body;
   if (data.state === 'none') body = empty('Сезон ещё не начался', 'Рейтинг появится вместе с сезоном.');
-  else if (data.state === 'between') body = empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.');
+  else if (data.state === 'between') body = h('div', { class: 'stack' }, empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.'), btn('Итоги сезона', () => seasonResult(rating)));
   else if (!data.top.length) body = scope === 'week' ? empty('На этой неделе пока никого нет', 'Звёзды недели появятся после первых визитов.') : empty('Пока никого нет', 'Сезон только начался. Будь первым, кто зажжёт звезду.');
   else {
     const rows = data.top.map(ratingRow);

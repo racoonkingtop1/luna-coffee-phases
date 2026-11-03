@@ -227,14 +227,14 @@ test('выбор награды для вида: из готового спис�
   const { call, guest, earnCard, rewards, db } = await start();
   const o = (await call('GET', '/api/owner/reward-options', { owner: true })).json;
   assert.deepEqual(o.options, REWARD_OPTIONS);
-  assert.deepEqual(o.choices, { card: 0, 'full-moon': 3 });
+  assert.deepEqual(o.choices, { card: 0, 'full-moon': 3, place: 0 });
   assert.equal((await call('GET', '/api/owner/reward-options')).status, 401);
   const old = await guest('Прежняя');
   await earnCard(old);
   const bad = await call('POST', '/api/owner/reward-options', { owner: true, body: { card: 9 } });
   assert.deepEqual([bad.status, bad.json.error], [400, 'bad-option']);
   const ok = await call('POST', '/api/owner/reward-options', { owner: true, body: { card: 2, fullMoon: 1 } });
-  assert.deepEqual(ok.json.choices, { card: 2, 'full-moon': 1 });
+  assert.deepEqual(ok.json.choices, { card: 2, 'full-moon': 1, place: 0 });
   const fresh = await guest('Новая');
   await earnCard(fresh);
   assert.equal((await rewards(old)).waiting[0].text, 'Любой напиток');

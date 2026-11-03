@@ -78,6 +78,18 @@ CREATE TABLE IF NOT EXISTS stars_log (
   at        INTEGER NOT NULL
 );
 
+-- Значки (SPEC 14.8б): winner — победитель рейтинга сезона (place — место), full-moon — полнолуние, один раз на игрока.
+CREATE TABLE IF NOT EXISTS badges (
+  id        INTEGER PRIMARY KEY,
+  player_id INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  kind      TEXT NOT NULL,
+  season_id INTEGER,
+  place     INTEGER,
+  at        INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS badges_full_moon ON badges(player_id) WHERE kind = 'full-moon';
+CREATE UNIQUE INDEX IF NOT EXISTS badges_winner ON badges(player_id, season_id) WHERE kind = 'winner';
+
 CREATE TABLE IF NOT EXISTS rewards (
   id         INTEGER PRIMARY KEY,
   player_id  INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,

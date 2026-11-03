@@ -8,7 +8,7 @@ import { DEFAULT_CLOCK, gameDay, gameDayNumber, gameDayStart } from '../game/day
 import { clockAt } from './params.js';
 import { nickKey } from '../game/nick.js';
 import { transaction } from './tx.js';
-import { createReward } from './rewards.js';
+import { createReward, winnersCount } from './rewards.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
 
@@ -23,6 +23,7 @@ export function openDb(path = ':memory:') {
     ['players', 'show_in_posts', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
     ['players', 'block_reason', 'TEXT'], ['players', 'nick_reset', 'INTEGER NOT NULL DEFAULT 0'],
     ['seasons', 'gap_after_days', 'INTEGER NOT NULL DEFAULT 0'], ['stamps', 'visit', 'INTEGER'],
+    ['seasons', 'closed_at', 'INTEGER'], ['seasons', 'closed_by', 'TEXT'], ['seasons', 'winners', 'INTEGER NOT NULL DEFAULT 1'],
     ['rewards', 'code', 'TEXT'], ['rewards', 'text', 'TEXT'], ['rewards', 'expires_at', 'INTEGER'],
     ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
   ]) {
@@ -59,9 +60,10 @@ function checkSeasonDates(db, { startsAt, endsAt, gapAfterDays, selfId = -1 }) {
   if (tooEarly || tooLate) throw new Error('season-gap');
 }
 
+/** Число победителей рейтинга запоминается в сезоне при создании (SPEC 14.8б). */
 export function addSeason(db, { startsAt, endsAt, gapAfterDays = 0 }) {
   checkSeasonDates(db, { startsAt, endsAt, gapAfterDays });
-  return Number(db.prepare('INSERT INTO seasons (starts_at, ends_at, gap_after_days) VALUES (?, ?, ?)').run(startsAt, endsAt, gapAfterDays).lastInsertRowid);
+  return Number(db.prepare('INSERT INTO seasons (starts_at, ends_at, gap_after_days, winners) VALUES (?, ?, ?, ?)').run(startsAt, endsAt, gapAfterDays, winnersCount(db)).lastInsertRowid);
 }
 
 /** Правка сезона, который ещё не начался. Бросает 'season-started' для идущего и закончившегося. */
@@ -253,7 +255,11 @@ export function confirmRequest(db, { requestId, baristaId = null, now, cfg = con
         db.prepare('INSERT INTO stars_log (player_id, season_id, amount, source, phase, at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(player.id, season.id, s.amount, s.source, s.phase ?? null, now);
       }
-      if (res.fullMoon) createReward(db, { playerId: player.id, kind: 'full-moon', seasonId: season.id, now });
+      if (res.fullMoon) {
+        createReward(db, { playerId: player.id, kind: 'full-moon', seasonId: season.id, now });
+        // Значок полнолуния один раз на игрока: повторный отсекает уникальный индекс.
+        db.prepare("INSERT OR IGNORE INTO badges (player_id, kind, season_id, at) VALUES (?, 'full-moon', ?, ?)").run(player.id, season.id, now);
+      }
     }
     return res;
   });
@@ -334,7 +340,7 @@ export function weekOf(season, now, n = null, clock = DEFAULT_CLOCK) {
 }
 
 /** Звёзды игроков за сезон или за неделю: по убыванию, при равенстве раньше набравший. Заблокированные не участвуют. */
-function standings(db, seasonId, window) {
+export function standings(db, seasonId, window) {
   return db.prepare(`
     SELECT p.id, p.nick, p.avatar, p.hidden, p.show_in_posts, SUM(s.amount) AS stars, MAX(s.at) AS reached
     FROM stars_log s JOIN players p ON p.id = s.player_id

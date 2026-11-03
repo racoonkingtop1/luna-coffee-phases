@@ -8,6 +8,7 @@
 // Владелец: POST /api/owner/login (дальше Bearer-сессия), /reauth, /logout, /logout-all, /password, /tag, GET /me, /overview, /audit,
 //           игроки /players[/:id/hide|reset-nick|block], «Стойка» /stand, /pairing-code, /baristas[/:id/disable|unlock|pin], /devices/:id/disable,
 //           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id (правка не начатого), POST /seasons/:id/pause,
+//           POST /seasons/:id/close {word} (досрочно, свежий пароль), GET /seasons/:id/summary, гость GET /api/guest/season-result,
 //           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=],
 //           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options
 
@@ -24,10 +25,11 @@ import {
 } from '../db/owner.js';
 import { getParams, clockAt } from '../db/params.js';
 import {
-  playerRewards, playerWaiting, findReward, issueReward, cancelReward, rewardLog, rewardChoices, saveRewardChoices, issuedToday, waitingCount, expireDue,
+  playerRewards, playerWaiting, findReward, issueReward, cancelReward, rewardLog, rewardChoices, saveRewardChoices, saveWinnersCount, winnersCount, issuedToday, waitingCount, expireDue,
   REWARD_OPTIONS, KINDS, KIND_NAMES, LOG_PERIODS, LOG_STATUSES,
 } from '../db/rewards.js';
 import { kLimit } from '../db/params.js';
+import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -148,6 +150,9 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     if (scope !== 'season' && scope !== 'week') throw new HttpError(400, 'bad-scope');
     return { body: ratingFor(db, Number(needPlayer(req).id), now(), 20, scope) };
   });
+
+  // Итоги последнего закрытого сезона, значки и зал славы (SPEC 14.8б)
+  route('GET', '/api/guest/season-result', async (req) => ({ body: guestSeasonResult(db, Number(needPlayer(req).id), now()) }));
 
   route('DELETE', '/api/guest/me', async (req) => {
     deletePlayer(db, Number(needPlayer(req).id), now());
@@ -452,6 +457,23 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: { ok: true, shiftDays: r.shiftDays } };
   });
 
+  // Завершение сезона: слово и повторный пароль (SPEC 14.8б)
+  route('POST', '/api/owner/seasons/:id/close', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    if ((await readJson(req)).word !== 'ЗАВЕРШИТЬ') throw new HttpError(400, 'bad-word');
+    const r = closeSeason(db, idOf(ctx), { now: now(), by: 'owner' });
+    if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : 409, r.reason);
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'season-close', target: String(idOf(ctx)), detail: 'досрочно' });
+    return { body: { ok: true, summary: seasonSummary(db, idOf(ctx)) } };
+  });
+  route('GET', '/api/owner/seasons/:id/summary', async (req, ctx) => {
+    needOwner(req);
+    const sum = seasonSummary(db, idOf(ctx));
+    if (!sum) throw new HttpError(404, 'not-found');
+    if (sum.open) throw new HttpError(409, 'not-closed');
+    return { body: sum };
+  });
+
   // Параметры игры и журнал штампов (SPEC 14.8)
   route('GET', '/api/owner/params', async (req) => {
     needOwner(req);
@@ -486,15 +508,20 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
   route('GET', '/api/owner/reward-options', async (req) => {
     needOwner(req);
-    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db) } };
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db) } };
   });
   route('POST', '/api/owner/reward-options', async (req) => {
     const s = needOwner(req);
     const b = await readJson(req);
     let changed;
-    try { changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon }); } catch { throw new HttpError(400, 'bad-option'); }
+    let w = null;
+    try {
+      changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon, place: b.place });
+      if (b.winners !== undefined) w = saveWinnersCount(db, b.winners);
+    } catch (e) { throw new HttpError(400, e.message === 'bad-winners' ? 'bad-winners' : 'bad-option'); }
     for (const c of changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-choice', target: c.kind, detail: `${REWARD_OPTIONS[c.from]} → ${REWARD_OPTIONS[c.to]}` });
-    return { body: { ok: true, choices: rewardChoices(db) } };
+    if (w) audit(db, { now: now(), ownerId: s.ownerId, action: 'winners-count', detail: `${w.from} → ${w.to}` });
+    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db) } };
   });
 
   route('GET', '/api/owner/stamp-log', async (req) => {
@@ -516,6 +543,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     };
     try {
       const path = new URL(req.url, 'http://x').pathname;
+      if (path.startsWith('/api/')) closeDueSeasons(db, now()); // сезон с вышедшей датой конца закрывается при первом обращении
       if (serveStatic && !path.startsWith('/api/') && serveStatic(req, res, path)) return;
       for (const r of routes) {
         const m = path.match(r.re);

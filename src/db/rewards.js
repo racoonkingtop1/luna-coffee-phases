@@ -8,12 +8,27 @@ import { gameDayNumber, gameDayStart } from '../game/day.js';
 import { nickKey } from '../game/nick.js';
 
 export const REWARD_TTL_MS = 30 * 86_400_000;
-export const KINDS = ['card', 'full-moon'];
-export const KIND_NAMES = { card: 'Карта штампов', 'full-moon': 'Полнолуние' };
+export const KINDS = ['card', 'full-moon', 'place'];
+export const KIND_NAMES = { card: 'Карта штампов', 'full-moon': 'Полнолуние', place: 'Место в рейтинге' };
 /** Готовый список вариантов (решено 2026-11-03: владелец выбирает из списка, текст свободно не вводится). */
 export const REWARD_OPTIONS = ['Любой напиток', 'Любой напиток и десерт', 'Два напитка', 'Десерт'];
-const DEFAULT_CHOICE = { card: 0, 'full-moon': 3 };
-const SETTING = { card: 'reward_card', 'full-moon': 'reward_full_moon' };
+const DEFAULT_CHOICE = { card: 0, 'full-moon': 3, place: 0 };
+const SETTING = { card: 'reward_card', 'full-moon': 'reward_full_moon', place: 'reward_place' };
+
+/** Победителей рейтинга (1–3, по умолчанию 1): значение берётся сезоном при создании (SPEC 14.8б). */
+export const MAX_WINNERS = 3;
+export function winnersCount(db) {
+  const v = Number(getSetting(db, 'winners_count', '1'));
+  return Number.isInteger(v) && v >= 1 && v <= MAX_WINNERS ? v : 1;
+}
+/** Возвращает { from, to } при изменении, иначе null. Бросает 'bad-winners'. */
+export function saveWinnersCount(db, n) {
+  if (!Number.isInteger(n) || n < 1 || n > MAX_WINNERS) throw new Error('bad-winners');
+  const from = winnersCount(db);
+  if (n === from) return null;
+  setSetting(db, 'winners_count', n);
+  return { from, to: n };
+}
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // нет 0/O, 1/I/L
 export const REWARD_CODE_LENGTH = 4;

@@ -58,7 +58,7 @@ const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
   'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
   'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
-  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
 const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
 
@@ -67,7 +67,7 @@ const ACTIONS = {
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
   'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
-  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
+  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -420,19 +420,24 @@ async function tabParams(panel) {
 async function tabPrizes(panel) {
   const r = await api('GET', '/reward-options');
   if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
-  const { options, kinds, choices } = r.json;
-  const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней' };
+  const { options, kinds, choices, winners } = r.json;
+  const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней и приходит со значком',
+    place: 'Создаётся при закрытии сезона, одна на всех победителей, живёт 30 дней. Победители получают и значок' };
+  const winnersIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '1', max: '3', step: '1', value: String(winners), 'aria-label': 'Победителей рейтинга' });
   const selects = Object.fromEntries(kinds.map(k => [k.kind, h('select', { class: 'input', 'aria-label': 'Награда: ' + k.name }, options.map((o, i) => h('option', { value: String(i), selected: i === choices[k.kind] }, o)))]));
   const msg = h('div', { role: 'alert' });
   const save = btn('Сохранить', async () => {
-    const x = await api('POST', '/reward-options', { card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value) });
+    const w = Number(winnersIn.value);
+    if (winnersIn.value.trim() === '' || !Number.isInteger(w) || w < 1 || w > 3) { put(msg, banner('warning', 'alert', errText({ error: 'bad-winners' }))); return; }
+    const x = await api('POST', '/reward-options', { card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value), place: Number(selects.place.value), winners: w });
     if (x.status === 200) { toast('Сохранено. Действует для новых наград'); route(); } else if (x.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(x.json)));
   }, 'primary', 'check');
   put(panel,
     banner('info', 'info', 'Выбор действует для новых наград. Уже созданные хранят свой текст'),
     h('div', { class: 'split2 split2--even' },
-      kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind])))),
-      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы и награды за места рейтинга появятся вместе с завершением сезона и калькулятором.'))),
+      kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind]),
+        k.kind === 'place' && field('Победителей рейтинга', winnersIn, '1–3. Берёт сезон при создании: правка действует на сезоны, созданные после неё')))),
+      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы, награда созвездия и позиции склада появятся вместе с созвездиями и калькулятором.'))),
     msg, h('div', { class: 'actions' }, save));
 }
 
@@ -532,6 +537,51 @@ function seasonFields(clock, s) {
   return { el, values };
 }
 
+// Завершение сезона: слово и пароль в одном окне (SPEC 14.8б). Возвращает итог закрытого сезона или undefined.
+const END_WORD = 'ЗАВЕРШИТЬ';
+function endSeasonDialog(s) {
+  return modal((c, close) => {
+    const word = h('input', { class: 'input', autocomplete: 'off', 'aria-label': 'Слово подтверждения' });
+    const pw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', 'aria-label': 'Пароль' });
+    const err = h('p', { class: 'field__hint', role: 'alert' });
+    const go = btn('Завершить сезон', async () => {
+      go.disabled = true; err.textContent = '';
+      const a = await raw('POST', '/reauth', { password: pw.value });
+      if (a.status === 401 && a.json.error === 'unauthorized') { close(undefined); onExpired(); return; }
+      if (a.status !== 200) {
+        err.textContent = a.json.error === 'locked' ? `Слишком много попыток. Через ${mmss(a.json.waitMs)}` : a.json.error === 'bad-credentials' ? `Неверный пароль. Осталось попыток: ${a.json.left}` : errText(a.json);
+        pw.value = ''; pw.focus(); sync(); return;
+      }
+      const x = await raw('POST', `/seasons/${s.id}/close`, { word: END_WORD });
+      if (x.status === 200) return close(x.json.summary);
+      err.textContent = errText(x.json); sync();
+    }, 'danger', 'alert', { disabled: true });
+    const sync = () => { go.disabled = word.value.trim().toUpperCase() !== END_WORD || !pw.value; };
+    word.addEventListener('input', sync); pw.addEventListener('input', sync);
+    add(c, h('h3', { class: 't-h3' }, icon('alert', 'ic--sm'), ` Завершить сезон ${s.id}?`),
+      h('p', { class: 't-small t-muted' }, 'Победители рейтинга получат значок и награду за место на 30 дней. Вернуть сезон нельзя. Введите слово ЗАВЕРШИТЬ и пароль.'),
+      field(`Введите слово ${END_WORD}`, word), field('Пароль', pw, 'Нужен для необратимых действий'), err,
+      h('div', { class: 'actions' }, go, btn('Отмена', () => close(undefined), 'ghost')));
+  });
+}
+
+// Итог закрытого сезона: победители с кодами наград и числа (SPEC 14.8б).
+const REWARD_STATE = { waiting: 'ждёт выдачи', issued: 'выдана', cancelled: 'отменена', expired: 'срок вышел' };
+function summaryView(sum, fresh) {
+  const kpi = (l, v) => h('div', { class: 'card kpi' }, h('span', { class: 'kpi__l' }, l), h('span', { class: 'kpi__v' }, String(v)));
+  return [
+    banner(fresh ? 'success' : 'info', fresh ? 'check' : 'info', fresh
+      ? `Сезон ${sum.id} закрыт. Значки и награды за место созданы, штампы игроков сохранены`
+      : `Итоги сезона ${sum.id}: закрыт ${dt(sum.closedAt)}, ${sum.closedBy === 'date' ? 'по дате' : 'досрочно'}`),
+    h('div', { class: 'split2 split2--even' },
+      card('Победители рейтинга', sum.winners.length
+        ? h('ol', { class: 't-small stackc', style: 'padding-left:20px' }, sum.winners.map(w => h('li', {}, `${w.nick}${w.hidden ? ' (ник скрыт)' : ''} ★ ${w.stars} · код `, h('span', { class: 't-num' }, w.code ?? '—'), w.rewardStatus ? ` · ${REWARD_STATE[w.rewardStatus]}` : '')))
+        : h('p', { class: 't-small t-muted' }, 'Победителей нет: никто не набрал звёзд. Штампы игроков сохранены.')),
+      card('Итоги', h('div', { class: 'kpis' }, kpi('Игроков со звёздами', sum.players), kpi('Значков выдано', sum.badges), kpi('Наград за место создано', sum.placeRewards), kpi('Наград выдано за сезон', sum.issuedRewards), kpi('Визитов за сезон', sum.visits)))),
+    h('p', { class: 't-small t-muted' }, 'Награда за место живёт 30 дней с момента закрытия и выдаётся на «Стойке» по коду. Созвездие-победитель появится вместе с созвездиями.'),
+  ];
+}
+
 async function tabSeason(panel) {
   const [r, pr] = await Promise.all([api('GET', '/seasons'), api('GET', '/params')]);
   if (r.status !== 200 || pr.status !== 200) { put(panel, banner('warning', 'alert', errText((r.status !== 200 ? r : pr).json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
@@ -566,17 +616,29 @@ async function tabSeason(panel) {
     const x = await api('POST', `/seasons/${s.id}/pause`, { paused });
     if (x.status === 200) { toast(paused ? 'Сезон на паузе' : `Пауза снята. Окончание сдвинулось на ${x.json.shiftDays} дн.`); route(); } else if (x.json.error !== 'cancelled') toast(errText(x.json));
   };
+  const showSummary = (sum, fresh) => put(panel, ...summaryView(sum, fresh), h('div', { class: 'actions' }, btn('К сезонам', () => route(), 'primary', 'moon')));
+  const openSummary = async (s) => {
+    const x = await api('GET', `/seasons/${s.id}/summary`);
+    if (x.status === 200) showSummary(x.json, false); else toast(errText(x.json));
+  };
+  const endSeason = async (s) => {
+    const sum = await endSeasonDialog(s);
+    if (sum) { toast('Сезон завершён'); showSummary(sum, true); }
+  };
   const rows = seasons.map(s => {
-    const cur = s.startsAt <= now && (s.endsAt > now || s.paused);
+    const cur = s.startsAt <= now && (s.endsAt > now || s.paused) && !s.closedAt;
     return h('div', { class: 'tbl__row' },
       h('span', { 'data-l': 'Сезон' }, `Сезон ${s.id}`, h('span', { class: 'muted' }, range(s), s.gapAfterDays ? ` · интервал ${s.gapAfterDays} дн.` : '', s.pausedDays ? ` · пауза ${s.pausedDays} дн.` : '')),
-      h('span', { 'data-l': 'Статус' }, cur ? (s.paused ? h('span', { class: 'badge badge--danger' }, 'на паузе') : h('span', { class: 'badge badge--success' }, 'идёт')) : s.startsAt > now ? h('span', { class: 'badge badge--soft' }, 'скоро') : h('span', { class: 'badge badge--soft' }, 'закончился')),
-      h('span', { 'data-l': '', class: 'act' }, cur ? (s.paused ? btn('Продолжить', () => pause(s, false), 'primary') : btn('Пауза…', () => pause(s, true), 'secondary')) : s.startsAt > now && btn('Изменить', () => edit(s), 'secondary')));
+      h('span', { 'data-l': 'Статус' }, cur ? (s.paused ? h('span', { class: 'badge badge--danger' }, 'на паузе') : h('span', { class: 'badge badge--success' }, 'идёт')) : s.startsAt > now ? h('span', { class: 'badge badge--soft' }, 'скоро') : h('span', { class: 'badge badge--soft' }, s.closedAt ? 'закрыт' : 'закончился')),
+      h('span', { 'data-l': '', class: 'act' }, cur ? (s.paused ? btn('Продолжить', () => pause(s, false), 'primary') : btn('Пауза…', () => pause(s, true), 'secondary')) : s.closedAt ? btn('Итоги', () => openSummary(s), 'secondary') : s.startsAt > now && btn('Изменить', () => edit(s), 'secondary')));
   });
   put(panel,
     state === 'paused' && banner('offline', 'alert', `Сезон на паузе: заявки на штампы не создаются, визиты не засчитываются.${pausedNow?.pauseFrom ? ` Пауза с ${dt(pausedNow.pauseFrom)}.` : ''} Дни паузы сдвинут окончание и следующие сезоны`),
     card('Состояние', h('div', { class: 'sp-between' }, lvl(state === 'running' ? 'ok' : state === 'paused' ? 'crit' : 'few', label))),
     seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:2fr 1fr 1.2fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', 'Запустите первый: укажите первый и последний день.'),
+    (state === 'running' || state === 'paused') && (() => { const cs = seasons.find(s => s.startsAt <= now && (s.endsAt > now || s.paused) && !s.closedAt); return cs && card(`Завершить сезон ${cs.id}`, h('div', { class: 'stackc' },
+      h('p', { class: 't-small t-muted' }, `Сезон закончится сам ${fmtD.format(cs.endsAt - 1)}. Эта кнопка нужна для досрочного завершения: победители рейтинга получат значок и награду за место (30 дней). Нужны слово-подтверждение и пароль.`),
+      btn('Завершить сезон…', () => endSeason(cs), 'danger', 'alert'))); })(),
     card('Новый сезон', h('div', { class: 'stackc' }, form.el, msg, create)));
 }
 

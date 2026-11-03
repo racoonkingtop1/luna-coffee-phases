@@ -294,8 +294,10 @@ export function setDeviceDisabled(db, { id, disabled, ownerId, now }) {
 
 export function seasonsInfo(db, now) {
   const { state } = seasonAt(db, now);
-  const list = db.prepare('SELECT id, starts_at, ends_at, paused, gap_after_days FROM seasons ORDER BY starts_at DESC LIMIT 10').all()
+  const list = db.prepare('SELECT id, starts_at, ends_at, paused, gap_after_days, closed_at, closed_by, winners FROM seasons ORDER BY starts_at DESC LIMIT 10').all()
     .map(s => ({ id: Number(s.id), startsAt: Number(s.starts_at), endsAt: Number(s.ends_at), paused: !!s.paused, gapAfterDays: Number(s.gap_after_days),
+      closedAt: s.closed_at == null ? null : Number(s.closed_at), closedBy: s.closed_by ?? null, winnersCount: Number(s.winners),
+      winner: s.closed_at == null ? null : db.prepare("SELECT p.nick, COALESCE((SELECT SUM(amount) FROM stars_log WHERE player_id = p.id AND season_id = ?), 0) AS stars FROM badges b JOIN players p ON p.id = b.player_id WHERE b.kind = 'winner' AND b.season_id = ? AND b.place = 1").get(s.id, s.id) ?? null,
       pauseFrom: s.paused ? Number(db.prepare('SELECT from_at FROM season_pauses WHERE season_id = ? AND to_at IS NULL').get(s.id)?.from_at ?? 0) || null : null,
       pausedDays: Number(db.prepare('SELECT COALESCE(SUM(shift_days), 0) AS n FROM season_pauses WHERE season_id = ?').get(s.id).n) }));
   return { state, seasons: list };
