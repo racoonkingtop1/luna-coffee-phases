@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS stock_batches (
 CREATE TABLE IF NOT EXISTS stock_moves (
   id          INTEGER PRIMARY KEY,
   item_id     INTEGER NOT NULL REFERENCES stock_items(id),
-  kind        TEXT NOT NULL,                          -- receipt | writeoff | opening | reversal
+  kind        TEXT NOT NULL,                          -- receipt | writeoff | opening | reversal | usage
   day         TEXT NOT NULL,
   qty_milli   INTEGER NOT NULL,                       -- со знаком
   unit_micro  INTEGER NOT NULL DEFAULT 0,             -- цена за единицу на момент записи
@@ -259,6 +259,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   reason      TEXT,
   comment     TEXT,
   flag        TEXT,                                   -- price-jump
+  reward_usage_id INTEGER,                            -- расход по награде (kind = usage)
   reverses_id INTEGER,
   reversed_by INTEGER,
   owner_id    INTEGER,
@@ -279,7 +280,8 @@ CREATE TABLE IF NOT EXISTS menu_items (
   id         INTEGER PRIMARY KEY,
   name       TEXT NOT NULL,
   name_key   TEXT NOT NULL,
-  section    TEXT NOT NULL,                           -- coffee | noncoffee | signature
+  section    TEXT NOT NULL,                           -- coffee | noncoffee | signature | desserts | other
+  kind       TEXT NOT NULL DEFAULT 'drink',            -- вид для наград: drink | dessert | other (гость не видит)
   archived   INTEGER NOT NULL DEFAULT 0,
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL
@@ -340,4 +342,26 @@ CREATE TABLE IF NOT EXISTS price_history (
   owner_id INTEGER,
   at       INTEGER NOT NULL
 );
+
+-- Связка с игрой (SPEC 14.8г-в, часть 6в): что списано за выданную награду. Одна запись на роль (drink | dessert) награды.
+CREATE TABLE IF NOT EXISTS reward_usage (
+  id            INTEGER PRIMARY KEY,
+  reward_id     INTEGER NOT NULL REFERENCES rewards(id),
+  role          TEXT NOT NULL,                        -- drink | dessert
+  state         TEXT NOT NULL,                        -- written | skipped
+  skip_reason   TEXT,                                 -- not-set | archived | no-pick | no-menu | empty
+  size_id       INTEGER,
+  item_name     TEXT,
+  volume        INTEGER,
+  portions      INTEGER NOT NULL DEFAULT 1,
+  unit_cost_kop INTEGER,                              -- себестоимость порции; пусто — нет цены
+  total_cost_kop INTEGER,
+  day           TEXT,                                 -- игровой день выдачи
+  created_at    INTEGER NOT NULL,
+  checked_at    INTEGER,                              -- «Не списывать»
+  checked_by    INTEGER,
+  late_at       INTEGER,                              -- «Списать сейчас»
+  late_by       INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS reward_usage_one ON reward_usage(reward_id, role);
 `;

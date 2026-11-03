@@ -307,25 +307,66 @@ function rewardState(w) {
   return false;
 }
 
-function rewardCard(w) {
+// Выбор напитка при выдаче (SPEC 14.8г-в): поиск и один плоский ряд напитков, затем размер. Цен и остатков бариста не видит.
+async function loadDrinks() {
+  const res = await asBarista('GET', '/menu');
+  return res.status === 200 ? res.json.items : null;
+}
+const sizeText = (s) => (s.volume ? `${s.volume} мл` : 'Порция');
+
+function rewardCard(w, notice = '') {
   if (rewardState(w) !== false) return;
   const cancelled = w.status === 'cancelled';
-  const issue = btn('Выдать', () => issueReward(w), 'btn btn--primary btn--lg', 'check');
+  const needDrink = !cancelled && !!w.plan?.pick;
+  const pick = { item: null, size: null, q: '' };
+  let items = null, st = needDrink ? 'load' : 'ok';
+  const issue = btn('Выдать', () => issueReward(w, { sizeId: pick.size }), 'btn btn--primary btn--lg', 'check');
   issue.style.flex = '1';
-  if (cancelled) issue.disabled = true;
+  const free = btn('Выдать без списания', () => issueReward(w, { skip: true }), 'btn btn--ghost btn--block');
+  const drinkBox = h('div', { class: 'stackc' }), chipsBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Напиток' }), sizeBox = h('div', {});
+  const sync = () => {
+    issue.disabled = cancelled || (needDrink && (st !== 'ok' || (items.length > 0 && pick.size == null)));
+    free.style.display = needDrink && st !== 'load' && !(st === 'ok' && items.length === 0) ? '' : 'none';
+  };
+  const paintSizes = () => {
+    if (!pick.item) { sizeBox.replaceChildren(h('p', { class: 't-small t-muted' }, 'Найди или выбери напиток, затем размер. Цен и остатков здесь нет')); return; }
+    sizeBox.replaceChildren(h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Размер'),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Размер' }, pick.item.sizes.map(s => h('button', { type: 'button', 'aria-pressed': String(pick.size === s.id), onclick: () => { pick.size = s.id; paintSizes(); sync(); } }, sizeText(s))))));
+  };
+  const paintChips = () => {
+    const q = pick.q.trim().toLowerCase(), list = items.filter(x => !q || x.name.toLowerCase().includes(q));
+    chipsBox.replaceChildren(...(list.length ? list.map(x => h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(pick.item === x),
+      onclick: () => { pick.item = x; pick.size = x.sizes.length === 1 ? x.sizes[0].id : null; paintChips(); paintSizes(); sync(); } }, x.name)) : [h('span', { class: 't-small t-muted' }, 'Ничего не найдено')]));
+  };
+  const paintDrinks = () => {
+    if (st === 'load') { drinkBox.replaceChildren(h('p', { class: 't-small t-muted' }, 'Загружаю меню…')); return; }
+    if (st === 'fail') { drinkBox.replaceChildren(h('p', { class: 't-small' }, 'Не удалось загрузить меню. Повтори или выдай без списания'), btn('Повторить', () => loadPick(), 'btn btn--secondary btn--block', 'refresh')); return; }
+    if (!items.length) { drinkBox.replaceChildren(h('p', { class: 't-small t-muted' }, 'В меню нет напитков. Награда выдастся без списания')); return; }
+    const search = h('input', { class: 'input', type: 'search', inputmode: 'search', autocomplete: 'off', 'aria-label': 'Найти в меню', placeholder: 'Найти в меню' });
+    search.addEventListener('input', () => { pick.q = search.value; paintChips(); });
+    drinkBox.replaceChildren(h('b', {}, 'Что выдали'), search, chipsBox, sizeBox);
+    paintChips(); paintSizes();
+  };
+  async function loadPick() { st = 'load'; paintDrinks(); sync(); const list = await loadDrinks(); items = list; st = list ? 'ok' : 'fail'; paintDrinks(); sync(); }
+  const preset = (w.plan?.preset ?? []).filter(p => p.label && !cancelled).map(p => h('p', { class: 't-small' }, p.role === 'dessert' && w.plan.pick ? `Десерт спишется: ${p.label}` : `Спишется: ${p.label}${p.portions > 1 ? ` × ${p.portions}` : ''}`));
   screen('Выдача', btn('Назад', () => rewardCode(), 'btn btn--ghost btn--sm'),
     h('div', { class: 'card card--glow' },
       cancelled && h('div', { class: 'banner banner--offline', role: 'status' }, icon('alert'), 'Награда отменена владельцем. Выдавать не нужно'),
+      notice && h('div', { class: 'banner banner--offline', role: 'alert' }, icon('alert'), notice),
       h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...w.nick][0] ?? ''),
         h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, w.nick), h('span', { class: 't-small' }, `${w.kindName} · код ${w.code}`))),
       h('div', { class: 'divider' }),
       h('div', { class: 'demo' }, icon('gift'), h('strong', {}, `Награда: ${w.text}`)),
+      needDrink && drinkBox, preset,
       !cancelled && h('p', { class: 't-small' }, `Действует до ${fmtDate(w.expiresAt)} · выдавай вместе с покупкой`)),
-    h('div', { class: 'demo', style: 'width:100%' }, issue, btn('Закрыть', () => rewardCode(), 'btn btn--secondary btn--lg')));
+    h('div', { class: 'demo', style: 'width:100%' }, issue, btn('Закрыть', () => rewardCode(), 'btn btn--secondary btn--lg')),
+    needDrink && free);
+  sync();
+  if (needDrink) loadPick();
 }
 
-async function issueReward(w) {
-  const res = await asBarista('POST', `/rewards/${w.id}/issue`);
+async function issueReward(w, body = {}) {
+  const res = await asBarista('POST', `/rewards/${w.id}/issue`, body);
   const e = res.json.error;
   if (res.status === 200) return centered('Готово', 'ok', 'Награда выдана', `${w.nick} · ${fmtTime(res.json.issuedAt)} · выдала ${session()?.name ?? ''}`.replace(/ выдала $/, ''), toRewardCode());
   if (res.status === 401) return endSession();
@@ -335,7 +376,8 @@ async function issueReward(w) {
   if (e === 'blocked') return rewardState({ status: 'waiting', blocked: true });
   if (e === 'cancelled') return rewardCard({ ...w, status: 'cancelled' });
   if (e === 'not-found') return rewardCode('Код не найден. Проверь код на экране гостя');
-  centered('Выдача', 'warn', 'Не удалось выдать', 'Нет ответа от сервера. Повтор безопасен: награда выдастся один раз.', btn('Повторить', () => issueReward(w)), closeBtn());
+  if (e === 'bad-pick' || e === 'pick-required') return rewardCard(w, 'Выбери напиток из списка и размер, потом нажми «Выдать»');
+  centered('Выдача', 'warn', 'Не удалось выдать', 'Нет ответа от сервера. Повтор безопасен: награда выдастся один раз и спишется один раз.', btn('Повторить', () => issueReward(w, body)), closeBtn());
 }
 
 // ── Старт ──

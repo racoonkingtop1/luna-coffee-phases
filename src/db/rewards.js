@@ -6,6 +6,7 @@ import { transaction } from './tx.js';
 import { getSetting, setSetting, kLimit, clockAt } from './params.js';
 import { gameDayNumber, gameDayStart } from '../game/day.js';
 import { nickKey } from '../game/nick.js';
+import { checkPick, applyUsage, usageFor, attentionCount } from './reward-usage.js';
 
 export const REWARD_TTL_MS = 30 * 86_400_000;
 export const KINDS = ['card', 'full-moon', 'place'];
@@ -132,9 +133,10 @@ export function findReward(db, rawCode, now) {
 
 /**
  * Выдаёт награду один раз. Причины отказа: 'not-found', 'already-issued' (issuedAt), 'expired', 'cancelled',
- * 'blocked', 'cap' (потолок K на сегодня: награда остаётся ждать).
+ * 'blocked', 'cap' (потолок K на сегодня: награда остаётся ждать), 'bad-pick' и 'pick-required' (выбор напитка, SPEC 14.8г-в).
+ * pick — номер размера напитка, skip — «выдать без списания». Расход со склада пишется в той же транзакции.
  */
-export function issueReward(db, { rewardId, baristaId = null, now }) {
+export function issueReward(db, { rewardId, baristaId = null, now, pick = null, skip = false }) {
   return transaction(db, () => {
     expireDue(db, now);
     const r = db.prepare('SELECT r.*, p.blocked FROM rewards r JOIN players p ON p.id = r.player_id WHERE r.id = ?').get(rewardId);
@@ -145,8 +147,10 @@ export function issueReward(db, { rewardId, baristaId = null, now }) {
     if (r.blocked) return { ok: false, reason: 'blocked' };
     const k = kLimit(db);
     if (issuedToday(db, now) >= k) return { ok: false, reason: 'cap', k };
+    const bad = checkPick(db, r.text, { pick, skip });
+    if (bad) return { ok: false, reason: bad };
     db.prepare("UPDATE rewards SET status = 'issued', issued_at = ?, issued_by = ? WHERE id = ? AND status = 'waiting'").run(now, baristaId, rewardId);
-    return { ok: true, issuedAt: now, text: r.text };
+    return { ok: true, issuedAt: now, text: r.text, usage: applyUsage(db, r, { pick, skip, now }) };
   });
 }
 
@@ -173,7 +177,7 @@ export const LOG_PERIODS = ['today', 'yesterday', 'week', 'all'];
 export const LOG_STATUSES = ['waiting', 'issued', 'cancelled', 'expired'];
 
 /** Журнал наград: период по дате создания (игровые дни), статусы, поиск по нику или коду, постранично. */
-export function rewardLog(db, { period = 'all', statuses = [], q = '', limit = 30, offset = 0, now }) {
+export function rewardLog(db, { period = 'all', statuses = [], q = '', noUsage = false, limit = 30, offset = 0, now }) {
   expireDue(db, now);
   const clock = clockAt(db, now), n = gameDayNumber(now, clock);
   const range = period === 'today' ? [n, n + 1] : period === 'yesterday' ? [n - 1, n] : period === 'week' ? [n - 6, n + 1] : null;
@@ -181,6 +185,7 @@ export function rewardLog(db, { period = 'all', statuses = [], q = '', limit = 3
   if (range) { where.push('r.created_at >= ? AND r.created_at < ?'); args.push(gameDayStart(range[0], clock), gameDayStart(range[1], clock)); }
   const st = statuses.filter(s => LOG_STATUSES.includes(s));
   if (st.length) { where.push(`r.status IN (${st.map(() => '?').join(',')})`); args.push(...st); }
+  if (noUsage) where.push("EXISTS (SELECT 1 FROM reward_usage u WHERE u.reward_id = r.id AND u.state = 'skipped')");
   const needle = String(q ?? '').trim();
   if (needle) {
     where.push("(COALESCE(p.nick_key, p.nick) LIKE ? ESCAPE '\\' OR r.code = ?)");
@@ -188,7 +193,8 @@ export function rewardLog(db, { period = 'all', statuses = [], q = '', limit = 3
   }
   const base = `FROM rewards r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.issued_by WHERE ${where.join(' AND ')}`;
   const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...args).n);
-  const items = db.prepare(`SELECT r.*, p.nick, b.name AS issuer ${base} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset)
-    .map(r => ({ ...dto(r, true), nick: r.nick, issuedBy: r.issuer ?? null, cancelledAt: r.cancelled_at == null ? null : Number(r.cancelled_at), cancelReason: r.cancel_reason ?? null }));
-  return { total, items, issuedToday: issuedToday(db, now), k: kLimit(db), waiting: waitingCount(db, now) };
+  const rows = db.prepare(`SELECT r.*, p.nick, b.name AS issuer ${base} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
+  const usage = usageFor(db, rows.map(r => Number(r.id)));
+  const items = rows.map(r => ({ ...dto(r, true), nick: r.nick, issuedBy: r.issuer ?? null, cancelledAt: r.cancelled_at == null ? null : Number(r.cancelled_at), cancelReason: r.cancel_reason ?? null, usage: usage[r.id] ?? [] }));
+  return { total, items, issuedToday: issuedToday(db, now), k: kLimit(db), waiting: waitingCount(db, now), noUsage: attentionCount(db) };
 }

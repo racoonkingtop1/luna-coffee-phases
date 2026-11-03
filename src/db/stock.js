@@ -205,10 +205,12 @@ const moveJson = (m) => ({
   id: Number(m.id), item: Number(m.item_id), kind: m.kind, day: m.day, qty: Number(m.qty_milli) / 1000, unitPrice: Number(m.unit_micro) / 1e8,
   cost: Number(m.cost_kop) / 100, delivery: m.delivery_id == null ? null : Number(m.delivery_id), reason: m.reason, comment: m.comment, flag: m.flag,
   reverses: m.reverses_id == null ? null : Number(m.reverses_id), reversed: m.reversed_by != null, at: Number(m.at), login: m.login ?? null,
+  rewardCode: m.reward_code ?? null,
 });
 export function listMoves(db, { item = null, kind = null, limit = 50, offset = 0 } = {}) {
   const where = [item && 'm.item_id = ?', kind && 'm.kind = ?'].filter(Boolean);
-  return db.prepare(`SELECT m.*, o.login, i.name AS item_name FROM stock_moves m LEFT JOIN owners o ON o.id = m.owner_id JOIN stock_items i ON i.id = m.item_id
+  return db.prepare(`SELECT m.*, o.login, i.name AS item_name, rw.code AS reward_code FROM stock_moves m LEFT JOIN owners o ON o.id = m.owner_id JOIN stock_items i ON i.id = m.item_id
+    LEFT JOIN reward_usage u ON u.id = m.reward_usage_id LEFT JOIN rewards rw ON rw.id = u.reward_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY m.id DESC LIMIT ? OFFSET ?`).all(...[item, kind].filter(Boolean), limit, offset)
     .map(m => ({ ...moveJson(m), itemName: m.item_name }));
 }
@@ -311,6 +313,33 @@ export function openingBalance(db, b, { ownerId = null, now }) {
   });
 }
 
+/** Снимает расход с выбранной партии, остальное — с самых старых; запись в stock_alloc нужна для сторно. Остаток вне партий остаётся минусом. */
+function consumeBatches(db, itemId, qty, moveId, chosen = null) {
+  let left = qty;
+  const order = [...(chosen ? [chosen] : []), ...db.prepare('SELECT * FROM stock_batches WHERE item_id = ? AND qty_left > 0 AND id <> ? ORDER BY day, id').all(itemId, chosen ? chosen.id : 0)];
+  for (const bt of order) {
+    if (left <= 0) break;
+    const take = Math.min(left, Number(bt.qty_left));
+    db.prepare('UPDATE stock_batches SET qty_left = qty_left - ? WHERE id = ?').run(take, bt.id);
+    db.prepare('INSERT INTO stock_alloc (move_id, batch_id, qty_milli) VALUES (?, ?, ?)').run(moveId, bt.id, take);
+    left -= take;
+  }
+}
+
+/**
+ * Расход по награде (SPEC 14.8г-в): движение «usage», причина reward, по средней цене (поставок не было — по справочной цене упаковки).
+ * Зовётся внутри транзакции выдачи; key делает запись однократной. Остаток может уйти в минус.
+ */
+export function usageMove(db, { item, qty, day, usageId, key, at }) {
+  const row = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(item);
+  let unit = Number(row.avg_micro);
+  if (unit === 0 && Number(row.pack_price) > 0) unit = unitMicro(row.pack_price, row.pack_milli);
+  const id = insertMove(db, { item, kind: 'usage', day, qty: -qty, unit, cost: mulDiv(qty, unit, 1_000_000_000), reason: 'reward', at, key });
+  db.prepare('UPDATE stock_moves SET reward_usage_id = ? WHERE id = ?').run(usageId, id);
+  consumeBatches(db, item, qty, id);
+  return id;
+}
+
 /** Списание. b: { item, qty (в базовой единице), reason, comment, batch, key }. Остаток может уйти в минус: negative = true. */
 export function writeOff(db, b, { ownerId = null, now }) {
   checkKey(b.key);
@@ -329,16 +358,7 @@ export function writeOff(db, b, { ownerId = null, now }) {
     }
     const day = today(db, now), avg = Number(item.avg_micro);
     const id = insertMove(db, { item: item.id, kind: 'writeoff', day, qty: -qty, unit: avg, cost: mulDiv(qty, avg, 1_000_000_000), reason: b.reason, comment: comment || null, owner: ownerId, at: now, key: b.key });
-    // Снимаем с выбранной партии, остальное — с самых старых.
-    let left = qty;
-    const order = [...(chosen ? [chosen] : []), ...db.prepare('SELECT * FROM stock_batches WHERE item_id = ? AND qty_left > 0 AND id <> ? ORDER BY day, id').all(item.id, chosen ? chosen.id : 0)];
-    for (const bt of order) {
-      if (left <= 0) break;
-      const take = Math.min(left, Number(bt.qty_left));
-      db.prepare('UPDATE stock_batches SET qty_left = qty_left - ? WHERE id = ?').run(take, bt.id);
-      db.prepare('INSERT INTO stock_alloc (move_id, batch_id, qty_milli) VALUES (?, ?, ?)').run(id, bt.id, take);
-      left -= take;
-    }
+    consumeBatches(db, item.id, qty, id, chosen);
     const after = balance(db, item.id);
     return { id, cost: mulDiv(qty, avg, 1_000_000_000) / 100, negative: after < 0, balance: after / 1000 };
   });
@@ -368,6 +388,7 @@ export function reverseMove(db, { id, why }, { ownerId = null, now }) {
     if (!m) throw err('not-found');
     if (m.kind === 'reversal' || m.reversed_by != null) throw err('not-reversible');
     if (m.kind === 'receipt') throw err('use-delivery');
+    if (m.kind === 'usage') throw err('not-reversible');
     const rid = reverseOne(db, m, { why: w, ownerId, now });
     return { id: rid, negative: balance(db, Number(m.item_id)) < 0, item: Number(m.item_id), kind: m.kind };
   });

@@ -36,12 +36,13 @@ import {
 import { kLimit } from '../db/params.js';
 import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
 import { teamArts, saveTeamArt } from '../db/team-art.js';
+import { rewardAccounts, accountInfo, saveRewardAccounts, standMenu, standPlan, writeLater, ackSkip, attentionCount, presetOf } from '../db/reward-usage.js';
 import {
   CATEGORIES, UNITS, REASONS, createSupplier, renameSupplier, archiveSupplier, listSuppliers, createItem, updateItem, archiveItem, listItems, itemDetail,
   listMoves, listDeliveries, stockSummary, receiveDelivery, openingBalance, writeOff, reverseMove, reverseDelivery,
 } from '../db/stock.js';
 import {
-  SECTIONS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
+  SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
   createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi,
 } from '../db/recipes.js';
 import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
@@ -293,14 +294,20 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
       codeFail(s.deviceId, t);
       throw new HttpError(404, 'code-not-found');
     }
-    return { body: { ...r.reward, k: kLimit(db), issuedToday: issuedToday(db, t) } };
+    return { body: { ...r.reward, k: kLimit(db), issuedToday: issuedToday(db, t), plan: standPlan(db, r.reward) } };
+  });
+  // Напитки для выбора бариста: плоский список без цен и остатков (SPEC 14.8г-в)
+  route('GET', '/api/stand/menu', async (req) => {
+    needSession(req);
+    return { body: { items: standMenu(db) } };
   });
 
   route('POST', '/api/stand/rewards/:id/issue', async (req, ctx) => {
     const s = needSession(req);
-    const r = issueReward(db, { rewardId: idOf(ctx), baristaId: s.baristaId, now: now() });
-    if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : 409, r.reason, { ...(r.issuedAt ? { issuedAt: r.issuedAt } : {}), ...(r.k != null ? { k: r.k } : {}) });
-    return { body: { ok: true, issuedAt: r.issuedAt, text: r.text } };
+    const b = await readJson(req);
+    const r = issueReward(db, { rewardId: idOf(ctx), baristaId: s.baristaId, now: now(), pick: Number.isInteger(b.sizeId) ? b.sizeId : (b.sizeId == null ? null : NaN), skip: b.skip === true });
+    if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : r.reason === 'bad-pick' || r.reason === 'pick-required' ? 400 : 409, r.reason, { ...(r.issuedAt ? { issuedAt: r.issuedAt } : {}), ...(r.k != null ? { k: r.k } : {}) });
+    return { body: { ok: true, issuedAt: r.issuedAt, text: r.text, written: r.usage.filter(u => u.state === 'written').length, skipped: r.usage.filter(u => u.state === 'skipped').length } };
   });
 
   route('POST', '/api/stand/logout', async (req) => {
@@ -361,7 +368,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     needOwner(req);
     const t = now();
     expireDue(db, t);
-    return { body: { ...overview(db, t), stock: stockSummary(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t) } } };
+    return { body: { ...overview(db, t), stock: stockSummary(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t), noUsage: attentionCount(db) } } };
   });
   route('GET', '/api/owner/audit', async (req) => {
     needOwner(req);
@@ -522,7 +529,22 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const limit = q.has('limit') ? Number(q.get('limit')) : 30, offset = q.has('offset') ? Number(q.get('offset')) : 0;
     if (!LOG_PERIODS.includes(period) || statuses.some(x => !LOG_STATUSES.includes(x))
       || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
-    return { body: rewardLog(db, { period, statuses, q: (q.get('q') ?? '').slice(0, 40), limit, offset, now: now() }) };
+    return { body: rewardLog(db, { period, statuses, q: (q.get('q') ?? '').slice(0, 40), noUsage: q.get('nowo') === '1', limit, offset, now: now() }) };
+  });
+  const USAGE_STATUS = { 'not-found': 404, 'not-skipped': 409, 'bad-pick': 400, empty: 400 };
+  const usageAct = (fn) => { try { return fn(); } catch (e) { if (e.message in USAGE_STATUS) throw new HttpError(USAGE_STATUS[e.message], e.message); throw e; } };
+  route('POST', '/api/owner/reward-usage/:id/write', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = usageAct(() => writeLater(db, idOf(ctx), { sizeId: b.sizeId, ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-write-later', target: String(idOf(ctx)), detail: `код ${r.code}: ${r.label}` });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/reward-usage/:id/ack', async (req, ctx) => {
+    const s = needOwner(req);
+    const r = usageAct(() => ackSkip(db, idOf(ctx), { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-skip-ack', target: String(idOf(ctx)), detail: `код ${r.code}` });
+    return { body: { ok: true } };
   });
   route('POST', '/api/owner/rewards/:id/cancel', async (req, ctx) => {
     const s = needOwner(req);
@@ -533,9 +555,11 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-cancel', target: String(idOf(ctx)), detail: `код ${row.code}${String(reason ?? '').trim() ? ': ' + String(reason).trim() : ''}` });
     return { body: { ok: true } };
   });
+  const textOf = (kind) => REWARD_OPTIONS[rewardChoices(db)[kind]];
+  const accountsView = () => { const a = rewardAccounts(db); return Object.fromEntries(KINDS.map(k => [k, { need: presetOf(textOf(k))?.role ?? null, ...(accountInfo(db, a[k]) ?? { sizeId: null, label: null, kind: null, archived: false }) }])); };
   route('GET', '/api/owner/reward-options', async (req) => {
     needOwner(req);
-    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db), defaultTeamNames: TEAMS.map(t => t.name), teamArt: teamArts(db) } };
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), accounts: accountsView(), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db), defaultTeamNames: TEAMS.map(t => t.name), teamArt: teamArts(db) } };
   });
   route('POST', '/api/owner/team-art', async (req) => {
     const s = needOwner(req);
@@ -550,21 +574,23 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const s = needOwner(req);
     const b = await readJson(req);
     let changed;
-    let w = null, tb = null, tn = [];
+    let w = null, tb = null, tn = [], ac = [];
     try {
       changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon, place: b.place });
+      if (b.accounts !== undefined) ac = saveRewardAccounts(db, { card: b.accounts?.card, 'full-moon': b.accounts?.fullMoon, place: b.accounts?.place }, textOf);
       if (b.winners !== undefined) w = saveWinnersCount(db, b.winners);
       if (b.teamBonus !== undefined) tb = saveTeamBonus(db, b.teamBonus);
       if (b.teamNames !== undefined) tn = saveTeamNames(db, b.teamNames);
     } catch (e) {
       if (e.message === 'team-name-taken') throw new HttpError(409, e.message);
-      throw new HttpError(400, ['bad-winners', 'bad-bonus', 'bad-team-name'].includes(e.message) ? e.message : 'bad-option');
+      throw new HttpError(400, ['bad-winners', 'bad-bonus', 'bad-team-name', 'bad-account'].includes(e.message) ? e.message : 'bad-option');
     }
     for (const c of changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-choice', target: c.kind, detail: `${REWARD_OPTIONS[c.from]} → ${REWARD_OPTIONS[c.to]}` });
+    for (const c of ac) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-account', target: c.kind, detail: `${KIND_NAMES[c.kind]}: ${c.from ?? 'не задана'} → ${c.to ?? 'не задана'}` });
     if (w) audit(db, { now: now(), ownerId: s.ownerId, action: 'winners-count', detail: `${w.from} → ${w.to}` });
     if (tb) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-bonus', detail: `${tb.from} → ${tb.to}` });
     for (const c of tn) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-rename', target: String(c.id), detail: `${c.from} → ${c.to}` });
-    return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db) } };
+    return { body: { ok: true, choices: rewardChoices(db), accounts: accountsView(), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db) } };
   });
 
   // Склад (SPEC 14.8г-а)
@@ -691,7 +717,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   route('GET', '/api/owner/menu', async (req) => {
     needOwner(req);
     const archived = new URL(req.url, 'http://x').searchParams.get('archived') === '1';
-    return { body: { items: listMenu(db, { archived }), semis: listSemis(db, { archived }), sections: SECTIONS, volumes: VOLUMES, settings: shareSettings(db) } };
+    return { body: { items: listMenu(db, { archived }), semis: listSemis(db, { archived }), sections: SECTIONS, kinds: ITEM_KINDS, volumes: VOLUMES, settings: shareSettings(db) } };
   });
   route('POST', '/api/owner/menu/items', async (req) => {
     const s = needOwner(req);
@@ -704,7 +730,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const s = needOwner(req);
     const b = await readJson(req);
     const r = recipes(() => updateMenuItem(db, idOf(ctx), idArg(b.version), b));
-    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-update', target: String(idOf(ctx)), detail: `${r.before.name} → ${r.after.name}, раздел: ${r.before.section} → ${r.after.section}` });
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-update', target: String(idOf(ctx)), detail: `${r.before.name} → ${r.after.name}, раздел: ${r.before.section} → ${r.after.section}, вид: ${r.before.kind} → ${r.after.kind}` });
     return { body: { ok: true, changed: !!r } };
   });
   route('POST', '/api/owner/menu/items/:id/archive', async (req, ctx) => {

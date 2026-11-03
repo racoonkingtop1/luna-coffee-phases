@@ -52,7 +52,7 @@ test('меню: позиция с размером, название без по
   assert.equal(codeOf(() => addSize(db, a.id, { volume: 400, price: 1, copyFrom: 999 })), 'size-exists');
 
   const upd = updateMenuItem(db, a.id, 1, { name: 'Латте классический', section: 'signature' });
-  assert.deepEqual(upd.after, { name: 'Латте классический', section: 'signature' });
+  assert.deepEqual(upd.after, { name: 'Латте классический', section: 'signature', kind: 'drink' });
   assert.equal(updateMenuItem(db, a.id, 2, { name: 'Латте классический', section: 'signature' }), null);
   const stale = errOf(() => updateMenuItem(db, a.id, 1, { name: 'Другое', section: 'coffee' }));
   assert.deepEqual([stale.message, stale.current.version], ['version-conflict', 2]);

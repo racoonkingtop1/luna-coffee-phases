@@ -2,15 +2,18 @@
 'use strict';
 
 const MENU_TABS = [['prices', 'Меню и цены'], ['rec', 'Техкарты']];
-const SECTION = { coffee: 'Кофе', noncoffee: 'Не кофе', signature: 'Авторские' };
-const VOLUME_OPTIONS = [[300, '300 мл'], [400, '400 мл'], ['', 'Без объёма']];
-const volText = (v) => (v ? `${v} мл` : 'без объёма');
+const SECTION = { coffee: 'Кофе', noncoffee: 'Не кофе', signature: 'Авторские', desserts: 'Десерты', other: 'Другое' };
+// Вид позиции нужен наградам и гостю не виден (SPEC 14.8г-б): по разделу подсказывается, владелец может поменять.
+const KIND = { drink: 'Напиток', dessert: 'Десерт', other: 'Другое' };
+const KIND_OF_SECTION = { coffee: 'drink', noncoffee: 'drink', signature: 'drink', desserts: 'dessert', other: 'other' };
+const VOLUME_OPTIONS = [[300, '300 мл'], [400, '400 мл'], ['', 'Порция']];
+const volText = (v) => (v ? `${v} мл` : 'порция');
 const pct = (n) => (n == null ? '—' : `${fmtNum.format(n)} %`);
 const money = (n) => (n == null ? '—' : fmtRub.format(n));
 const muted = (text) => h('span', { class: 'muted' }, text);
 
 Object.assign(ERR, {
-  'bad-section': 'Выберите раздел меню', 'bad-volume': 'Размер: 300 мл, 400 мл или без объёма; «без объёма» не сочетается с объёмами', 'size-exists': 'Такой размер уже есть',
+  'bad-section': 'Выберите раздел меню', 'bad-account': 'Выберите позицию нужного вида из меню', 'bad-kind': 'Выберите вид позиции', 'bad-volume': 'Размер: 300 мл, 400 мл или порция; «порция» не сочетается с объёмами', 'size-exists': 'Такой размер уже есть',
   'bad-lines': 'Состав: не больше 40 строк', 'bad-component': 'Выберите позицию склада или полуфабрикат', 'dup-component': 'Одна позиция в составе только один раз', 'component-archived': 'Позиция или полуфабрикат в архиве',
   cycle: 'Нельзя добавить: полуфабрикат уже содержит этот полуфабрикат (цикл)', 'too-deep': 'Слишком глубоко: техкарта → полуфабрикат → полуфабрикат → позиция, не больше трёх уровней',
   'bad-mod': 'Добавка: выберите, что заменить и на что, или что добавить', 'bad-yield': 'Выход партии: больше нуля, до трёх знаков после запятой', 'bad-copy': 'Размер для копии не найден',
@@ -31,7 +34,17 @@ function recipeErr(j) {
   return errText(j);
 }
 
-let menuData = null, recSel = null, recSize = null;
+let menuData = null, recSel = null, recSize = null, menuSec = '';
+
+// Кнопки-фильтры по разделам над общей таблицей: меню одно, фильтр только сужает список. «Другое» показывается, когда в нём есть позиции.
+const inSec = (items) => (menuSec ? items.filter(x => x.section === menuSec) : items);
+function secTabs(items, onPick) {
+  const ids = Object.keys(SECTION).filter(id => id !== 'other' || items.some(x => x.section === 'other'));
+  if (menuSec && !ids.includes(menuSec)) menuSec = '';
+  return h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Раздел меню' }, [['', 'Все'], ...ids.map(id => [id, SECTION[id]])].map(([id, t]) =>
+    h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === menuSec), onclick: () => { menuSec = id; onPick(); } }, t, ' ', h('span', { class: 'tabs__n' }, String(items.filter(x => !id || x.section === id).length)))));
+}
+const noneHere = () => h('p', { class: 't-small t-muted' }, 'В этом разделе позиций пока нет');
 
 async function loadMenu(archived = false) {
   const r = await api('GET', '/menu' + (archived ? '?archived=1' : ''));
@@ -64,7 +77,8 @@ function sharePill(s) {
 function tabPrices(panel) {
   if (!menuData.items.length) { put(panel, empty('book', 'Меню пока пустое', 'Создайте первую техкарту: название, объём и цена. Потом добавьте состав, и здесь появятся себестоимость и маржа.'), btn('К техкартам', () => go('menu', 'rec'), 'primary', 'book')); return; }
   const { target, crit } = menuData.settings;
-  const bodyBox = h('div', {});
+  const bodyBox = h('div', {}), tabsBox = h('div', {});
+  const paintTabs = () => put(tabsBox, secTabs(menuData.items, () => { paintTabs(); paint(); }));
   const refresh = async () => { const d = await loadMenu(); if (d) { menuData = d; paint(); } };
   const priceRow = (it, s) => {
     const input = h('input', { class: 'input price-in', inputmode: 'numeric', autocomplete: 'off', 'aria-label': `Цена: ${it.name}, ${volText(s.volume)}`, value: String(s.price) });
@@ -95,12 +109,14 @@ function tabPrices(panel) {
       h('span', { 'data-l': 'Подсказка цены' }, d.profit == null ? '' : muted(d.profit >= 0 ? 'добавка прибыльна' : 'добавка в убыток')));
   };
   const paint = () => {
-    const rows = menuData.items.flatMap(it => it.sizes.flatMap(s => [priceRow(it, s), ...it.modifiers.map(m => modRow(it, s, m))]));
+    const vis = inSec(menuData.items), rows = vis.flatMap(it => it.sizes.flatMap(s => [priceRow(it, s), ...it.modifiers.map(m => modRow(it, s, m))]));
+    if (!vis.length) { put(bodyBox, noneHere()); return; }
     put(bodyBox, h('div', { class: 'tbl', style: '--cols:1.3fr .8fr 1fr .8fr .7fr .9fr 1.1fr' }, h('div', { class: 'tbl__head' }, ['Позиция', 'Себестоимость', 'Цена, ₽', 'Маржа', 'Наценка', 'Доля', 'Подсказка цены'].map(t => h('span', {}, t))), rows));
   };
-  put(panel, banner('info', 'info', `Введите цену и нажмите Enter или выйдите из поля: расчёт обновится. Цель ${target} %, красный от ${crit} %.`), bodyBox,
+  put(panel, banner('info', 'info', `Введите цену и нажмите Enter или выйдите из поля: расчёт обновится. Цель ${target} %, красный от ${crit} %. Напитки и десерты в одном меню, фильтр сверху только сужает список.`), tabsBox, bodyBox,
     menuData.items.some(i => i.sizes.some(s => s.refPrice)) && h('p', { class: 't-small t-muted' }, 'Часть цен справочная: по этим позициям ещё не было поставок. Как только поставка появится, расчёт возьмёт среднюю закупочную цену.'),
     h('p', { class: 't-small t-muted' }, 'Себестоимость считается по текущим ценам. Доля = себестоимость ÷ цена; подсказка цены — вверх до 5 ₽ под цель.'));
+  paintTabs();
   paint();
 }
 
@@ -114,7 +130,8 @@ function tabRec(panel) {
     return;
   }
   if (!recSel || !(recSel.kind === 'item' ? items : semis).some(x => x.id === recSel.id)) recSel = items.length ? { kind: 'item', id: items[0].id } : { kind: 'semi', id: semis[0].id };
-  const box = h('div', {});
+  const box = h('div', {}), tabsBox = h('div', {});
+  const paintTabs = () => put(tabsBox, secTabs(items, () => { paintTabs(); paint(); }));
   const choose = (kind, id) => { recSel = { kind, id }; recSize = null; paint(); };
   const row = (kind, x, sub, size, cost) => {
     const on = recSel.kind === kind && recSel.id === x.id;
@@ -122,13 +139,16 @@ function tabRec(panel) {
       h('span', { 'data-l': 'Позиция' }, x.name, muted(sub)), h('span', { 'data-l': 'Размер' }, size), h('span', { 'data-l': 'Себестоимость' }, cost));
   };
   const paint = () => {
+    const vis = inSec(items);
+    if (recSel.kind === 'item' && !vis.some(x => x.id === recSel.id) && vis.length) { recSel = { kind: 'item', id: vis[0].id }; recSize = null; }
     const list = h('div', { class: 'tbl', style: '--cols:1.4fr .8fr .9fr' }, h('div', { class: 'tbl__head' }, ['Позиция', 'Размер', 'Себестоимость'].map(t => h('span', {}, t))),
-      items.map(it => row('item', it, SECTION[it.section], it.sizes.map(s => volText(s.volume)).join(', '), it.sizes[0] ? money(it.sizes[0].cost) : '—')),
-      semis.map(sm => row('semi', sm, 'Полуфабрикат', `выход ${fmtNum.format(sm.yield)} ${UNIT[sm.unit]}`, money(sm.batchCost))));
-    const cur = recSel.kind === 'item' ? items.find(x => x.id === recSel.id) : semis.find(x => x.id === recSel.id);
-    put(box, h('div', { class: 'split2' }, list, recSel.kind === 'item' ? recCard(cur, paint) : semiCard(cur)));
+      vis.map(it => row('item', it, SECTION[it.section], it.sizes.map(s => volText(s.volume)).join(', '), it.sizes[0] ? money(it.sizes[0].cost) : '—')),
+      (menuSec ? [] : semis).map(sm => row('semi', sm, 'Полуфабрикат', `выход ${fmtNum.format(sm.yield)} ${UNIT[sm.unit]}`, money(sm.batchCost))));
+    const cur = recSel.kind === 'item' ? vis.find(x => x.id === recSel.id) : (menuSec ? null : semis.find(x => x.id === recSel.id));
+    put(box, cur ? h('div', { class: 'split2' }, list, recSel.kind === 'item' ? recCard(cur, paint) : semiCard(cur)) : noneHere());
   };
-  put(panel, box, desktopOnly());
+  put(panel, tabsBox, box, desktopOnly());
+  paintTabs();
   paint();
 }
 
@@ -158,7 +178,7 @@ function recCard(it, paint) {
     h('div', { class: 'calc' }, h('div', {}, h('span', {}, 'Цена в меню'), h('b', {}, money(size.price))), h('div', {}, h('span', {}, 'Маржа'), h('b', {}, size.lines.length ? money(size.margin) : '—')), h('div', {}, h('span', {}, 'Доля'), h('b', {}, pct(size.share)))),
     h('h4', { class: 't-h4' }, 'Добавки'), mods.length ? h('div', { class: 'todo' }, mods) : h('p', { class: 't-small t-muted' }, 'Добавок пока нет. Добавка меняет цену и состав: например, замену молока или лишний шот.'),
     btn('Добавить добавку', () => modifierDialog(it, null), 'secondary', 'plus', { 'data-dsk': true }),
-    h('p', { class: 't-small t-muted' }, 'Размер — объём готового напитка: 300 или 400 мл. Для позиций вроде эспрессо или чая в чайнике — «без объёма»: они считаются порцией.'),
+    h('p', { class: 't-small t-muted' }, 'Размер — объём готового напитка: 300 или 400 мл. Для эспрессо, чая в чайнике и десертов размер называется «порция». Напитки и десерты лежат в одном меню; раздел — метка, фильтр сверху только сужает список.'),
     h('div', { class: 'actions' }, btn('Изменить состав', () => composeDialog(it, size), 'secondary', 'pencil', { 'data-dsk': true }), btn('Название и раздел', () => renameDialog(it), 'ghost', null, { 'data-dsk': true }),
       btn('Копировать', () => copyRec(it), 'ghost', 'plus', { 'data-dsk': true }), btn('В архив', () => archiveRec(it), 'ghost', 'box', { 'data-dsk': true })));
 }
@@ -233,15 +253,17 @@ async function newRecDialog() {
   const res = await modal((c, close) => {
     const name = h('input', { class: 'input', maxlength: '60', autocomplete: 'off', 'aria-label': 'Название', placeholder: 'Например, Флэт уайт' });
     const section = select('Раздел меню', Object.entries(SECTION), 'coffee'), volume = select('Объём', VOLUME_OPTIONS, 300), price = numInput('Цена, ₽', '');
+    const kind = select('Вид позиции', Object.entries(KIND), 'drink');
+    section.addEventListener('change', () => { kind.value = KIND_OF_SECTION[section.value]; if (kind.value !== 'drink') volume.value = ''; });
     price.inputMode = 'numeric';
     const msg = h('div', { role: 'alert' });
     const save = btn('Создать и открыть состав', async () => {
       put(msg);
-      const r = await api('POST', '/menu/items', { name: name.value, section: section.value, volume: volume.value === '' ? null : Number(volume.value), price: toNum(price) });
+      const r = await api('POST', '/menu/items', { name: name.value, section: section.value, kind: kind.value, volume: volume.value === '' ? null : Number(volume.value), price: toNum(price) });
       if (r.status === 201) { close(r.json); return; }
       if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', recipeErr(r.json)));
     }, 'primary', 'check');
-    add(c, h('h3', { class: 't-h3' }, icon('plus', 'ic--sm'), ' Новая техкарта'), h('div', { class: 'fgrid' }, field('Название', name), field('Раздел меню', section), field('Объём', volume, 'Для эспрессо и чая в чайнике — «Без объёма»'), field('Цена, ₽', price, 'Целое число рублей')),
+    add(c, h('h3', { class: 't-h3' }, icon('plus', 'ic--sm'), ' Новая техкарта'), h('div', { class: 'fgrid' }, field('Название', name), field('Раздел меню', section), field('Вид позиции', kind, 'Нужен наградам; гость его не видит. Подсказывается по разделу'), field('Объём', volume, 'Для эспрессо, чая в чайнике и десертов — «Порция»'), field('Цена, ₽', price, 'Целое число рублей')),
       msg, h('div', { class: 'actions' }, save, btn('Отмена', () => close(undefined), 'ghost')));
   });
   if (!res) return;
@@ -274,16 +296,16 @@ async function addSizeDialog(it) {
 async function renameDialog(it) {
   let version = it.version;
   const res = await modal((c, close) => {
-    const name = h('input', { class: 'input', maxlength: '60', autocomplete: 'off', 'aria-label': 'Название', value: it.name }), section = select('Раздел меню', Object.entries(SECTION), it.section);
+    const name = h('input', { class: 'input', maxlength: '60', autocomplete: 'off', 'aria-label': 'Название', value: it.name }), section = select('Раздел меню', Object.entries(SECTION), it.section), kind = select('Вид позиции', Object.entries(KIND), it.kind);
     const msg = h('div', { role: 'alert' });
     const save = btn('Сохранить', async () => {
       put(msg);
-      const r = await api('POST', `/menu/items/${it.id}`, { version, name: name.value, section: section.value });
+      const r = await api('POST', `/menu/items/${it.id}`, { version, name: name.value, section: section.value, kind: kind.value });
       if (r.status === 200) { close(r.json); return; }
-      if (r.json.error === 'version-conflict') { version = r.json.current.version; name.value = r.json.current.name; section.value = r.json.current.section; }
+      if (r.json.error === 'version-conflict') { version = r.json.current.version; name.value = r.json.current.name; section.value = r.json.current.section; kind.value = r.json.current.kind; }
       if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', recipeErr(r.json)));
     }, 'primary', 'check');
-    add(c, h('h3', { class: 't-h3' }, 'Название и раздел'), h('div', { class: 'fgrid' }, field('Название', name), field('Раздел меню', section)), msg, h('div', { class: 'actions' }, save, btn('Отмена', () => close(undefined), 'ghost')));
+    add(c, h('h3', { class: 't-h3' }, 'Название и раздел'), h('div', { class: 'fgrid' }, field('Название', name), field('Раздел меню', section), field('Вид позиции', kind, 'Нужен наградам: «Любой напиток» берёт только напитки, «Десерт» — только десерты. Гость вида не видит')), msg, h('div', { class: 'actions' }, save, btn('Отмена', () => close(undefined), 'ghost')));
   });
   if (res) { toast(res.changed ? 'Сохранено' : 'Изменений нет'); route(); }
 }

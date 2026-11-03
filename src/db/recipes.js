@@ -6,7 +6,10 @@ import { transaction } from './tx.js';
 import { getSetting } from './params.js';
 import { nameKey, milli } from './num.js';
 
-export const SECTIONS = ['coffee', 'noncoffee', 'signature'];
+export const SECTIONS = ['coffee', 'noncoffee', 'signature', 'desserts', 'other'];
+/** Вид позиции для наград (SPEC 14.8г-б): гость его не видит; по умолчанию выводится из раздела. */
+export const ITEM_KINDS = ['drink', 'dessert', 'other'];
+const DEFAULT_KIND = { coffee: 'drink', noncoffee: 'drink', signature: 'drink', desserts: 'dessert', other: 'other' };
 export const VOLUMES = [300, 400];
 const UNIT_LIST = ['g', 'ml', 'pcs'];
 export const LIMITS = { name: 2, nameMax: 60, priceMax: 100_000, lines: 40, depth: 3 };
@@ -36,6 +39,7 @@ function parseName(db, table, raw, exceptId = 0) {
 const parsePrice = (p) => { if (!Number.isInteger(p) || p < 0 || p > LIMITS.priceMax) throw err('bad-price'); return p * 100; };
 const parseVolume = (v) => { if (v === null) return null; if (!VOLUMES.includes(v)) throw err('bad-volume'); return v; };
 const parseSection = (s) => { if (!SECTIONS.includes(s)) throw err('bad-section'); return s; };
+const parseKind = (k, section) => { if (k === undefined || k === null) return DEFAULT_KIND[section]; if (!ITEM_KINDS.includes(k)) throw err('bad-kind'); return k; };
 
 const compRow = (db, kind, id) => db.prepare(kind === 'item' ? 'SELECT id, name, archived FROM stock_items WHERE id = ?' : 'SELECT id, name, archived FROM semis WHERE id = ?').get(id);
 function parseComp(db, c, code = 'bad-component') {
@@ -145,7 +149,7 @@ function loadCalc(db) {
     }
     return { rows, sum: missing.size ? null : sum, missing: [...missing], ref };
   };
-  return { unit, lines, items, semis };
+  return { unit, lines, items, semis, owners };
 }
 
 function sizeJson(calc, set, s, mods) {
@@ -189,7 +193,7 @@ const modJson = (calc, d) => ({
 function itemJson(db, calc, set, r) {
   const mods = db.prepare('SELECT * FROM modifiers WHERE menu_id = ? AND archived = 0 ORDER BY id').all(r.id).map(d => modJson(calc, d));
   const sizes = db.prepare('SELECT * FROM menu_sizes WHERE menu_id = ? ORDER BY volume IS NULL, volume').all(r.id).map(s => sizeJson(calc, set, s, mods));
-  return { id: Number(r.id), name: r.name, section: r.section, archived: !!r.archived, version: Number(r.version), sizes, modifiers: mods.map(({ plusKop, ...m }) => m) };
+  return { id: Number(r.id), name: r.name, section: r.section, kind: r.kind, archived: !!r.archived, version: Number(r.version), sizes, modifiers: mods.map(({ plusKop, ...m }) => m) };
 }
 
 export function listMenu(db, { archived = false } = {}) {
@@ -200,6 +204,27 @@ export function listMenu(db, { archived = false } = {}) {
 }
 const oneItem = (db, id) => { const r = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id); return r ? itemJson(db, loadCalc(db), shareSettings(db), r) : null; };
 export const menuItemDetail = oneItem;
+
+/**
+ * Что списать за одну порцию размера (SPEC 14.8г-в): состав раскрыт до позиций склада, полуфабрикат — пропорционально выходу,
+ * расход = количество ÷ (1 − потери). { sizeId, name, volume, kind, archived, costKop | null (нет цены), rows: [{ item, qty (тысячные) }] } или null.
+ */
+export function sizeUsage(db, sizeId) {
+  const row = db.prepare('SELECT s.id, s.volume, m.name, m.kind, m.archived FROM menu_sizes s JOIN menu_items m ON m.id = s.menu_id WHERE s.id = ?').get(sizeId);
+  if (!row) return null;
+  const calc = loadCalc(db), L = calc.lines('size:' + sizeId), acc = new Map();
+  const walk = (ownerKey, factor, stack) => {
+    for (const l of calc.owners.get(ownerKey) ?? []) {
+      if (l.kind === 'item') acc.set(l.ref, (acc.get(l.ref) ?? 0) + l.qty * factor * 100 / (100 - Number(calc.items.get(l.ref).loss_pct)));
+      else if (!stack.includes(l.ref)) walk('semi:' + l.ref, factor * l.qty / Number(calc.semis.get(l.ref).yield_milli), [...stack, l.ref]);
+    }
+  };
+  walk('size:' + sizeId, 1, []);
+  return {
+    sizeId: Number(row.id), name: row.name, volume: row.volume == null ? null : Number(row.volume), kind: row.kind, archived: !!row.archived,
+    costKop: L.sum === null ? null : kopOf(L.sum), rows: [...acc].map(([item, q]) => ({ item, qty: Math.round(q) })).filter(x => x.qty > 0),
+  };
+}
 
 function semiJson(db, calc, r) {
   const L = calc.lines('semi:' + r.id), u = calc.unit('semi', Number(r.id));
@@ -231,8 +256,8 @@ const conflict = (current) => { const e = err('version-conflict'); e.current = c
 /** Новая позиция меню с первым размером (состав пуст). */
 export function createMenuItem(db, b, now) {
   return transaction(db, () => {
-    const n = parseName(db, 'menu_items', b.name), section = parseSection(b.section), volume = parseVolume(b.volume ?? null), price = parsePrice(b.price);
-    const id = Number(db.prepare('INSERT INTO menu_items (name, name_key, section, created_at) VALUES (?, ?, ?, ?)').run(n.name, n.key, section, now).lastInsertRowid);
+    const n = parseName(db, 'menu_items', b.name), section = parseSection(b.section), kind = parseKind(b.kind, section), volume = parseVolume(b.volume ?? null), price = parsePrice(b.price);
+    const id = Number(db.prepare('INSERT INTO menu_items (name, name_key, section, kind, created_at) VALUES (?, ?, ?, ?, ?)').run(n.name, n.key, section, kind, now).lastInsertRowid);
     const sizeId = Number(db.prepare('INSERT INTO menu_sizes (menu_id, volume, price_kop) VALUES (?, ?, ?)').run(id, volume, price).lastInsertRowid);
     return { id, sizeId, name: n.name };
   });
@@ -244,10 +269,10 @@ export function updateMenuItem(db, id, version, b) {
     const row = db.prepare('SELECT * FROM menu_items WHERE id = ?').get(id);
     if (!row) throw err('not-found');
     if (Number(row.version) !== version) throw conflict(oneItem(db, id));
-    const n = parseName(db, 'menu_items', b.name, id), section = parseSection(b.section);
-    if (n.name === row.name && section === row.section) return null;
-    db.prepare('UPDATE menu_items SET name = ?, name_key = ?, section = ?, version = version + 1 WHERE id = ?').run(n.name, n.key, section, id);
-    return { before: { name: row.name, section: row.section }, after: { name: n.name, section } };
+    const n = parseName(db, 'menu_items', b.name, id), section = parseSection(b.section), kind = parseKind(b.kind ?? row.kind, section);
+    if (n.name === row.name && section === row.section && kind === row.kind) return null;
+    db.prepare('UPDATE menu_items SET name = ?, name_key = ?, section = ?, kind = ?, version = version + 1 WHERE id = ?').run(n.name, n.key, section, kind, id);
+    return { before: { name: row.name, section: row.section, kind: row.kind }, after: { name: n.name, section, kind } };
   });
 }
 
@@ -276,7 +301,7 @@ export function copyMenuItem(db, id, now) {
     const base = row.name.slice(0, LIMITS.nameMax - 10);
     let name = `${base} (копия)`;
     for (let i = 2; db.prepare('SELECT 1 FROM menu_items WHERE name_key = ? AND archived = 0').get(nameKey(name)); i++) name = `${base} (копия ${i})`;
-    const nid = Number(db.prepare('INSERT INTO menu_items (name, name_key, section, created_at) VALUES (?, ?, ?, ?)').run(name, nameKey(name), row.section, now).lastInsertRowid);
+    const nid = Number(db.prepare('INSERT INTO menu_items (name, name_key, section, kind, created_at) VALUES (?, ?, ?, ?, ?)').run(name, nameKey(name), row.section, row.kind, now).lastInsertRowid);
     for (const s of db.prepare('SELECT * FROM menu_sizes WHERE menu_id = ?').all(id)) {
       const sid = Number(db.prepare('INSERT INTO menu_sizes (menu_id, volume, price_kop) VALUES (?, ?, ?)').run(nid, s.volume, s.price_kop).lastInsertRowid);
       db.prepare("INSERT INTO recipe_lines (owner_kind, owner_id, comp_kind, comp_id, qty_milli, pos) SELECT 'size', ?, comp_kind, comp_id, qty_milli, pos FROM recipe_lines WHERE owner_kind = 'size' AND owner_id = ?").run(sid, s.id);

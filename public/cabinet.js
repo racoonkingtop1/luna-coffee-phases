@@ -67,7 +67,7 @@ const ACTIONS = {
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
   'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
-  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'team-rename': 'Переименовано созвездие', 'team-art': 'Изменён рисунок созвездия', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'team-bonus': 'Изменены звёзды победившему созвездию', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
+  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'reward-account': 'Изменена позиция учёта награды', 'reward-write-later': 'Награда списана позже', 'reward-skip-ack': 'Награда без списания проверена', 'team-rename': 'Переименовано созвездие', 'team-art': 'Изменён рисунок созвездия', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'team-bonus': 'Изменены звёзды победившему созвездию', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -307,6 +307,7 @@ async function pageOverview(body) {
   put(body, 
     !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
     h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем'), kpi('Позиции на исходе', String(o.stock.low), o.stock.expiring ? `истекает срок: ${o.stock.expiring}` : 'сроки в порядке')),
+    o.rewards.noUsage > 0 && card('Требует внимания', h('div', { class: 'todo' }, h('div', {}, icon('alert', 'ic--sm'), h('span', {}, h('b', {}, `Награды без списания: ${o.rewards.noUsage}`), ': позиция учёта в архиве, не задана или не выбран напиток'), btn('Открыть журнал', () => { rewardFilter.nowo = true; go('game', 'rewards'); }, 'secondary')))),
     h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
   return { title: 'Обзор' };
 }
@@ -449,7 +450,8 @@ async function tabParams(panel) {
 async function tabPrizes(panel) {
   const r = await api('GET', '/reward-options');
   if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
-  const { options, kinds, choices, winners, teamBonus, teamNames, defaultTeamNames, teamArt } = r.json;
+  const { options, kinds, choices, accounts, winners, teamBonus, teamNames, defaultTeamNames, teamArt } = r.json;
+  const menuRes = await api('GET', '/menu'), menuItems = menuRes.status === 200 ? menuRes.json.items : [];
   const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней и приходит со значком',
     place: 'Создаётся при закрытии сезона, одна на всех победителей, живёт 30 дней. Победители получают и значок' };
   const winnersIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '1', max: '3', step: '1', value: String(winners), 'aria-label': 'Победителей рейтинга' });
@@ -498,30 +500,87 @@ async function tabPrizes(panel) {
   }
   nameIns.forEach((_, i) => paintRow(i));
   const selects = Object.fromEntries(kinds.map(k => [k.kind, h('select', { class: 'input', 'aria-label': 'Награда: ' + k.name }, options.map((o, i) => h('option', { value: String(i), selected: i === choices[k.kind] }, o)))]));
+  // Позиция учёта (SPEC 14.8г-в): нужна, только если награда не «Любой напиток»; список — живые позиции нужного вида из общего меню
+  const ACC_ROLE = { 'Два напитка': 'drink', 'Десерт': 'dessert', 'Любой напиток и десерт': 'dessert' };
+  const ACC_HINT = { 'Два напитка': 'Спишется две порции этой позиции', 'Десерт': 'Спишется одна порция', 'Любой напиток и десерт': 'Десерт к напитку, который выберет бариста' };
+  const accBox = {}, accSel = {}, accInit = Object.fromEntries(kinds.map(k => [k.kind, accounts[k.kind].sizeId]));
+  const sizeOptions = (role) => menuItems.filter(i => i.kind === role).flatMap(i => i.sizes.map(x => ({ id: x.id, label: x.volume ? `${i.name} ${x.volume} мл` : i.name })));
+  const paintAcc = (k) => {
+    const text = options[Number(selects[k.kind].value)], role = ACC_ROLE[text] ?? null, info = accounts[k.kind];
+    if (!role) { accSel[k.kind] = null; put(accBox[k.kind], h('p', { class: 't-small t-muted' }, icon('info', 'ic--sm'), ' Позиция учёта: напиток выберет бариста при выдаче. Цен и остатков он не видит')); return; }
+    const opts = sizeOptions(role), stale = info.sizeId && !opts.some(o => o.id === info.sizeId);
+    const sel = h('select', { class: 'input', 'aria-label': 'Позиция учёта: ' + k.name }, h('option', { value: '' }, '— не выбрана —'),
+      stale && h('option', { value: String(info.sizeId) }, `${info.label}${info.archived ? ' (в архиве)' : ''}`), opts.map(o => h('option', { value: String(o.id) }, o.label)));
+    sel.value = info.sizeId ? String(info.sizeId) : '';
+    const warn = () => (sel.value === '' ? 'Позиция не задана: награда выдаётся, но склад не списывается, и в «Требует внимания» появится строка'
+      : stale && info.archived && Number(sel.value) === info.sizeId ? 'Позиция в архиве: выберите другую. Пока не выбрана, награда выдаётся без списания' : '');
+    const hint = h('span', { class: 'field__hint' }), setHint = () => { const w = warn(); hint.replaceChildren(...(w ? [icon('alert', 'ic--sm'), w] : [ACC_HINT[text]])); };
+    sel.addEventListener('change', setHint); setHint();
+    accSel[k.kind] = sel;
+    put(accBox[k.kind], h('label', { class: 'field' }, h('span', { class: 'field__label' }, role === 'drink' ? 'Позиция учёта: напиток' : 'Позиция учёта: десерт'), sel, hint));
+  };
   const msg = h('div', { role: 'alert' });
   const save = btn('Сохранить', async () => {
     const w = Number(winnersIn.value);
     if (winnersIn.value.trim() === '' || !Number.isInteger(w) || w < 1 || w > 3) { put(msg, banner('warning', 'alert', errText({ error: 'bad-winners' }))); return; }
     const tb = Number(bonusIn.value);
     if (bonusIn.value.trim() === '' || !Number.isInteger(tb) || tb < 0 || tb > 50) { put(msg, banner('warning', 'alert', errText({ error: 'bad-bonus' }))); return; }
-    const x = await api('POST', '/reward-options', { teamBonus: tb, teamNames: nameIns.map(i => i.value), card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value), place: Number(selects.place.value), winners: w });
+    const acc = {};
+    for (const [kind, key] of [['card', 'card'], ['full-moon', 'fullMoon'], ['place', 'place']]) { const sel = accSel[kind]; if (!sel) continue; const v = sel.value === '' ? null : Number(sel.value); if (v !== accInit[kind]) acc[key] = v; }
+    const x = await api('POST', '/reward-options', { teamBonus: tb, teamNames: nameIns.map(i => i.value), card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value), place: Number(selects.place.value), winners: w, accounts: acc });
     if (x.status === 200) { toast('Сохранено. Действует для новых наград'); route(); } else if (x.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(x.json)));
   }, 'primary', 'check');
+  for (const k of kinds) { accBox[k.kind] = h('div', {}); selects[k.kind].addEventListener('change', () => paintAcc(k)); paintAcc(k); }
   put(panel,
-    banner('info', 'info', 'Выбор действует для новых наград. Уже созданные хранят свой текст'),
+    banner('info', 'info', 'Выбор действует для новых наград. Уже созданные хранят свой текст. Позиция учёта нужна, только если награда не «Любой напиток»: «Два напитка» — позиция × 2, «Десерт» — позиция, «Любой напиток и десерт» — десерт к напитку, который выберет бариста. В списке только позиции нужного вида (напиток или десерт): вид задаётся в техкарте'),
     h('div', { class: 'split2 split2--even' },
-      kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind]),
+      kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind]), accBox[k.kind],
         k.kind === 'place' && field('Победителей рейтинга', winnersIn, '1–3. Берёт сезон при создании: правка действует на сезоны, созданные после неё')))),
       card('Победившее созвездие', h('div', { class: 'stackc' }, field('Звёзды участникам в следующем сезоне', bonusIn, '0–50. Получают игроки с 3 и более визитами в этом созвездии. Зачисляются в следующий сезон при первом обращении после его начала и в счёт созвездий не входят. Значок получают те же игроки'))),
       card('Названия и рисунки созвездий', h('div', { class: 'stackc' }, nameIns.map((inp, k) => h('div', { class: 'teamrow', style: `--chip-c:${TEAM_COL[k]}` }, field('Созвездие ' + (k + 1), inp, k === 0 ? '2–16 знаков: буквы, цифры, пробел, дефис. Повторы запрещены' : 'Пустое поле возвращает название по умолчанию'), artCells[k], actCells[k])),
         h('p', { class: 't-small t-muted' }, 'Цвета закреплены за местом и не меняются. Новое название сразу видно гостям, в списке игроков, журнале и значках прошлых сезонов. Рисунок одноцветный, без фона: гость видит его на карточке созвездия. Названия сохраняет кнопка «Сохранить» внизу, рисунок сохраняется сразу в своём окне. Оба события попадают в журнал действий.'))),
-      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы и позиции склада появятся вместе с калькулятором.'))),
+      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту и звёзды за фазы появятся вместе с калькулятором.'))),
     msg, h('div', { class: 'actions' }, save));
 }
 
 // «Журнал наград»: награды-талоны, период по дате создания, отмена владельцем (SPEC 14.8а).
 const REWARD_STATUS = { waiting: ['ждёт', 'info'], issued: ['выдана', 'success'], cancelled: ['отменена', 'soft'], expired: ['срок вышел', 'warn'] };
-const rewardFilter = { period: 'all', statuses: new Set(), q: '' };
+const rewardFilter = { period: 'all', statuses: new Set(), q: '', nowo: false };
+const USAGE_WHY = { 'not-set': 'позиция учёта не задана', archived: 'позиция в архиве', 'no-pick': 'не выбран напиток', 'no-menu': 'в меню нет напитков', empty: 'у размера пустой состав' };
+const usageName = (u) => `${u.name ?? 'позиция'}${u.volume ? ' ' + u.volume + ' мл' : ''}${u.portions > 1 ? ' × ' + u.portions : ''}`;
+const usageText = (u) => (u.state === 'written' ? `${u.late ? 'Списано позже' : 'Списано'}: ${usageName(u)} · ${u.noPrice ? 'нет цены' : fmtRub.format(u.cost)}`
+  : `${u.checked ? 'Без списания, проверено' : 'Без списания'}: ${USAGE_WHY[u.reason] ?? 'причина не указана'}${u.name ? ' (' + usageName(u) + ')' : ''}`);
+// Списать сейчас: позиция нужного вида из живых; расход записывается на день выдачи (SPEC 14.8г-в)
+async function writeLaterDialog(w, u) {
+  const m = await api('GET', '/menu');
+  if (m.status !== 200) { toast('Не получилось загрузить меню'); return false; }
+  const role = u.role === 'dessert' ? 'dessert' : 'drink';
+  const opts = m.json.items.filter(i => i.kind === role).flatMap(i => i.sizes.map(x => ({ id: x.id, label: x.volume ? `${i.name} ${x.volume} мл` : i.name })));
+  return modal((c, close) => {
+    const sel = h('select', { class: 'input', 'aria-label': 'Позиция меню и размер' }, opts.map(o => h('option', { value: String(o.id) }, o.label)));
+    const msg = h('div', { role: 'alert' });
+    const go = btn('Списать', async () => {
+      put(msg);
+      if (!opts.length) { put(msg, banner('warning', 'alert', 'Выберите позицию из меню')); return; }
+      const r = await api('POST', `/reward-usage/${u.id}/write`, { sizeId: Number(sel.value) });
+      if (r.status === 200) { close(true); return; }
+      if (r.json.error === 'not-skipped') { close(true); toast('Эта награда уже обработана'); return; }
+      if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', r.json.error === 'bad-pick' ? 'Выберите позицию из меню' : r.json.error === 'empty' ? 'У этого размера пустой состав: списывать нечего' : errText(r.json)));
+    }, 'primary', 'check');
+    add(c, h('h3', { class: 't-h3' }, icon('box', 'ic--sm'), ' Списать сейчас'),
+      h('p', { class: 't-small t-muted' }, `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code} · выдана ${dt(w.issuedAt)}. Расход запишется по техкарте на день выдачи, выручка 0.`),
+      field('Позиция меню и размер', sel, 'В списке только позиции не из архива'), h('p', { class: 't-small' }, 'Остаток склада может уйти в минус, это подсветится.'), msg,
+      h('div', { class: 'actions' }, go, btn('Отмена', () => close(undefined), 'ghost')));
+  });
+}
+async function skipAckDialog(w, u) {
+  if (!(await confirmDialog({ title: 'Не списывать эту награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code}. Склад не изменится. Запись останется в журнале с пометкой «без списания, проверено», строка уйдёт из «Требует внимания».`, ok: 'Не списывать' }))) return false;
+  const r = await api('POST', `/reward-usage/${u.id}/ack`, {});
+  if (r.status === 200) return true;
+  if (r.json.error === 'not-skipped') { toast('Эта награда уже обработана'); return true; }
+  if (r.json.error !== 'cancelled') toast(errText(r.json));
+  return false;
+}
 async function tabRewards(panel) {
   const list = h('div', {});
   const PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя'], ['all', 'Всё время']];
@@ -530,7 +589,9 @@ async function tabRewards(panel) {
   const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Ник или код', placeholder: 'Ник или код', value: rewardFilter.q, maxlength: '40' });
   let timer = null;
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { rewardFilter.q = q.value.trim(); load(0); }, 250); });
-  put(panel, h('div', { class: 'filterbar' }, seg, chips, field('Поиск', q)), h('p', { class: 't-small t-muted' }, 'Период считается по дате создания награды. Ни одно состояние не выбрано: показаны все. «Отменить» есть только у наград, которые ждут.'), list);
+  const nowoChip = h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(rewardFilter.nowo), onclick: (e) => { rewardFilter.nowo = !rewardFilter.nowo; e.currentTarget.setAttribute('aria-pressed', String(rewardFilter.nowo)); load(0); } }, 'Без списания');
+  chips.append(nowoChip);
+  put(panel, h('div', { class: 'filterbar' }, seg, chips, field('Поиск', q)), h('p', { class: 't-small t-muted' }, 'Период считается по дате создания награды. Ни одно состояние не выбрано: показаны все. «Отменить» есть только у наград, которые ждут. «Без списания» показывает награды, по которым часть не списана со склада.'), list);
   async function cancel(w) {
     const reason = await askText({ title: 'Отменить награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code}. Гость увидит «Награда отменена. Если это ошибка, подойди к бариста». Вернуть награду нельзя.`, label: 'Причина (по желанию, видна только в журнале)', ok: 'Отменить награду', minLen: 0, maxLen: 80 });
     if (reason === undefined) return;
@@ -539,11 +600,11 @@ async function tabRewards(panel) {
     load(0);
   }
   async function load(offset) {
-    const qs = `period=${rewardFilter.period}&statuses=${[...rewardFilter.statuses].join(',')}&q=${encodeURIComponent(rewardFilter.q)}&limit=30&offset=${offset}`;
+    const qs = `period=${rewardFilter.period}&statuses=${[...rewardFilter.statuses].join(',')}&q=${encodeURIComponent(rewardFilter.q)}${rewardFilter.nowo ? '&nowo=1' : ''}&limit=30&offset=${offset}`;
     const r = await api('GET', '/rewards?' + qs);
     if (r.status !== 200) { put(list, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => load(offset), 'primary', 'refresh')); return; }
-    const { items, total, issuedToday, k, waiting } = r.json;
-    const sum = h('p', { class: 't-small t-muted' }, `Выдано сегодня: ${issuedToday} из ${k} · ждут ${waiting}`);
+    const { items, total, issuedToday, k, waiting, noUsage } = r.json;
+    const sum = h('p', { class: 't-small t-muted' }, `Выдано сегодня: ${issuedToday} из ${k} · ждут ${waiting}${noUsage ? ` · без списания, не проверено: ${noUsage}` : ''}`);
     if (!items.length) { put(list, sum, empty('gift', 'Наград по этим условиям нет', 'Снимите состояние или смените период.')); return; }
     const when = (w) => w.status === 'issued' ? `${w.issuedBy ?? 'владелец'} · ${dt(w.issuedAt)}` : w.status === 'cancelled' ? `владелец · ${dt(w.cancelledAt)}${w.cancelReason ? ': ' + w.cancelReason : ''}` : w.status === 'expired' ? `срок вышел ${dt(w.expiresAt)}` : `до ${dt(w.expiresAt)}`;
     const rows = items.map(w => h('div', { class: 'tbl__row' },
@@ -551,12 +612,12 @@ async function tabRewards(panel) {
       h('span', { 'data-l': 'Награда' }, h('b', {}, w.kindName), h('span', { class: 'muted' }, w.text)),
       h('span', { 'data-l': 'Код', class: 't-num' }, w.code),
       h('span', { 'data-l': 'Статус' }, h('span', { class: `badge badge--${REWARD_STATUS[w.status][1]}` }, REWARD_STATUS[w.status][0])),
-      h('span', { 'data-l': 'Срок или выдача' }, when(w)),
-      h('span', { class: 'r' }, w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : '')));
+      h('span', { 'data-l': 'Срок или выдача' }, when(w), w.status === 'issued' && (w.usage.length ? w.usage.map(u => h('span', { class: 'muted' }, usageText(u))) : h('span', { class: 'muted' }, 'Выдана до подключения склада'))),
+      h('span', { class: 'r actions' }, w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : w.usage.filter(u => u.state === 'skipped' && !u.checked).flatMap(u => [btn('Списать сейчас', async () => { if (await writeLaterDialog(w, u)) { toast('Списано'); load(offset); } }, 'secondary'), btn('Не списывать', async () => { if (await skipAckDialog(w, u)) { toast('Отмечено: без списания'); load(offset); } }, 'ghost')]))));
     const more = [];
     if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
     if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
-    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.2fr 1.4fr .6fr .8fr 1.6fr 136px' }, h('div', { class: 'tbl__head' }, ['Создана', 'Игрок', 'Награда', 'Код', 'Статус', 'Срок или выдача', ''].map(x => h('span', {}, x))), rows),
+    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.2fr 1.4fr .6fr .8fr 1.8fr 190px' }, h('div', { class: 'tbl__head' }, ['Создана', 'Игрок', 'Награда', 'Код', 'Статус', 'Срок или выдача', ''].map(x => h('span', {}, x))), rows),
       sum,
       h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + items.length} из ${total}`), h('span', { class: 'actions' }, more)));
   }

@@ -5,6 +5,8 @@ import { openDb } from '../src/db/store.js';
 import { createOwner } from '../src/db/owner.js';
 import { createApi } from '../src/api/server.js';
 import { createReward, isRewardCodeShape, REWARD_OPTIONS } from '../src/db/rewards.js';
+import { createItem, openingBalance } from '../src/db/stock.js';
+import { createMenuItem, setLines } from '../src/db/recipes.js';
 
 const MIN = 60_000;
 const DAY = 86_400_000;
@@ -279,11 +281,66 @@ test('обзор показывает выдано, K и сколько ждёт
   await earnCard(a); await earnCard(b);
   await issue((await rewards(a)).waiting[0].id);
   const o = (await call('GET', '/api/owner/overview', { owner: true })).json;
-  assert.deepEqual(o.rewards, { issuedToday: 1, k: 15, waiting: 1 });
+  assert.deepEqual(o.rewards, { issuedToday: 1, k: 15, waiting: 1, noUsage: 1 });
 });
 
 test('код награды: алфавит без O, I, L, 0, 1; форма проверяется', () => {
   assert.equal(isRewardCodeShape('7k2q'), true);
   assert.equal(isRewardCodeShape('7 K2Q'), true);
   for (const bad of ['7K2', '7K2QQ', '0K2Q', 'OK2Q', '1K2Q', 'IK2Q', 'LK2Q', '', null]) assert.equal(isRewardCodeShape(bad), false, String(bad));
+});
+
+test('связка со складом через сервер: меню для бариста без цен, выбор напитка, позиция учёта, журнал, «списать сейчас» и «не списывать»', async () => {
+  const { call, db, clock, guest, earnCard, rewards, find, stand, issue } = await start();
+  assert.equal((await call('GET', '/api/stand/menu')).status, 401);
+  const base = { category: 'liquid', unit: 'ml', pack: 1000, packPrice: 98, lossPct: 0, min: 0, supplierId: null, shelfDays: null, weekNorm: null };
+  const milk = createItem(db, { ...base, name: 'Молоко' }, clock.t), cake = createItem(db, { ...base, name: 'Чизкейк готовый', unit: 'pcs', pack: 6, packPrice: 600 }, clock.t);
+  openingBalance(db, { item: milk, qty: 5000, price: 0.1 }, { now: clock.t });
+  openingBalance(db, { item: cake, qty: 6, price: 100 }, { now: clock.t });
+  const latte = createMenuItem(db, { name: 'Латте', section: 'coffee', volume: 300, price: 240 }, clock.t);
+  setLines(db, latte.sizeId, 1, [{ kind: 'item', ref: milk, qty: 200 }]);
+  const cheese = createMenuItem(db, { name: 'Чизкейк', section: 'desserts', volume: null, price: 300 }, clock.t);
+  setLines(db, cheese.sizeId, 1, [{ kind: 'item', ref: cake, qty: 1 }]);
+
+  const menu = await call('GET', '/api/stand/menu', { token: stand() });
+  assert.deepEqual(menu.json.items.map(m => [m.name, m.sizes.map(s => s.volume)]), [['Латте', [300]]], 'бариста видит только напитки');
+  assert.doesNotMatch(JSON.stringify(menu.json), /price|cost|qty/, 'цен и остатков нет');
+
+  const a = await guest('Первый'), b = await guest('Второй');
+  await earnCard(a); await earnCard(b);
+  const ra = (await rewards(a)).waiting[0], rb = (await rewards(b)).waiting[0];
+  assert.deepEqual((await find(ra.code)).json.plan, { pick: true, preset: [] });
+  assert.equal((await issue(ra.id)).json.error, 'pick-required');
+  assert.equal((await call('POST', `/api/stand/rewards/${ra.id}/issue`, { token: stand(), body: { sizeId: cheese.sizeId } })).json.error, 'bad-pick', 'десерт вместо напитка');
+  const ok = await call('POST', `/api/stand/rewards/${ra.id}/issue`, { token: stand(), body: { sizeId: latte.sizeId } });
+  assert.deepEqual([ok.status, ok.json.written, ok.json.skipped], [200, 1, 0]);
+  const skip = await call('POST', `/api/stand/rewards/${rb.id}/issue`, { token: stand(), body: { skip: true } });
+  assert.deepEqual([skip.status, skip.json.written, skip.json.skipped], [200, 0, 1]);
+
+  const log = (await call('GET', '/api/owner/rewards', { owner: true })).json;
+  assert.equal(log.noUsage, 1);
+  assert.deepEqual(log.items.find(x => x.nick === 'Первый').usage.map(u => [u.name, u.volume, u.state]), [['Латте', 300, 'written']]);
+  assert.equal((await call('GET', '/api/owner/rewards?nowo=1', { owner: true })).json.total, 1);
+  assert.equal((await call('GET', '/api/owner/overview', { owner: true })).json.rewards.noUsage, 1);
+
+  // позиция учёта: «Любому напитку» её не задают, для «Десерта» — только десерт
+  const opts = (body) => call('POST', '/api/owner/reward-options', { owner: true, body });
+  assert.equal((await opts({ accounts: { card: latte.sizeId } })).json.error, 'bad-account');
+  assert.equal((await opts({ accounts: { fullMoon: latte.sizeId } })).json.error, 'bad-account', 'напиток вместо десерта');
+  const saved = await opts({ accounts: { fullMoon: cheese.sizeId } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual([saved.json.accounts['full-moon'].label, saved.json.accounts['full-moon'].need, saved.json.accounts.card.need], ['Чизкейк', 'dessert', null]);
+  const audit = (await call('GET', '/api/owner/audit', { owner: true })).json;
+  assert.ok(JSON.stringify(audit).includes('reward-account'), 'запись в журнале действий');
+
+  // «Списать сейчас» и «Не списывать»
+  const u = log.items.find(x => x.nick === 'Второй').usage[0];
+  assert.equal((await call('POST', `/api/owner/reward-usage/${u.id}/write`, { owner: true, body: { sizeId: cheese.sizeId } })).json.error, 'bad-pick', 'десерт вместо напитка');
+  assert.equal((await call('POST', `/api/owner/reward-usage/${u.id}/write`, { owner: true, body: { sizeId: latte.sizeId } })).status, 200);
+  assert.equal((await call('POST', `/api/owner/reward-usage/${u.id}/write`, { owner: true, body: { sizeId: latte.sizeId } })).json.error, 'not-skipped', 'второй раз расход не пишется');
+  assert.equal((await call('POST', `/api/owner/reward-usage/${u.id}/ack`, { owner: true })).json.error, 'not-skipped');
+  assert.equal((await call('POST', '/api/owner/reward-usage/9999/ack', { owner: true })).status, 404);
+  assert.equal((await call('GET', '/api/owner/overview', { owner: true })).json.rewards.noUsage, 0);
+  const moves = db.prepare("SELECT COUNT(*) AS n FROM stock_moves WHERE kind = 'usage' AND item_id = ?").get(milk);
+  assert.equal(Number(moves.n), 2, 'по одному расходу молока на выданную награду');
 });

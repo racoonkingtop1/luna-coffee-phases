@@ -7,7 +7,7 @@ const UNIT = { g: 'г', ml: 'мл', pcs: 'шт' };
 const CAT = { liquid: 'Жидкости', food: 'Еда', household: 'Бытовое', other: 'Прочее' };
 const REASON = { defect: 'Брак', expired: 'Просрочка', tasting: 'Дегустация', treat: 'Угощение', reward: 'Награда игры', other: 'Другое' };
 const LEVEL = { ok: 'Нормально', warn: 'Внимание', crit: 'Критично', idle: 'Не расходуется' };
-const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи' };
+const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи', usage: 'Расход по награде' };
 
 Object.assign(ERR, {
   'name-taken': 'Такое название уже есть', 'bad-name': 'Название: от 2 до 60 знаков', 'bad-category': 'Выберите категорию', 'bad-unit': 'Выберите единицу',
@@ -110,7 +110,7 @@ async function itemCard(id) {
       : h('p', { class: 't-small t-muted' }, 'Партий с остатком нет.');
     const log = moves.length
       ? h('div', { class: 'log' }, moves.map(m => h('div', {}, h('time', {}, dt(m.at)),
-        h('span', {}, `${MOVE[m.kind]}: ${m.qty > 0 ? '+' : ''}${fmtNum.format(m.qty)} ${UNIT[i.unit]}`, m.reason && m.kind === 'writeoff' && ` · ${REASON[m.reason]}`, m.flag === 'price-jump' && ' · цена сильно изменилась', m.reversed && ' · отменена', m.login && ` · ${m.login}`),
+        h('span', {}, `${MOVE[m.kind]}: ${m.qty > 0 ? '+' : ''}${fmtNum.format(m.qty)} ${UNIT[i.unit]}`, m.reason && m.kind === 'writeoff' && ` · ${REASON[m.reason]}`, m.flag === 'price-jump' && ' · цена сильно изменилась', m.reversed && ' · отменена', m.login && ` · ${m.login}`, m.rewardCode && ` · Награда ${m.rewardCode}`),
         (m.kind === 'writeoff' || m.kind === 'opening') && !m.reversed && btn('Отменить', () => close({ reverse: m }), 'ghost', null, { class: 'btn btn--ghost btn--sm' }))))
       : h('p', { class: 't-small t-muted' }, 'Движений пока нет.');
     add(c, h('h3', { class: 't-h3' }, i.name),
