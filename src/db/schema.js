@@ -195,4 +195,82 @@ CREATE TABLE IF NOT EXISTS tag_links (
   used    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (uid, counter)
 );
+
+-- Склад (SPEC 14.8г-а). Количества — целые тысячные доли базовой единицы, деньги — копейки,
+-- цена за единицу — целые миллионные доли копейки (не округляется). Движения не меняются и не удаляются.
+CREATE TABLE IF NOT EXISTS suppliers (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL,
+  name_key   TEXT NOT NULL,
+  archived   INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stock_items (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  name_key    TEXT NOT NULL,
+  category    TEXT NOT NULL,                          -- liquid | food | household | other
+  unit        TEXT NOT NULL,                          -- g | ml | pcs
+  pack_milli  INTEGER NOT NULL,                       -- объём упаковки в тысячных базовой единицы
+  pack_price  INTEGER NOT NULL DEFAULT 0,             -- цена упаковки, копейки (справочная; меняется вручную)
+  loss_pct    INTEGER NOT NULL DEFAULT 0,
+  min_milli   INTEGER NOT NULL DEFAULT 0,
+  supplier_id INTEGER REFERENCES suppliers(id),
+  shelf_days  INTEGER,
+  week_milli  INTEGER,                                -- норма расхода в неделю (позиции вне техкарт)
+  avg_micro   INTEGER NOT NULL DEFAULT 0,             -- средняя закупочная цена за 1 единицу, миллионные доли копейки
+  archived    INTEGER NOT NULL DEFAULT 0,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS stock_deliveries (
+  id          INTEGER PRIMARY KEY,
+  day         TEXT NOT NULL,
+  supplier_id INTEGER REFERENCES suppliers(id),
+  invoice     TEXT,
+  total_kop   INTEGER NOT NULL,
+  owner_id    INTEGER,
+  at          INTEGER NOT NULL,
+  reversed    INTEGER NOT NULL DEFAULT 0,
+  key         TEXT UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS stock_batches (
+  id         INTEGER PRIMARY KEY,
+  item_id    INTEGER NOT NULL REFERENCES stock_items(id),
+  day        TEXT NOT NULL,
+  qty_in     INTEGER NOT NULL,
+  qty_left   INTEGER NOT NULL,
+  expires    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS stock_moves (
+  id          INTEGER PRIMARY KEY,
+  item_id     INTEGER NOT NULL REFERENCES stock_items(id),
+  kind        TEXT NOT NULL,                          -- receipt | writeoff | opening | reversal
+  day         TEXT NOT NULL,
+  qty_milli   INTEGER NOT NULL,                       -- со знаком
+  unit_micro  INTEGER NOT NULL DEFAULT 0,             -- цена за единицу на момент записи
+  cost_kop    INTEGER NOT NULL DEFAULT 0,             -- сумма записи, копейки
+  batch_id    INTEGER REFERENCES stock_batches(id),   -- партия, созданная приходом
+  delivery_id INTEGER REFERENCES stock_deliveries(id),
+  reason      TEXT,
+  comment     TEXT,
+  flag        TEXT,                                   -- price-jump
+  reverses_id INTEGER,
+  reversed_by INTEGER,
+  owner_id    INTEGER,
+  at          INTEGER NOT NULL,
+  key         TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS stock_moves_item ON stock_moves(item_id, day, id);
+
+-- Из каких партий списан расход (и куда вернуть при сторно).
+CREATE TABLE IF NOT EXISTS stock_alloc (
+  move_id   INTEGER NOT NULL REFERENCES stock_moves(id),
+  batch_id  INTEGER NOT NULL REFERENCES stock_batches(id),
+  qty_milli INTEGER NOT NULL
+);
 `;

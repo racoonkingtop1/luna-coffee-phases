@@ -16,7 +16,6 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font-family: 
 .cab .tbl__row.is-click { cursor: pointer; }
 .cab .row-act { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 /* «Выйти» в шапке нужна, пока нет бокового меню */
-@container (min-width: 760px) { .cab .out-mobile { display: none; } }
 .cab .adm-toast { position: fixed; }
 .cab [hidden] { display: none !important; }
 /* Окна поверх кабинета (те же правила, что на холсте) */

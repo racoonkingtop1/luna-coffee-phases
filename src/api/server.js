@@ -11,6 +11,9 @@
 //           POST /seasons/:id/close {word} (досрочно, свежий пароль), GET /seasons/:id/summary, гость GET /api/guest/season-result,
 //           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=],
 //           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options, POST /team-art {team, art}
+// Склад:    GET /stock (позиции, поставщики), GET /stock/items/:id, POST /stock/items, /stock/items/:id, /stock/items/:id/archive,
+//           POST /stock/suppliers, /stock/suppliers/:id, /stock/suppliers/:id/archive, GET /stock/deliveries, POST /stock/delivery, /stock/deliveries/:id/reverse,
+//           POST /stock/writeoff, /stock/opening, /stock/moves/:id/reverse, GET /stock/moves[?item=&kind=writeoff&limit=&offset=]
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -31,6 +34,10 @@ import {
 import { kLimit } from '../db/params.js';
 import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
 import { teamArts, saveTeamArt } from '../db/team-art.js';
+import {
+  CATEGORIES, UNITS, REASONS, createSupplier, renameSupplier, archiveSupplier, listSuppliers, createItem, updateItem, archiveItem, listItems, itemDetail,
+  listMoves, listDeliveries, stockSummary, receiveDelivery, openingBalance, writeOff, reverseMove, reverseDelivery,
+} from '../db/stock.js';
 import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
@@ -348,7 +355,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     needOwner(req);
     const t = now();
     expireDue(db, t);
-    return { body: { ...overview(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t) } } };
+    return { body: { ...overview(db, t), stock: stockSummary(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t) } } };
   });
   route('GET', '/api/owner/audit', async (req) => {
     needOwner(req);
@@ -554,6 +561,116 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: { ok: true, choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db) } };
   });
 
+  // Склад (SPEC 14.8г-а)
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409 };
+  const stock = (fn) => {
+    try { return fn(); } catch (e) {
+      if (e instanceof HttpError) throw e;
+      if (/^(bad-|no-|dup-|future-|comment-)/.test(e.message) || e.message in STOCK_STATUS) throw new HttpError(STOCK_STATUS[e.message] ?? 400, e.message, e.current ? { current: e.current } : {});
+      throw e;
+    }
+  };
+  const idArg = (v) => { if (!Number.isInteger(v)) throw new HttpError(400, 'bad-item'); return v; };
+  const diffFields = (a, b) => ['name', 'category', 'unit', 'pack', 'packPrice', 'lossPct', 'min', 'supplierId', 'shelfDays', 'weekNorm'].filter(k => a[k] !== b[k]).join(', ');
+  route('GET', '/api/owner/stock', async (req) => {
+    needOwner(req);
+    const archived = new URL(req.url, 'http://x').searchParams.get('archived') === '1';
+    return { body: { items: listItems(db, now(), { archived }), suppliers: listSuppliers(db), summary: stockSummary(db, now()), categories: CATEGORIES, units: UNITS, reasons: REASONS } };
+  });
+  route('GET', '/api/owner/stock/items/:id', async (req, ctx) => {
+    needOwner(req);
+    const item = itemDetail(db, idOf(ctx), now());
+    if (!item) throw new HttpError(404, 'not-found');
+    return { body: { item, moves: listMoves(db, { item: item.id, limit: 50 }) } };
+  });
+  route('POST', '/api/owner/stock/items', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const id = stock(() => createItem(db, b, now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-item-create', target: String(id), detail: String(b.name).trim() });
+    return { status: 201, body: { id } };
+  });
+  route('POST', '/api/owner/stock/items/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => updateItem(db, idOf(ctx), idArg(b.version), b));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-item-update', target: String(idOf(ctx)), detail: `${r.after.name}: ${diffFields(r.before, r.after)}` });
+    return { body: { ok: true, changed: !!r } };
+  });
+  route('POST', '/api/owner/stock/items/:id/archive', async (req, ctx) => {
+    const s = needOwner(req);
+    const { archived } = await readJson(req);
+    const r = stock(() => archiveItem(db, idOf(ctx), flag(archived)));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: archived ? 'stock-item-archive' : 'stock-item-restore', target: String(idOf(ctx)), detail: r.name });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/stock/suppliers', async (req) => {
+    const s = needOwner(req);
+    const { name } = await readJson(req);
+    const id = stock(() => createSupplier(db, { name, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'supplier-create', target: String(id), detail: String(name).trim() });
+    return { status: 201, body: { id } };
+  });
+  route('POST', '/api/owner/stock/suppliers/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const { name } = await readJson(req);
+    const r = stock(() => renameSupplier(db, { id: idOf(ctx), name }));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'supplier-update', target: String(idOf(ctx)), detail: `${r.from} → ${r.to}` });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/stock/suppliers/:id/archive', async (req, ctx) => {
+    const s = needOwner(req);
+    const { archived } = await readJson(req);
+    const r = stock(() => archiveSupplier(db, { id: idOf(ctx), archived: flag(archived) }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'supplier-update', target: String(idOf(ctx)), detail: `${r.name}: ${archived ? 'в архив' : 'из архива'}` });
+    return { body: { ok: true } };
+  });
+  route('GET', '/api/owner/stock/deliveries', async (req) => {
+    needOwner(req);
+    return { body: { items: listDeliveries(db, { limit: 30 }) } };
+  });
+  route('POST', '/api/owner/stock/delivery', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req, 32768);
+    const r = stock(() => receiveDelivery(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-delivery', target: String(r.id), detail: `строк ${b.lines.length}, ${r.total.toFixed(2)} ₽` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/stock/deliveries/:id/reverse', async (req, ctx) => {
+    const s = needOwner(req);
+    const { why } = await readJson(req);
+    const r = stock(() => reverseDelivery(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-reverse', target: 'поставка ' + idOf(ctx), detail: String(why ?? '').trim() || null });
+    return { body: { ok: true, negative: r.negative } };
+  });
+  route('POST', '/api/owner/stock/writeoff', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => writeOff(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-writeoff', target: String(b.item), detail: `${b.qty}, ${b.reason}${r.negative ? ', остаток в минусе' : ''}` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/stock/opening', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => openingBalance(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-opening', target: String(b.item), detail: String(b.qty) });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/stock/moves/:id/reverse', async (req, ctx) => {
+    const s = needOwner(req);
+    const { why } = await readJson(req);
+    const r = stock(() => reverseMove(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'stock-reverse', target: 'запись ' + idOf(ctx), detail: String(why ?? '').trim() || null });
+    return { body: { ok: true, negative: r.negative } };
+  });
+  route('GET', '/api/owner/stock/moves', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const item = q.has('item') ? Number(q.get('item')) : null, kind = q.get('kind'), limit = q.has('limit') ? Number(q.get('limit')) : 50, offset = q.has('offset') ? Number(q.get('offset')) : 0;
+    if ((item !== null && !Number.isInteger(item)) || (kind !== null && kind !== 'writeoff') || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
+    return { body: { items: listMoves(db, { item, kind, limit, offset }) } };
+  });
   route('GET', '/api/owner/stamp-log', async (req) => {
     needOwner(req);
     const q = new URL(req.url, 'http://x').searchParams;

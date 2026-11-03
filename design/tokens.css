@@ -138,6 +138,8 @@
 :root, .adm--touch-1, .adm > * {
   --ctl-sm: var(--tap);
   --ctl-md: calc(var(--tap) + 8px);
+  --side-w: 232px;   /* боковое меню кабинета */
+  --rail-w: 96px;    /* рейка кабинета: иконка и подпись */
   --ctl-lg: max(48px, calc(var(--tap) + 12px));
   --ctl-xl: max(56px, calc(var(--tap) + 20px));
 }

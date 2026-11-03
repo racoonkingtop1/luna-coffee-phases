@@ -10,12 +10,14 @@
 .adm__brand { display: flex; align-items: center; gap: var(--sp-3); font: 800 var(--fs-18)/1 var(--font-display); text-transform: uppercase; letter-spacing: .04em; color: var(--accent-text); padding: var(--sp-2) var(--sp-3) var(--sp-4); }
 .adm__brand .ic { color: var(--accent); }
 .adm__grp { display: flex; font: 700 var(--fs-12)/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); padding: var(--sp-4) var(--sp-3) var(--sp-1); }
+.adm__nav, .adm__tab { text-decoration: none; }
 .adm__nav { display: flex; align-items: center; gap: var(--sp-3); white-space: normal; overflow-wrap: anywhere; line-height: 1.2; min-height: var(--ctl-md); width: 100%; min-width: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-muted); font: 600 var(--fs-14)/1.2 var(--font-body); cursor: pointer; text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
 .adm__nav .ic { width: 20px; height: 20px; flex: none; }
 .adm__nav > span:not(.badge):not(.tag) { white-space: normal; flex: 1; }
 .adm__nav.is-off { opacity: .6; }
 @media (hover: hover) { .adm__nav:is(:hover, .is-hover) { background: var(--surface-2); color: var(--text); } }
-.adm__nav[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); }
+/* Активный пункт отмечен не только заливкой: цвет, жирность и полоска слева */
+.adm__nav[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
 .adm__nav:focus-visible, .adm__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .adm__nav .badge { margin-left: auto; }
 .adm__acct { display: grid; gap: var(--sp-2); margin-top: auto; padding-top: var(--sp-3); flex: none; border-top: 1px solid var(--border); }
@@ -38,11 +40,25 @@
 .adm--fill .adm__in { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr) auto; }
 .adm--fill .adm__main { overflow-y: auto; scrollbar-width: none; }
 @container (min-width: 760px) {
-  .adm__in { grid-template-columns: 232px minmax(0, 1fr); }
+  .adm__in { grid-template-columns: var(--side-w) minmax(0, 1fr); }
   .adm--fill .adm__in { grid-template-rows: none; }
   .adm__side { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); background: var(--surface); padding: var(--sp-4) var(--sp-3); }
   .adm__tabs { display: none; }
   .adm__main { padding: var(--sp-6) var(--sp-6) var(--sp-8); }
+}
+/* Рейка: кабинет от 760 до 1099 px. Меню не прячется: иконка и подпись 12 px, группы разделены линией, бейдж в углу */
+@container (min-width: 760px) and (max-width: 1099px) {
+  .adm__in { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .adm__side { padding: var(--sp-3) var(--sp-1); }
+  .adm__brand { justify-content: center; padding: var(--sp-2) 0 var(--sp-3); }
+  .adm__brand span { display: none; }
+  .adm__grp { height: 1px; padding: 0; margin: var(--sp-2) var(--sp-3); overflow: hidden; white-space: nowrap; color: transparent; background: var(--border); }
+  .adm__nav { position: relative; flex-direction: column; justify-content: center; gap: var(--sp-1); min-height: 56px; padding: var(--sp-2) 0; text-align: center; font-size: var(--fs-12); overflow-wrap: normal; }
+  .adm__nav > span:not(.badge):not(.tag) { flex: none; }
+  .adm__nav .badge { position: absolute; top: var(--sp-1); right: var(--sp-2); margin: 0; }
+  .adm__nav .tag { display: none; }
+  .adm__acct .who { justify-content: center; padding: var(--sp-2) 0; }
+  .adm__acct .who .row__main { display: none; }
 }
 /* Раздел только для компьютера: на узком кабинете вместо него пояснение */
 .desknote { display: none; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md); background: var(--info-bg); color: var(--info); }
@@ -268,7 +284,9 @@
 .teamrow__art { display: inline-flex; align-items: center; justify-content: center; min-width: var(--art-md); min-height: var(--ctl-sm); color: var(--chip-c); }
 .teamrow__art > .ic { color: var(--text-faint); }
 .teamrow__act { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.overlay--center > .card { max-height: 100%; overflow-y: auto; box-sizing: border-box; }
 .overlay--center > .card.dlg--art { width: min(100%, 32rem); max-height: 100%; overflow: auto; }
+.overlay--center > .card.dlg--wide { width: min(100%, 48rem); }
 .artpad { display: grid; gap: var(--sp-3); color: var(--chip-c); }
 .artpad__tools, .artpad__edit { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .artpad__tool { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-sm); padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }

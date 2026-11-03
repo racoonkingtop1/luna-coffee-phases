@@ -189,11 +189,21 @@ function loginScreen(note) {
 }
 
 // ── Каркас ──
+// Меню по SPEC 13.2а: в нём только пункты, у которых в приложении уже есть экран. Вкладки внутри пункта (у «Склада» и «Игры») лежат на самих экранах.
+// Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
 const NAV = [
-  ['Работа', [['overview', 'home', 'Обзор'], ['game', 'moon', 'Игра']]],
+  ['Каждый день', [['overview', 'home', 'Обзор'], ['stock', 'box', 'Склад']]],
+  ['Управление', [['game', 'moon', 'Игра']]],
   ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
-const TABS = NAV.flatMap(([, items]) => items);
+const ITEMS = NAV.flatMap(([, items]) => items);
+const PINNED = ['overview', 'stock'];
+const TABS = [...PINNED.map(id => ITEMS.find(x => x[0] === id)), ['more', 'menu', 'Ещё']];
+// Прежние адреса экранов, ставших вкладками, ведут на новые (SPEC 13.2а)
+const ALIAS = { deliv: ['stock', 'deliv'], wo: ['stock', 'wo'], inv: ['stock', 'inv'], ing: ['stock', 'items'], prod: ['stock', 'prod'], rec: ['menu', 'rec'], imp: ['shift', 'imp'], refs: ['sys', 'refs'] };
+const OLD_SUB = { stock: { deliveries: 'deliv', suppliers: 'sup' } };
+// Число позиций склада «Критично»: бейдж у «Склада»; обновляют «Обзор», «Склад» и вход
+let stockLow = 0;
 let me = null;
 
 async function logoutDialog() {
@@ -204,20 +214,31 @@ async function logoutDialog() {
   if (choice === 'all') { const r = await api('POST', '/logout-all'); if (r.status === 200) { store.del(); loginScreen(); } else if (r.json.error !== 'cancelled') toast(errText(r.json)); }
 }
 
+const lowBadge = () => stockLow > 0 && h('span', { class: 'badge badge--danger', 'aria-label': `Критично: ${stockLow}` }, stockLow > 9 ? '9+' : String(stockLow));
+const acctBlock = () => h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.login ?? ''), h('span', { class: 't-small t-muted' }, 'Владелец'))),
+  h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'));
+const navLink = ([id, ic, t], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge());
+
 function shell(active, title, actions, body) {
-  const nav = (items) => items.map(([id, ic, t]) => h('button', { type: 'button', class: 'adm__nav', 'aria-current': id === active ? 'page' : null, onclick: () => go(id) }, icon(ic), t));
-  const side = h('aside', { class: 'adm__side', 'aria-label': 'Разделы кабинета' }, h('div', { class: 'adm__sidein' },
-    h('div', { class: 'adm__brand' }, icon('moon'), 'Кабинет'),
-    h('nav', { class: 'adm__navs', 'aria-label': 'Оглавление' }, NAV.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...nav(items)])),
-    h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.login ?? ''), h('span', { class: 't-small t-muted' }, 'Владелец'))),
-      h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'))));
+  const side = h('div', { class: 'adm__side' }, h('div', { class: 'adm__sidein' },
+    h('div', { class: 'adm__brand' }, icon('moon'), h('span', {}, 'Кабинет')),
+    h('nav', { class: 'adm__navs', 'aria-label': 'Разделы кабинета' }, NAV.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, active))])),
+    acctBlock()));
+  const tabActive = PINNED.includes(active) ? active : 'more';
   const tabs = h('nav', { class: 'adm__tabs', 'aria-label': 'Разделы', style: `grid-template-columns:repeat(${TABS.length},1fr)` },
-    TABS.map(([id, ic, t]) => h('button', { type: 'button', class: 'adm__tab', 'aria-current': id === active ? 'page' : null, onclick: () => go(id) }, icon(ic), h('span', {}, t))));
-  const main = h('main', { class: 'adm__main' }, h('header', { class: 'adm__head' }, h('h2', { class: 't-h2' }, title), h('button', { type: 'button', class: 'btn btn--ghost btn--icon out-mobile', 'aria-label': 'Выйти', onclick: logoutDialog }, icon('lock')), actions && h('div', { class: 'actions' }, actions)), body);
+    TABS.map(([id, ic, t]) => h('a', { class: 'adm__tab', href: '#/' + id, 'aria-current': id === tabActive ? 'page' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge())));
+  const main = h('main', { class: 'adm__main' }, h('header', { class: 'adm__head' }, h('h2', { class: 't-h2' }, title), actions && h('div', { class: 'actions' }, actions)), body);
   const adm = h('div', { class: 'adm adm--fill adm--touch-0' }, h('div', { class: 'adm__in' }, side, main, tabs));
   host = adm;
   put(root, adm);
   return main;
+}
+
+// «Ещё»: то, чего нет в нижней панели, с теми же группами и порядком, что в меню; внизу блок аккаунта
+async function pageMore(body) {
+  const groups = NAV.map(([g, items]) => [g, items.filter(([id]) => !PINNED.includes(id))]).filter(([, items]) => items.length);
+  put(body, h('div', { class: 'drawer' }, groups.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, null))]), acctBlock()));
+  return { title: 'Ещё' };
 }
 
 // ── Маршрутизация ──
@@ -226,8 +247,10 @@ let renderToken = 0;
 async function route() {
   if (!store.get()) return loginScreen();
   const [id = 'overview', sub] = location.hash.replace(/^#\//, '').split('/');
+  const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
+  if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);
@@ -239,6 +262,8 @@ async function start() {
   const r = await raw('GET', '/me');
   if (r.status !== 200) { store.del(); return loginScreen(r.status === 401 ? null : errText(r.json)); }
   me = r.json;
+  const st = await api('GET', '/stock');
+  stockLow = st.status === 200 ? st.json.summary.low : 0;
   if (!location.hash) location.hash = '#/overview'; else route();
 }
 onExpired = () => { store.del(); loginScreen('Сессия закончилась. Войдите снова'); };
@@ -257,6 +282,7 @@ async function pageOverview(body) {
   const redo = () => route();
   const o = await loadOr(body, '/overview', redo);
   if (!o) return { title: 'Обзор' };
+  stockLow = o.stock.low;
   const kpi = (l, v, d) => h('div', { class: 'card kpi' }, h('span', { class: 'kpi__l' }, l), h('span', { class: 'kpi__v' }, v), h('span', { class: 'kpi__d' }, d));
   const tagCard = card('Метка на стойке', h('div', { class: 'stackc' },
     h('div', { class: 'sp-between' }, lvl(o.tag.enabled ? 'ok' : 'crit', o.tag.enabled ? 'Включена' : 'Выключена'), h('span', { class: 't-small t-muted' }, o.tag.lastAt ? `последнее касание ${dt(o.tag.lastAt)}` : 'касаний пока не было')),
@@ -280,13 +306,13 @@ async function pageOverview(body) {
     : empty('log', 'Событий пока нет', 'Действия владельца появятся здесь.');
   put(body, 
     !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
-    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем')),
+    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем'), kpi('Позиции на исходе', String(o.stock.low), o.stock.expiring ? `истекает срок: ${o.stock.expiring}` : 'сроки в порядке')),
     h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
   return { title: 'Обзор' };
 }
 
 // ── Игра ──
-const GAME_TABS = [['params', 'Параметры'], ['prizes', 'Награды'], ['rewards', 'Журнал наград'], ['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
+const GAME_TABS = [['params', 'Параметры'], ['prizes', 'Награды'], ['rewards', 'Журнал наград'], ['players', 'Игроки'], ['stand', 'Устройства и бариста'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
 async function pageGame(body, sub = 'players', alive) {
   const tab = GAME_TABS.some(t => t[0] === sub) ? sub : 'players';
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, GAME_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
