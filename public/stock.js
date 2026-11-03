@@ -180,7 +180,7 @@ async function itemDialog(item) {
     }, 'primary', 'check');
     const archive = !isNew && btn('В архив', async () => {
       const r = await api('POST', `/stock/items/${item.id}/archive`, { archived: true });
-      if (r.status === 200) { close(true); toast('Позиция в архиве'); route(); } else put(msg, banner('error', 'alert', errText(r.json)));
+      if (r.status === 200) { close(true); toast('Позиция в архиве'); route(); } else put(msg, banner('error', 'alert', recipeErr(r.json)));
     }, 'ghost', 'trash');
     add(c, h('h3', { class: 't-h3' }, isNew ? 'Новая позиция склада' : item.name),
       h('div', { class: 'fgrid' }, field('Название', f.name), field('Категория', f.category, 'Жидкости, еда, бытовое, прочее'), field('Единица', f.unit, isNew ? 'После первого движения не меняется' : 'Менять можно, пока нет движений'),

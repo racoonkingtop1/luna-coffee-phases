@@ -5,6 +5,8 @@
 import { transaction } from './tx.js';
 import { clockAt } from './params.js';
 import { gameDay } from '../game/day.js';
+import { nameKey, mulDiv, milli } from './num.js';
+import { usedIn } from './recipes.js';
 
 export const CATEGORIES = ['liquid', 'food', 'household', 'other'];
 export const UNITS = ['g', 'ml', 'pcs'];
@@ -15,16 +17,6 @@ export const DAYS = { crit: 3, warn: 7 };         // запас в днях
 
 const MICRO = 1_000_000n;
 const err = (code) => new Error(code);
-const nameKey = (s) => s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
-/** a × b ÷ d, округление до целого «половина вверх», для неотрицательных. */
-const mulDiv = (a, b, d) => Number((BigInt(a) * BigInt(b) * 2n + BigInt(d)) / (BigInt(d) * 2n));
-
-function milli(x, { min = 0, max = LIMITS.qtyMax, code = 'bad-qty' } = {}) {
-  if (typeof x !== 'number' || !Number.isFinite(x)) throw err(code);
-  const m = Math.round(x * 1000);
-  if (Math.abs(m - x * 1000) > 1e-3 || m < min || m > max) throw err(code);
-  return m;
-}
 function kop(x, code = 'bad-price') {
   if (typeof x !== 'number' || !Number.isFinite(x)) throw err(code);
   const m = Math.round(x * 100);
@@ -120,7 +112,7 @@ export function updateItem(db, id, version, b) {
   if (!row) throw err('not-found');
   if (Number(row.version) !== version) { const e = err('version-conflict'); e.current = itemJson(row); throw e; }
   const p = parseItem(db, b, id);
-  if (row.unit !== p.unit && hasMoves(db, id)) throw err('unit-locked');
+  if (row.unit !== p.unit && (hasMoves(db, id) || usedIn(db, 'item', id).length)) throw err('unit-locked');
   const same = row.name === p.name && row.category === p.category && row.unit === p.unit && Number(row.pack_milli) === p.pack && Number(row.pack_price) === p.price
     && Number(row.loss_pct) === p.loss && Number(row.min_milli) === p.min && (row.supplier_id ?? null) === p.supplier && (row.shelf_days ?? null) === p.shelf && (row.week_milli ?? null) === p.week;
   if (same) return null;
@@ -134,7 +126,11 @@ export function archiveItem(db, id, archived) {
   const row = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(id);
   if (!row) throw err('not-found');
   if (!!row.archived === !!archived) return null;
-  if (archived && balance(db, id) !== 0) throw err('not-empty');
+  if (archived) {
+    const used = usedIn(db, 'item', id);
+    if (used.length) { const e = err('in-recipes'); e.used = used; throw e; }
+    if (balance(db, id) !== 0) throw err('not-empty');
+  }
   if (!archived && db.prepare('SELECT 1 FROM stock_items WHERE name_key = ? AND archived = 0 AND id <> ?').get(row.name_key, id)) throw err('name-taken');
   db.prepare('UPDATE stock_items SET archived = ?, version = version + 1 WHERE id = ?').run(archived ? 1 : 0, id);
   return { name: row.name };

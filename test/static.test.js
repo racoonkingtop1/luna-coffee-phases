@@ -30,7 +30,7 @@ test('страница кабинета и её файлы раздаются, �
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.match(await page.text(), /noindex/);
-  for (const p of ['/cabinet.js', '/stock.js', '/cabinet.css', '/ds/admin.css']) assert.equal((await get(p)).status, 200, p);
+  for (const p of ['/cabinet.js', '/stock.js', '/menu.js', '/cabinet.css', '/ds/admin.css']) assert.equal((await get(p)).status, 200, p);
 });
 
 test('иконки собираются из холста, стили и луна отдаются', async () => {

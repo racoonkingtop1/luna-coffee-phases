@@ -51,3 +51,10 @@ test('меню в приложении: ссылки, одна область н
   assert.match(css, /\.adm__nav\[aria-current="page"\][^}]*box-shadow: inset 3px 0 0 var\(--accent\)/);
   assert.match(css, /@container \(min-width: 760px\) and \(max-width: 1099px\)/);
 });
+
+test('вкладки «Меню и техкарт» в приложении совпадают с холстом', () => {
+  const menu = read('public/menu.js');
+  const appTabs = [...menu.match(/const MENU_TABS = (\[.*\]);/)[1].matchAll(/\['[a-z]+', '([^']+)'\]/g)].map(m => m[1]);
+  const canvasTabs = [...canvas.match(/\n    menu: (\[.*\]),\n/)[1].matchAll(/\['([^']+)', '[a-z]+', '[a-z0-9-]+'\]/g)].map(m => m[1]);
+  assert.deepEqual(appTabs, canvasTabs);
+});

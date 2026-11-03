@@ -11,6 +11,8 @@
 //           POST /seasons/:id/close {word} (досрочно, свежий пароль), GET /seasons/:id/summary, гость GET /api/guest/season-result,
 //           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=],
 //           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options, POST /team-art {team, art}
+// Напитки:  GET /menu[?archived=1] (позиции меню с размерами и расчётом, полуфабрикаты), POST /menu/items, /menu/items/:id, /menu/items/:id/archive, /menu/items/:id/copy, /menu/items/:id/sizes,
+//           POST /menu/sizes/:id/lines, /menu/sizes/:id/price, POST /menu/items/:id/modifiers, /menu/modifiers/:id, /menu/modifiers/:id/archive, POST /semis, /semis/:id, /semis/:id/archive
 // Склад:    GET /stock (позиции, поставщики), GET /stock/items/:id, POST /stock/items, /stock/items/:id, /stock/items/:id/archive,
 //           POST /stock/suppliers, /stock/suppliers/:id, /stock/suppliers/:id/archive, GET /stock/deliveries, POST /stock/delivery, /stock/deliveries/:id/reverse,
 //           POST /stock/writeoff, /stock/opening, /stock/moves/:id/reverse, GET /stock/moves[?item=&kind=writeoff&limit=&offset=]
@@ -38,6 +40,10 @@ import {
   CATEGORIES, UNITS, REASONS, createSupplier, renameSupplier, archiveSupplier, listSuppliers, createItem, updateItem, archiveItem, listItems, itemDetail,
   listMoves, listDeliveries, stockSummary, receiveDelivery, openingBalance, writeOff, reverseMove, reverseDelivery,
 } from '../db/stock.js';
+import {
+  SECTIONS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
+  createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi,
+} from '../db/recipes.js';
 import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
@@ -562,11 +568,12 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
 
   // Склад (SPEC 14.8г-а)
-  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409 };
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'in-recipes': 409 };
+  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}) });
   const stock = (fn) => {
     try { return fn(); } catch (e) {
       if (e instanceof HttpError) throw e;
-      if (/^(bad-|no-|dup-|future-|comment-)/.test(e.message) || e.message in STOCK_STATUS) throw new HttpError(STOCK_STATUS[e.message] ?? 400, e.message, e.current ? { current: e.current } : {});
+      if (/^(bad-|no-|dup-|future-|comment-)/.test(e.message) || e.message in STOCK_STATUS) throw new HttpError(STOCK_STATUS[e.message] ?? 400, e.message, extras(e));
       throw e;
     }
   };
@@ -670,6 +677,111 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const item = q.has('item') ? Number(q.get('item')) : null, kind = q.get('kind'), limit = q.has('limit') ? Number(q.get('limit')) : 50, offset = q.has('offset') ? Number(q.get('offset')) : 0;
     if ((item !== null && !Number.isInteger(item)) || (kind !== null && kind !== 'writeoff') || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
     return { body: { items: listMoves(db, { item, kind, limit, offset }) } };
+  });
+  // Напитки (SPEC 14.8г-б)
+  const RECIPE_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'in-recipes': 409, 'size-exists': 409, 'has-archived': 409, cycle: 400, 'too-deep': 400, 'component-archived': 400 };
+  const recipes = (fn) => {
+    try { return fn(); } catch (e) {
+      if (e instanceof HttpError) throw e;
+      if (/^(bad-|dup-)/.test(e.message) || e.message in RECIPE_STATUS) throw new HttpError(RECIPE_STATUS[e.message] ?? 400, e.message, extras(e));
+      throw e;
+    }
+  };
+  const sizeName = (name, volume) => volume ? `${name} ${volume} мл` : name;
+  route('GET', '/api/owner/menu', async (req) => {
+    needOwner(req);
+    const archived = new URL(req.url, 'http://x').searchParams.get('archived') === '1';
+    return { body: { items: listMenu(db, { archived }), semis: listSemis(db, { archived }), sections: SECTIONS, volumes: VOLUMES, settings: shareSettings(db) } };
+  });
+  route('POST', '/api/owner/menu/items', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => createMenuItem(db, b, now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-create', target: String(r.id), detail: r.name });
+    return { status: 201, body: { id: r.id, sizeId: r.sizeId } };
+  });
+  route('POST', '/api/owner/menu/items/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => updateMenuItem(db, idOf(ctx), idArg(b.version), b));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-update', target: String(idOf(ctx)), detail: `${r.before.name} → ${r.after.name}, раздел: ${r.before.section} → ${r.after.section}` });
+    return { body: { ok: true, changed: !!r } };
+  });
+  route('POST', '/api/owner/menu/items/:id/archive', async (req, ctx) => {
+    const s = needOwner(req);
+    const { archived } = await readJson(req);
+    const r = recipes(() => archiveMenuItem(db, idOf(ctx), flag(archived)));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: archived ? 'recipe-archive' : 'recipe-restore', target: String(idOf(ctx)), detail: r.name });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/menu/items/:id/copy', async (req, ctx) => {
+    const s = needOwner(req);
+    const r = recipes(() => copyMenuItem(db, idOf(ctx), now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-copy', target: String(r.id), detail: r.name });
+    return { status: 201, body: { id: r.id, name: r.name } };
+  });
+  route('POST', '/api/owner/menu/items/:id/sizes', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => addSize(db, idOf(ctx), b));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-size-add', target: String(idOf(ctx)), detail: sizeName(r.name, r.volume) || r.name });
+    return { status: 201, body: { sizeId: r.sizeId } };
+  });
+  route('POST', '/api/owner/menu/sizes/:id/lines', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => setLines(db, idOf(ctx), idArg(b.version), b.lines));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'recipe-lines', target: String(idOf(ctx)), detail: `${sizeName(r.name, r.volume)}: строк ${r.before} → ${r.after}` });
+    return { body: { ok: true, changed: !!r } };
+  });
+  route('POST', '/api/owner/menu/sizes/:id/price', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => setPrice(db, idOf(ctx), idArg(b.version), b.price, { ownerId: s.ownerId, now: now() }));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'menu-price', target: String(idOf(ctx)), detail: `${sizeName(r.name, r.volume)}: ${r.from} → ${r.to} ₽` });
+    return { body: { ok: true, changed: !!r } };
+  });
+  route('POST', '/api/owner/menu/items/:id/modifiers', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => createModifier(db, idOf(ctx), b, now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'modifier-create', target: String(r.id), detail: `${r.menu}: ${r.name}` });
+    return { status: 201, body: { id: r.id } };
+  });
+  route('POST', '/api/owner/menu/modifiers/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => updateModifier(db, idOf(ctx), b));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'modifier-update', target: String(idOf(ctx)), detail: `${r.menu}: ${r.name}` });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/menu/modifiers/:id/archive', async (req, ctx) => {
+    const s = needOwner(req);
+    const { archived } = await readJson(req);
+    const r = recipes(() => archiveModifier(db, idOf(ctx), flag(archived)));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'modifier-archive', target: String(idOf(ctx)), detail: `${r.menu}: ${r.name}${archived ? '' : ' (возвращена)'}` });
+    return { body: { ok: true } };
+  });
+  route('POST', '/api/owner/semis', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => createSemi(db, b, now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'semi-create', target: String(r.id), detail: r.name });
+    return { status: 201, body: { id: r.id } };
+  });
+  route('POST', '/api/owner/semis/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = recipes(() => updateSemi(db, idOf(ctx), idArg(b.version), b));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'semi-update', target: String(idOf(ctx)), detail: r.before === r.after ? r.after : `${r.before} → ${r.after}` });
+    return { body: { ok: true, changed: !!r } };
+  });
+  route('POST', '/api/owner/semis/:id/archive', async (req, ctx) => {
+    const s = needOwner(req);
+    const { archived } = await readJson(req);
+    const r = recipes(() => archiveSemi(db, idOf(ctx), flag(archived)));
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: archived ? 'semi-archive' : 'semi-restore', target: String(idOf(ctx)), detail: r.name });
+    return { body: { ok: true } };
   });
   route('GET', '/api/owner/stamp-log', async (req) => {
     needOwner(req);

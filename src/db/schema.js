@@ -273,4 +273,71 @@ CREATE TABLE IF NOT EXISTS stock_alloc (
   batch_id  INTEGER NOT NULL REFERENCES stock_batches(id),
   qty_milli INTEGER NOT NULL
 );
+
+-- Напитки (SPEC 14.8г-б, часть 6б): позиции меню, размеры с ценой, состав, полуфабрикаты, добавки, история цен.
+CREATE TABLE IF NOT EXISTS menu_items (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT NOT NULL,
+  name_key   TEXT NOT NULL,
+  section    TEXT NOT NULL,                           -- coffee | noncoffee | signature
+  archived   INTEGER NOT NULL DEFAULT 0,
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS menu_sizes (
+  id        INTEGER PRIMARY KEY,
+  menu_id   INTEGER NOT NULL REFERENCES menu_items(id),
+  volume    INTEGER,                                  -- 300 | 400 | NULL («без объёма»)
+  price_kop INTEGER NOT NULL DEFAULT 0,
+  version   INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS semis (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL,
+  name_key    TEXT NOT NULL,
+  unit        TEXT NOT NULL,                          -- g | ml | pcs
+  yield_milli INTEGER NOT NULL,                       -- выход партии в тысячных единицы
+  archived    INTEGER NOT NULL DEFAULT 0,
+  version     INTEGER NOT NULL DEFAULT 1,
+  created_at  INTEGER NOT NULL
+);
+
+-- Состав размера (owner_kind = 'size') или полуфабриката (owner_kind = 'semi'); компонент — позиция склада или полуфабрикат.
+CREATE TABLE IF NOT EXISTS recipe_lines (
+  id         INTEGER PRIMARY KEY,
+  owner_kind TEXT NOT NULL,
+  owner_id   INTEGER NOT NULL,
+  comp_kind  TEXT NOT NULL,                           -- item | semi
+  comp_id    INTEGER NOT NULL,
+  qty_milli  INTEGER NOT NULL,
+  pos        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recipe_lines_owner ON recipe_lines(owner_kind, owner_id, pos);
+CREATE INDEX IF NOT EXISTS recipe_lines_comp ON recipe_lines(comp_kind, comp_id);
+
+CREATE TABLE IF NOT EXISTS modifiers (
+  id         INTEGER PRIMARY KEY,
+  menu_id    INTEGER NOT NULL REFERENCES menu_items(id),
+  name       TEXT NOT NULL,
+  kind       TEXT NOT NULL,                           -- swap | add
+  from_kind  TEXT,
+  from_id    INTEGER,
+  to_kind    TEXT NOT NULL,
+  to_id      INTEGER NOT NULL,
+  qty_milli  INTEGER,                                 -- для «добавить»
+  plus_kop   INTEGER NOT NULL DEFAULT 0,
+  archived   INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS price_history (
+  id       INTEGER PRIMARY KEY,
+  size_id  INTEGER NOT NULL REFERENCES menu_sizes(id),
+  old_kop  INTEGER NOT NULL,
+  new_kop  INTEGER NOT NULL,
+  owner_id INTEGER,
+  at       INTEGER NOT NULL
+);
 `;

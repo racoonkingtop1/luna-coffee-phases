@@ -193,7 +193,7 @@ function loginScreen(note) {
 // Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['stock', 'box', 'Склад']]],
-  ['Управление', [['game', 'moon', 'Игра']]],
+  ['Управление', [['menu', 'book', 'Меню и техкарты'], ['game', 'moon', 'Игра']]],
   ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
@@ -250,7 +250,7 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, more: pageMore, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, menu: pageMenu, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);

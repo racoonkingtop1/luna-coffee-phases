@@ -286,7 +286,7 @@
 .teamrow__act { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
 .overlay--center > .card { max-height: 100%; overflow-y: auto; box-sizing: border-box; }
 .overlay--center > .card.dlg--art { width: min(100%, 32rem); max-height: 100%; overflow: auto; }
-.overlay--center > .card.dlg--wide { width: min(100%, 48rem); }
+.overlay--center > .card.dlg--wide { width: min(100%, 48rem); max-width: 48rem; }
 .artpad { display: grid; gap: var(--sp-3); color: var(--chip-c); }
 .artpad__tools, .artpad__edit { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .artpad__tool { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-sm); padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
