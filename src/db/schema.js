@@ -260,6 +260,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   comment     TEXT,
   flag        TEXT,                                   -- price-jump
   reward_usage_id INTEGER,                            -- расход по награде (kind = usage)
+  production_id INTEGER,                              -- расход сырья партией (kind = prod)
   reverses_id INTEGER,
   reversed_by INTEGER,
   owner_id    INTEGER,
@@ -364,4 +365,61 @@ CREATE TABLE IF NOT EXISTS reward_usage (
   late_by       INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reward_usage_one ON reward_usage(reward_id, role);
+
+-- Инвентаризация (SPEC 14.8г-г, 6г1): документ и его строки; движения вида count лежат в stock_moves.
+CREATE TABLE IF NOT EXISTS inventories (
+  id        INTEGER PRIMARY KEY,
+  day       TEXT NOT NULL,
+  lines_n   INTEGER NOT NULL,
+  short_kop INTEGER NOT NULL DEFAULT 0,                 -- недостача, копейки
+  over_kop  INTEGER NOT NULL DEFAULT 0,                 -- излишек, копейки
+  owner_id  INTEGER,
+  at        INTEGER NOT NULL,
+  reversed  INTEGER NOT NULL DEFAULT 0,
+  key       TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS inventory_lines (
+  inventory_id INTEGER NOT NULL REFERENCES inventories(id),
+  item_id      INTEGER NOT NULL REFERENCES stock_items(id),
+  fact_milli   INTEGER NOT NULL,
+  book_milli   INTEGER NOT NULL,
+  diff_milli   INTEGER NOT NULL,
+  unit_micro   INTEGER NOT NULL DEFAULT 0,
+  value_kop    INTEGER NOT NULL DEFAULT 0,               -- со знаком: минус — недостача
+  move_id      INTEGER
+);
+
+-- «Производство» (SPEC 14.8г-г, 6г1): партия полуфабриката и его движения (остаток ведётся после первой партии).
+CREATE TABLE IF NOT EXISTS productions (
+  id        INTEGER PRIMARY KEY,
+  semi_id   INTEGER NOT NULL REFERENCES semis(id),
+  day       TEXT NOT NULL,
+  qty_milli INTEGER NOT NULL,
+  cost_kop  INTEGER,                                    -- пусто — не хватало цен
+  missing   TEXT,                                       -- названия позиций без цены, через « | »
+  comment   TEXT,
+  owner_id  INTEGER,
+  at        INTEGER NOT NULL,
+  reversed  INTEGER NOT NULL DEFAULT 0,
+  key       TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS semi_moves (
+  id            INTEGER PRIMARY KEY,
+  semi_id       INTEGER NOT NULL REFERENCES semis(id),
+  kind          TEXT NOT NULL,                          -- produce | usage | writeoff | reversal
+  day           TEXT NOT NULL,
+  qty_milli     INTEGER NOT NULL,                       -- со знаком
+  unit_micro    INTEGER NOT NULL DEFAULT 0,
+  cost_kop      INTEGER NOT NULL DEFAULT 0,
+  production_id INTEGER,
+  reward_usage_id INTEGER,
+  reason        TEXT,
+  comment       TEXT,
+  reverses_id   INTEGER,
+  reversed_by   INTEGER,
+  owner_id      INTEGER,
+  at            INTEGER NOT NULL,
+  key           TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS semi_moves_semi ON semi_moves(semi_id, day, id);
 `;

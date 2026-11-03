@@ -16,18 +16,18 @@ export const EXPIRY = { crit: 3, warn: 7 };       // дней до конца с
 export const DAYS = { crit: 3, warn: 7 };         // запас в днях
 
 const MICRO = 1_000_000n;
-const err = (code) => new Error(code);
+export const err = (code) => new Error(code);
 function kop(x, code = 'bad-price') {
   if (typeof x !== 'number' || !Number.isFinite(x)) throw err(code);
   const m = Math.round(x * 100);
   if (Math.abs(m - x * 100) > 1e-3 || m < 0 || m > LIMITS.priceMax) throw err(code);
   return m;
 }
-const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
-const dayNum = (s) => Math.floor(Date.parse(s + 'T00:00:00Z') / 86_400_000);
-const today = (db, now) => gameDay(now, clockAt(db, now));
-const checkKey = (key) => { if (key !== undefined && key !== null && !(typeof key === 'string' && key.length >= 8 && key.length <= 64)) throw err('bad-key'); };
-const text = (v, max, code) => { const s = String(v ?? '').trim(); if (s.length > max) throw err(code); return s; };
+export const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
+export const dayNum = (s) => Math.floor(Date.parse(s + 'T00:00:00Z') / 86_400_000);
+export const today = (db, now) => gameDay(now, clockAt(db, now));
+export const checkKey = (key) => { if (key !== undefined && key !== null && !(typeof key === 'string' && key.length >= 8 && key.length <= 64)) throw err('bad-key'); };
+export const text = (v, max, code) => { const s = String(v ?? '').trim(); if (s.length > max) throw err(code); return s; };
 
 // ── Поставщики ──────────────────────────────────────────────────────────
 
@@ -103,8 +103,8 @@ export function createItem(db, b, now) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(p.name, p.key, p.category, p.unit, p.pack, p.price, p.loss, p.min, p.supplier, p.shelf, p.week, now).lastInsertRowid);
 }
 
-const hasMoves = (db, id) => !!db.prepare('SELECT 1 FROM stock_moves WHERE item_id = ?').get(id);
-const balance = (db, id) => Number(db.prepare('SELECT COALESCE(SUM(qty_milli), 0) AS q FROM stock_moves WHERE item_id = ?').get(id).q);
+export const hasMoves = (db, id) => !!db.prepare('SELECT 1 FROM stock_moves WHERE item_id = ?').get(id);
+export const balance = (db, id) => Number(db.prepare('SELECT COALESCE(SUM(qty_milli), 0) AS q FROM stock_moves WHERE item_id = ?').get(id).q);
 
 /** Правка по версии. Возвращает { before, after } (записи позиции) или null, если ничего не изменилось. */
 export function updateItem(db, id, version, b) {
@@ -153,7 +153,7 @@ function replayAvg(db, id) {
   }
   return avg;
 }
-const refreshAvg = (db, id) => db.prepare('UPDATE stock_items SET avg_micro = ? WHERE id = ?').run(replayAvg(db, id), id);
+export const refreshAvg = (db, id) => db.prepare('UPDATE stock_items SET avg_micro = ? WHERE id = ?').run(replayAvg(db, id), id);
 
 /** Состояние позиции: уровень по остатку и запасу в днях, уровень по сроку годности. */
 export function itemState({ qty, min, weekNorm, nextExpiry }, todayIso) {
@@ -223,13 +223,13 @@ export function listDeliveries(db, { limit = 30, offset = 0 } = {}) {
 
 // ── Записи ──────────────────────────────────────────────────────────────
 
-function newBatch(db, { item, day, qty, expires }) {
+export function newBatch(db, { item, day, qty, expires }) {
   return Number(db.prepare('INSERT INTO stock_batches (item_id, day, qty_in, qty_left, expires) VALUES (?, ?, ?, ?, ?)').run(item, day, qty, qty, expires).lastInsertRowid);
 }
-const insertMove = (db, m) => Number(db.prepare(`INSERT INTO stock_moves (item_id, kind, day, qty_milli, unit_micro, cost_kop, batch_id, delivery_id, reason, comment, flag, reverses_id, owner_id, at, key)
+export const insertMove = (db, m) => Number(db.prepare(`INSERT INTO stock_moves (item_id, kind, day, qty_milli, unit_micro, cost_kop, batch_id, delivery_id, reason, comment, flag, reverses_id, owner_id, at, key)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(m.item, m.kind, m.day, m.qty, m.unit ?? 0, m.cost ?? 0, m.batch ?? null, m.delivery ?? null, m.reason ?? null, m.comment ?? null, m.flag ?? null, m.reverses ?? null, m.owner ?? null, m.at, m.key ?? null).lastInsertRowid);
 
-function liveItem(db, id) {
+export function liveItem(db, id) {
   if (!Number.isInteger(id)) throw err('bad-item');
   const row = db.prepare('SELECT * FROM stock_items WHERE id = ? AND archived = 0').get(id);
   if (!row) throw err('bad-item');
@@ -243,7 +243,7 @@ const expiresFor = (day, given, shelfDays) => {
   return shelfDays == null ? null : new Date((dayNum(day) + shelfDays) * 86_400_000).toISOString().slice(0, 10);
 };
 /** Цена за единицу (миллионные доли копейки) из цены упаковки в копейках. */
-const unitMicro = (packKop, packMilli) => mulDiv(BigInt(packKop) * MICRO, 1000, packMilli);
+export const unitMicro = (packKop, packMilli) => mulDiv(BigInt(packKop) * MICRO, 1000, packMilli);
 
 /**
  * Поставка. b: { date, supplierId, invoice, lines: [{ item, packs, price, expires }], key }.
@@ -314,7 +314,7 @@ export function openingBalance(db, b, { ownerId = null, now }) {
 }
 
 /** Снимает расход с выбранной партии, остальное — с самых старых; запись в stock_alloc нужна для сторно. Остаток вне партий остаётся минусом. */
-function consumeBatches(db, itemId, qty, moveId, chosen = null) {
+export function consumeBatches(db, itemId, qty, moveId, chosen = null) {
   let left = qty;
   const order = [...(chosen ? [chosen] : []), ...db.prepare('SELECT * FROM stock_batches WHERE item_id = ? AND qty_left > 0 AND id <> ? ORDER BY day, id').all(itemId, chosen ? chosen.id : 0)];
   for (const bt of order) {
@@ -331,13 +331,24 @@ function consumeBatches(db, itemId, qty, moveId, chosen = null) {
  * Зовётся внутри транзакции выдачи; key делает запись однократной. Остаток может уйти в минус.
  */
 export function usageMove(db, { item, qty, day, usageId, key, at }) {
-  const row = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(item);
-  let unit = Number(row.avg_micro);
-  if (unit === 0 && Number(row.pack_price) > 0) unit = unitMicro(row.pack_price, row.pack_milli);
-  const id = insertMove(db, { item, kind: 'usage', day, qty: -qty, unit, cost: mulDiv(qty, unit, 1_000_000_000), reason: 'reward', at, key });
+  const id = spend(db, { item, qty, day, kind: 'usage', reason: 'reward', key, at }).id;
   db.prepare('UPDATE stock_moves SET reward_usage_id = ? WHERE id = ?').run(usageId, id);
-  consumeBatches(db, item, qty, id);
   return id;
+}
+
+/** Цена единицы для расхода: средняя закупочная, иначе справочная цена упаковки; 0 — цены нет. */
+export function priceMicro(row) {
+  const avg = Number(row.avg_micro);
+  return avg > 0 ? avg : Number(row.pack_price) > 0 ? unitMicro(row.pack_price, row.pack_milli) : 0;
+}
+
+/** Расход со склада без блокировки: движение вида kind (минус), партии списываются с самых старых. Возвращает { id, unit, cost }. */
+export function spend(db, { item, qty, day, kind, reason, key = null, at }) {
+  const row = db.prepare('SELECT * FROM stock_items WHERE id = ?').get(item);
+  const unit = priceMicro(row), cost = mulDiv(qty, unit, 1_000_000_000);
+  const id = insertMove(db, { item, kind, day, qty: -qty, unit, cost, reason, at, key });
+  consumeBatches(db, item, qty, id);
+  return { id, unit, cost };
 }
 
 /** Списание. b: { item, qty (в базовой единице), reason, comment, batch, key }. Остаток может уйти в минус: negative = true. */
@@ -364,14 +375,13 @@ export function writeOff(db, b, { ownerId = null, now }) {
   });
 }
 
-function reverseOne(db, m, { why, ownerId, now }) {
+export function reverseOne(db, m, { why, ownerId, now }) {
   const day = today(db, now);
   const rid = insertMove(db, { item: m.item_id, kind: 'reversal', day, qty: -Number(m.qty_milli), unit: Number(m.unit_micro), cost: Number(m.cost_kop), batch: m.batch_id, delivery: m.delivery_id, reason: m.reason, comment: why || null, reverses: m.id, owner: ownerId, at: now });
   db.prepare('UPDATE stock_moves SET reversed_by = ? WHERE id = ?').run(rid, m.id);
-  if (m.kind === 'writeoff') {
-    for (const a of db.prepare('SELECT batch_id, qty_milli FROM stock_alloc WHERE move_id = ?').all(m.id)) {
-      db.prepare('UPDATE stock_batches SET qty_left = qty_left + ? WHERE id = ?').run(a.qty_milli, a.batch_id);
-    }
+  const alloc = db.prepare('SELECT batch_id, qty_milli FROM stock_alloc WHERE move_id = ?').all(m.id);
+  if (alloc.length) {
+    for (const a of alloc) db.prepare('UPDATE stock_batches SET qty_left = qty_left + ? WHERE id = ?').run(a.qty_milli, a.batch_id);
   } else if (m.batch_id != null) {
     db.prepare('UPDATE stock_batches SET qty_left = 0 WHERE id = ?').run(m.batch_id);
   }
@@ -389,6 +399,8 @@ export function reverseMove(db, { id, why }, { ownerId = null, now }) {
     if (m.kind === 'reversal' || m.reversed_by != null) throw err('not-reversible');
     if (m.kind === 'receipt') throw err('use-delivery');
     if (m.kind === 'usage') throw err('not-reversible');
+    if (m.kind === 'count') throw err('use-inventory');
+    if (m.kind === 'prod') throw err('use-production');
     const rid = reverseOne(db, m, { why: w, ownerId, now });
     return { id: rid, negative: balance(db, Number(m.item_id)) < 0, item: Number(m.item_id), kind: m.kind };
   });

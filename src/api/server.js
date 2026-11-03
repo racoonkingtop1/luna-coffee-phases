@@ -41,6 +41,8 @@ import {
   CATEGORIES, UNITS, REASONS, createSupplier, renameSupplier, archiveSupplier, listSuppliers, createItem, updateItem, archiveItem, listItems, itemDetail,
   listMoves, listDeliveries, stockSummary, receiveDelivery, openingBalance, writeOff, reverseMove, reverseDelivery,
 } from '../db/stock.js';
+import { previewInventory, applyInventory, reverseInventory, listInventories } from '../db/inventory.js';
+import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import {
   SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
   createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi,
@@ -594,8 +596,8 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
 
   // Склад (SPEC 14.8г-а)
-  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'in-recipes': 409 };
-  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}) });
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, changed: 409, 'in-recipes': 409 };
+  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}) });
   const stock = (fn) => {
     try { return fn(); } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -703,6 +705,55 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const item = q.has('item') ? Number(q.get('item')) : null, kind = q.get('kind'), limit = q.has('limit') ? Number(q.get('limit')) : 50, offset = q.has('offset') ? Number(q.get('offset')) : 0;
     if ((item !== null && !Number.isInteger(item)) || (kind !== null && kind !== 'writeoff') || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
     return { body: { items: listMoves(db, { item, kind, limit, offset }) } };
+  });
+  // Инвентаризация и «Производство» (SPEC 14.8г-г, часть 6г1)
+  route('GET', '/api/owner/stock/inventory', async (req) => {
+    needOwner(req);
+    return { body: { items: listInventories(db, { limit: 30 }) } };
+  });
+  route('POST', '/api/owner/stock/inventory/preview', async (req) => {
+    needOwner(req);
+    const b = await readJson(req);
+    return { body: stock(() => previewInventory(db, b, { now: now() })) };
+  });
+  route('POST', '/api/owner/stock/inventory', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => applyInventory(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'inventory-apply', target: String(r.id), detail: `позиций ${r.n}, с расхождением ${r.changed}, недостача ${r.short.toFixed(2)} ₽, излишек ${r.over.toFixed(2)} ₽` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/stock/inventory/:id/reverse', async (req, ctx) => {
+    const s = needOwner(req);
+    const { why } = await readJson(req);
+    const r = stock(() => reverseInventory(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'inventory-reverse', target: String(idOf(ctx)), detail: String(why ?? '').trim() || null });
+    return { body: { ok: true, negative: r.negative.length > 0 } };
+  });
+  route('GET', '/api/owner/stock/production', async (req) => {
+    needOwner(req);
+    return { body: { semis: listSemiStock(db), items: listProductions(db, { limit: 30 }), reasons: REASONS } };
+  });
+  route('POST', '/api/owner/stock/production', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => produce(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'production-add', target: String(r.id), detail: `полуфабрикат ${b.semi}, получено ${b.qty ?? 'по выходу'}${r.missing.length ? ', не хватает цен: ' + r.missing.join(', ') : ''}` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/stock/production/:id/reverse', async (req, ctx) => {
+    const s = needOwner(req);
+    const { why } = await readJson(req);
+    const r = stock(() => reverseProduction(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'production-reverse', target: String(idOf(ctx)), detail: String(why ?? '').trim() || null });
+    return { body: { ok: true, negative: r.negative } };
+  });
+  route('POST', '/api/owner/stock/semi-writeoff', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => writeOffSemi(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'semi-writeoff', target: String(b.semi), detail: `${b.qty}, ${b.reason}${r.negative ? ', остаток в минусе' : ''}` });
+    return { status: r.repeat ? 200 : 201, body: r };
   });
   // Напитки (SPEC 14.8г-б)
   const RECIPE_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'in-recipes': 409, 'size-exists': 409, 'has-archived': 409, cycle: 400, 'too-deep': 400, 'component-archived': 400 };

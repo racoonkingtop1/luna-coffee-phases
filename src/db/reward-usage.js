@@ -7,6 +7,7 @@ import { getSetting, setSetting, clockAt } from './params.js';
 import { gameDay } from '../game/day.js';
 import { sizeUsage } from './recipes.js';
 import { usageMove } from './stock.js';
+import { spendSemi } from './production.js';
 
 /** Виды наград, у которых владелец задаёт позицию учёта (совпадают с KINDS в rewards.js). */
 export const ACC_KINDS = ['card', 'full-moon', 'place'];
@@ -99,6 +100,7 @@ export function checkPick(db, text, { pick = null, skip = false } = {}) {
 
 function postMoves(db, { usageId, rewardId, role, u, portions, day, at }) {
   for (const r of u.rows) usageMove(db, { item: r.item, qty: r.qty * portions, day, usageId, key: `reward:${rewardId}:${role}:${r.item}`, at });
+  for (const r of u.semis) spendSemi(db, { semi: r.semi, qty: r.qty * portions, day, usageId, key: `reward:${rewardId}:${role}:semi${r.semi}`, at });
 }
 const totalOf = (u, portions) => (u.costKop === null ? null : u.costKop * portions);
 
@@ -117,7 +119,7 @@ export function applyUsage(db, reward, { pick = null, skip = false, now }) {
     } else if (!acc) reason = 'not-set';
     else { u = sizeUsage(db, acc); if (!u || u.kind !== p.role) { u = null; reason = 'not-set'; } }
     if (u && u.archived) reason = 'archived';
-    else if (u && !u.rows.length) reason = 'empty';
+    else if (u && !u.rows.length && !u.semis.length) reason = 'empty';
     const written = u && !reason;
     const id = Number(db.prepare(`INSERT INTO reward_usage (reward_id, role, state, skip_reason, size_id, item_name, volume, portions, unit_cost_kop, total_cost_kop, day, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(reward.id, p.role, written ? 'written' : 'skipped', reason, u?.sizeId ?? null, u?.name ?? null, u?.volume ?? null, p.portions,
@@ -136,7 +138,7 @@ export function writeLater(db, usageId, { sizeId, ownerId = null, now }) {
     if (row.state !== 'skipped') throw err('not-skipped');
     const u = Number.isInteger(sizeId) ? sizeUsage(db, sizeId) : null;
     if (!u || u.archived || u.kind !== row.role) throw err('bad-pick');
-    if (!u.rows.length) throw err('empty');
+    if (!u.rows.length && !u.semis.length) throw err('empty');
     db.prepare('UPDATE reward_usage SET state = ?, skip_reason = NULL, size_id = ?, item_name = ?, volume = ?, unit_cost_kop = ?, total_cost_kop = ?, late_at = ?, late_by = ? WHERE id = ?')
       .run('written', u.sizeId, u.name, u.volume, u.costKop, totalOf(u, Number(row.portions)), now, ownerId, usageId);
     postMoves(db, { usageId, rewardId: Number(row.reward_id), role: row.role, u, portions: Number(row.portions), day: row.day, at: now });

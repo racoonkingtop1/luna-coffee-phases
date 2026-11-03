@@ -212,18 +212,37 @@ export const menuItemDetail = oneItem;
 export function sizeUsage(db, sizeId) {
   const row = db.prepare('SELECT s.id, s.volume, m.name, m.kind, m.archived FROM menu_sizes s JOIN menu_items m ON m.id = s.menu_id WHERE s.id = ?').get(sizeId);
   if (!row) return null;
-  const calc = loadCalc(db), L = calc.lines('size:' + sizeId), acc = new Map();
-  const walk = (ownerKey, factor, stack) => {
-    for (const l of calc.owners.get(ownerKey) ?? []) {
-      if (l.kind === 'item') acc.set(l.ref, (acc.get(l.ref) ?? 0) + l.qty * factor * 100 / (100 - Number(calc.items.get(l.ref).loss_pct)));
-      else if (!stack.includes(l.ref)) walk('semi:' + l.ref, factor * l.qty / Number(calc.semis.get(l.ref).yield_milli), [...stack, l.ref]);
-    }
-  };
-  walk('size:' + sizeId, 1, []);
+  const calc = loadCalc(db), L = calc.lines('size:' + sizeId), ex = expand(db, calc, 'size:' + sizeId, 1);
   return {
     sizeId: Number(row.id), name: row.name, volume: row.volume == null ? null : Number(row.volume), kind: row.kind, archived: !!row.archived,
-    costKop: L.sum === null ? null : kopOf(L.sum), rows: [...acc].map(([item, q]) => ({ item, qty: Math.round(q) })).filter(x => x.qty > 0),
+    costKop: L.sum === null ? null : kopOf(L.sum), rows: ex.rows, semis: ex.semis,
   };
+}
+
+/** Полуфабрикаты, по которым уже была партия: у них ведётся остаток, и расход берётся с него, а не с сырья (SPEC 14.8г-г). */
+export const trackedSemis = (db) => new Set(db.prepare("SELECT DISTINCT semi_id FROM semi_moves WHERE kind = 'produce'").all().map(r => Number(r.semi_id)));
+
+/** Раскрытие состава до позиций склада: rows — сырьё (с потерями), semis — полуфабрикаты с остатком (в единице полуфабриката). Количества в тысячных. */
+function expand(db, calc, ownerKey, factor) {
+  const acc = new Map(), sem = new Map(), tracked = trackedSemis(db);
+  const walk = (key, f, stack) => {
+    for (const l of calc.owners.get(key) ?? []) {
+      if (l.kind === 'item') acc.set(l.ref, (acc.get(l.ref) ?? 0) + l.qty * f * 100 / (100 - Number(calc.items.get(l.ref).loss_pct)));
+      else if (tracked.has(l.ref)) sem.set(l.ref, (sem.get(l.ref) ?? 0) + l.qty * f);
+      else if (!stack.includes(l.ref)) walk('semi:' + l.ref, f * l.qty / Number(calc.semis.get(l.ref).yield_milli), [...stack, l.ref]);
+    }
+  };
+  walk(ownerKey, factor, []);
+  const fin = (m, k) => [...m].map(([ref, q]) => ({ [k]: ref, qty: Math.round(q) })).filter(x => x.qty > 0);
+  return { rows: fin(acc, 'item'), semis: fin(sem, 'semi') };
+}
+
+/** Что списать за партию полуфабриката на gotMilli готового: { name, unit, yield, rows, semis } или null (цены считает production.js). */
+export function productionUsage(db, semiId, gotMilli) {
+  const calc = loadCalc(db), s = calc.semis.get(semiId);
+  if (!s) return null;
+  const ex = expand(db, calc, 'semi:' + semiId, gotMilli / Number(s.yield_milli));
+  return { yield: Number(s.yield_milli), unit: s.unit, name: s.name, ...ex };
 }
 
 function semiJson(db, calc, r) {

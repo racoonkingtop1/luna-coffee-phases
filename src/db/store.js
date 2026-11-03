@@ -28,7 +28,7 @@ export function openDb(path = ':memory:') {
     ['seasons', 'winner_team', 'INTEGER'],
     ['rewards', 'code', 'TEXT'], ['rewards', 'text', 'TEXT'], ['rewards', 'expires_at', 'INTEGER'],
     ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
-    ['menu_items', 'kind', "TEXT NOT NULL DEFAULT 'drink'"], ['stock_moves', 'reward_usage_id', 'INTEGER'],
+    ['menu_items', 'kind', "TEXT NOT NULL DEFAULT 'drink'"], ['stock_moves', 'reward_usage_id', 'INTEGER'], ['stock_moves', 'production_id', 'INTEGER'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }

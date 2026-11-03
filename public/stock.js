@@ -1,13 +1,13 @@
 // Кабинет: «Склад» (SPEC 14.8г-а, часть 6а). Скрипт грузится после cabinet.js и пользуется его кирпичиками (h, btn, card, modal, api, toast…).
 'use strict';
 
-// Вкладки «Склада» в порядке холста; «Инвентаризация» и «Производство» придут со своими экранами
-const STOCK_TABS = [['rest', 'Остатки'], ['deliv', 'Поставки'], ['wo', 'Списание'], ['items', 'Позиции'], ['sup', 'Поставщики']];
+// Вкладки «Склада» в порядке холста
+const STOCK_TABS = [['rest', 'Остатки'], ['deliv', 'Поставки'], ['wo', 'Списание'], ['inv', 'Инвентаризация'], ['prod', 'Производство'], ['items', 'Позиции'], ['sup', 'Поставщики']];
 const UNIT = { g: 'г', ml: 'мл', pcs: 'шт' };
 const CAT = { liquid: 'Жидкости', food: 'Еда', household: 'Бытовое', other: 'Прочее' };
 const REASON = { defect: 'Брак', expired: 'Просрочка', tasting: 'Дегустация', treat: 'Угощение', reward: 'Награда игры', other: 'Другое' };
 const LEVEL = { ok: 'Нормально', warn: 'Внимание', crit: 'Критично', idle: 'Не расходуется' };
-const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи', usage: 'Расход по награде' };
+const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи', usage: 'Расход по награде', count: 'Инвентаризация', prod: 'Расход на партию' };
 
 Object.assign(ERR, {
   'name-taken': 'Такое название уже есть', 'bad-name': 'Название: от 2 до 60 знаков', 'bad-category': 'Выберите категорию', 'bad-unit': 'Выберите единицу',
@@ -19,10 +19,13 @@ Object.assign(ERR, {
   'bad-invoice': 'Номер накладной: до 40 знаков', 'bad-reason': 'Причина: до 80 знаков, для списания выберите причину из списка', 'comment-required': 'Для причины «Другое» напишите комментарий',
   'bad-comment': 'Комментарий: до 120 знаков', 'bad-batch': 'Партию можно выбрать только при списании «Просрочка»', 'has-moves': 'Начальный остаток можно ввести только до первого движения',
   'not-reversible': 'Эту запись отменить нельзя', 'use-delivery': 'Приход отменяется вместе со всей поставкой', 'bad-key': 'Не получилось отправить. Обновите страницу',
+  'use-inventory': 'Запись инвентаризации отменяется вместе со всем документом', 'use-production': 'Запись партии отменяется вместе со всей партией', 'bad-semi': 'Выберите полуфабрикат: у списания он должен вести остаток',
+  changed: 'Учёт изменился, пересчитайте расхождения',
 });
 Object.assign(ACTIONS, {
   'stock-item-create': 'Позиция склада добавлена', 'stock-item-update': 'Позиция склада изменена', 'stock-item-archive': 'Позиция склада в архиве', 'stock-item-restore': 'Позиция склада возвращена',
   'supplier-create': 'Поставщик добавлен', 'supplier-update': 'Поставщик изменён', 'stock-delivery': 'Поставка принята', 'stock-writeoff': 'Списание', 'stock-opening': 'Начальный остаток', 'stock-reverse': 'Запись склада отменена',
+  'inventory-apply': 'Инвентаризация применена', 'inventory-reverse': 'Инвентаризация отменена', 'production-add': 'Партия записана', 'production-reverse': 'Партия отменена', 'semi-writeoff': 'Списание полуфабриката',
 });
 
 const fmtNum = new Intl.NumberFormat('ru', { maximumFractionDigits: 3 });
@@ -59,7 +62,7 @@ async function pageStock(body, sub = 'rest', alive) {
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, STOCK_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('stock', id) }, t)));
   const panel = h('div', { class: 'stackc' });
   put(body, tabs, panel);
-  await ({ rest: tabRest, deliv: tabDeliveries, wo: tabWriteoffs, items: tabItems, sup: tabSuppliers }[tab])(panel, alive);
+  await ({ rest: tabRest, deliv: tabDeliveries, wo: tabWriteoffs, inv: tabInventory, prod: tabProduction, items: tabItems, sup: tabSuppliers }[tab])(panel, alive);
   const actions = [btn('Поставка', () => deliveryDialog(), 'primary', 'truck'), btn('Списание', () => writeoffDialog(), 'secondary', 'trash')];
   return { title: 'Склад', actions };
 }
@@ -370,4 +373,166 @@ function tabSuppliers(panel) {
         btn('Переименовать', () => rename(s), 'ghost', 'pencil'), btn(s.archived ? 'Вернуть' : 'В архив', () => archive(s), 'ghost', s.archived ? 'refresh' : 'trash'))))
       : empty('truck', 'Поставщиков пока нет', 'Добавьте тех, у кого покупаете: их можно выбрать в позиции и в накладной.'),
     h('p', { class: 't-small t-muted' }, 'Поставщик из архива не показывается в списках, но остаётся в старых накладных.'));
+}
+
+// ── Инвентаризация вслепую (SPEC 14.8г-г, 6г1) ──
+// Шаг 1: вводят факт, учёт скрыт. Шаг 2: «Показать расхождения» (ничего не пишет). Шаг 3: «Применить факт…» со словом подтверждения.
+const INV_DRAFT = 'luna.inv.draft';
+const readDraft = () => { try { return JSON.parse(localStorage.getItem(INV_DRAFT)) ?? {}; } catch { return {}; } };
+const saveDraft = (facts) => { try { Object.keys(facts).length ? localStorage.setItem(INV_DRAFT, JSON.stringify(facts)) : localStorage.removeItem(INV_DRAFT); } catch { /* черновик не обязателен */ } };
+const signed = (n, u) => `${n > 0 ? '+' : '−'}${qty(Math.abs(n), u)}`;
+
+async function tabInventory(panel) {
+  if (!stockData.items.length) { put(panel, emptyStock(), btn('Добавить позицию', () => itemDialog(null), 'primary', 'plus')); return; }
+  const facts = readDraft();                 // { id: 'текст поля' }
+  let shown = null, sendBtn = null;          // shown — результат расчёта: после него учёт виден, ввод закрыт
+  const area = h('div', { class: 'stackc' }), journal = h('div', {});
+  const date = h('input', { class: 'input', type: 'date', 'aria-label': 'Дата инвентаризации', max: new Date().toISOString().slice(0, 10) });
+  const lines = () => stockData.items.map(i => ({ item: i.id, fact: (facts[i.id] ?? '').trim() === '' ? null : Number(String(facts[i.id]).replace(',', '.')) })).filter(l => l.fact !== null);
+  const body = () => ({ date: date.value || undefined, lines: lines() });
+
+  const paint = () => {
+    const rows = filtered(), q = (id) => shown?.rows.find(r => r.item === id);
+    const counted = lines().length;
+    const send = sendBtn = btn('Показать расхождения', calc, 'primary', 'check', { disabled: !counted || !!shown });
+    const apply = shown && btn('Применить факт…', applyIt, 'primary', 'check');
+    const edit = shown && btn('Изменить факт', () => { shown = null; paint(); }, 'ghost');
+    put(area,
+      banner('info', 'info', shown ? 'Проверьте расхождения. После применения остаток станет равен факту. Позиции без факта не изменятся.' : 'Считайте «вслепую»: учётные остатки скрыты. Пустое поле — не считали, остаток не изменится; ноль — посчитали, ничего нет.'),
+      h('div', { class: 'fgrid' }, field('Дата', date, 'По умолчанию сегодня'), field('Поиск', searchBox())),
+      h('div', {}, chipsRow(paint)),
+      rows.length ? h('div', { class: 'tbl', style: '--cols:1.4fr 1.2fr 1fr 1.2fr' }, h('div', { class: 'tbl__head' }, ['Позиция', 'Факт', 'По учёту', 'Расхождение'].map(t => h('span', {}, t))),
+        rows.map(i => { const r = q(i.id); return h('div', { class: `tbl__row ${r?.big ? 'is-warn' : ''}` },
+          h('span', { 'data-l': 'Позиция' }, i.name, h('span', { class: 'muted' }, CAT[i.category])),
+          h('span', { 'data-l': 'Факт' }, h('span', { class: 'inunit' }, factInput(i), h('span', {}, UNIT[i.unit]))),
+          h('span', { 'data-l': 'По учёту' }, r ? qty(r.book, i.unit) : h('span', { class: 'muted' }, shown ? 'не считали' : 'скрыт')),
+          h('span', { 'data-l': 'Расхождение' }, !r ? h('span', { class: 'muted' }, shown ? 'не считали' : '—') : r.diff === 0 ? h('span', { class: 'muted' }, 'нет')
+            : h('span', {}, h('b', { style: `color:var(--${r.diff < 0 ? 'danger' : 'success'})` }, signed(r.diff, i.unit)), h('span', { class: 'muted' }, `${r.diff < 0 ? 'недостача' : 'излишек'} ${fmtRub.format(Math.abs(r.value))}${r.noPrice ? ' · цены нет' : ''}`)))); })) : empty('search', 'Ничего не нашли', 'Смените категорию или поисковую фразу.'),
+      shown && h('p', { class: 't-body' }, `Итого ${shown.net < 0 ? 'недостача' : 'излишек'} (сверх норматива потерь): `, h('b', {}, fmtRub.format(Math.abs(shown.net))), ` · посчитано позиций: ${shown.n}`),
+      h('div', { class: 'actions' }, shown ? [apply, edit] : [send], counted > 0 && !shown && btn('Очистить', () => { for (const k of Object.keys(facts)) delete facts[k]; saveDraft(facts); paint(); }, 'ghost')),
+      h('p', { class: 't-small t-muted' }, 'Расхождение оценено по закупочной цене без потерь. Недостача спишется с самых старых партий, излишек станет новой партией. Черновик хранится на этом устройстве.'));
+  };
+  function searchBox() {
+    const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Найти позицию', placeholder: 'Найти позицию', value: stockFind, maxlength: '60' });
+    let t = null; q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { stockFind = q.value.trim(); paint(); }, 250); });
+    return q;
+  }
+  function factInput(i) {
+    const inp = numInput(`Факт: ${i.name}`, facts[i.id] ?? '', { placeholder: 'не считали', disabled: !!shown });
+    inp.addEventListener('input', () => { facts[i.id] = inp.value; saveDraft(Object.fromEntries(Object.entries(facts).filter(([, v]) => String(v).trim() !== ''))); });
+    inp.addEventListener('input', () => { if (sendBtn) sendBtn.disabled = !lines().length; });   // без перерисовки: фокус остаётся в поле
+    return inp;
+  }
+  async function calc() {
+    const r = await api('POST', '/stock/inventory/preview', body());
+    if (r.status === 200) { shown = r.json; paint(); return; }
+    if (r.json.error === 'no-lines') { toast('Нечего применять: ни одной позиции не посчитано'); return; }
+    if (r.status === 0) { toast('Не удалось посчитать. Нет сети, повторите'); return; }
+    toast(errText(r.json));
+  }
+  async function applyIt() {
+    const ok = await confirmDialog({ title: 'Применить факт?', word: 'ПРИМЕНИТЬ', ok: 'Применить факт', danger: true,
+      text: `Остатки посчитанных позиций (${shown.n}) станут равны факту. Недостача сверх норматива потерь: ${fmtRub.format(shown.short)}. Излишек: ${fmtRub.format(shown.over)}. Итог: ${shown.net < 0 ? 'недостача' : 'излишек'} ${fmtRub.format(Math.abs(shown.net))}. Позиции без факта не изменятся.` });
+    if (!ok) return;
+    const expect = Object.fromEntries(shown.rows.map(r => [r.item, r.book]));
+    const r = await api('POST', '/stock/inventory', { ...body(), expect, key: invKey });
+    if (r.status === 200 || r.status === 201) {
+      for (const k of Object.keys(facts)) delete facts[k];
+      saveDraft(facts); invKey = newKey();
+      await route();
+      toast(`Инвентаризация записана: ${r.json.net < 0 ? 'недостача' : 'излишек'} ${fmtRub.format(Math.abs(r.json.net))}`, { label: 'Отменить', run: () => reverseInventoryDialog(r.json.id) });
+      return;
+    }
+    if (r.json?.error === 'changed') { shown = r.json.preview; paint(); toast('Пока вы считали, учёт изменился. Расхождения пересчитаны: проверьте и подтвердите ещё раз'); return; }
+    if (r.status === 0) { toast('Нет сети. Инвентаризация не записана: повтор безопасен'); return; }
+    if (r.json.error !== 'cancelled') toast(errText(r.json));
+  }
+  let invKey = newKey();
+  paint();
+  put(panel, area, journal);
+  const j = await api('GET', '/stock/inventory');
+  if (j.status === 200 && j.json.items.length) {
+    put(journal, h('h3', { class: 't-h3' }, 'Прошлые инвентаризации'), h('div', { class: 'tbl', style: '--cols:.8fr .6fr 1fr 1fr 1fr' }, h('div', { class: 'tbl__head' }, ['Дата', 'Позиций', 'Недостача', 'Излишек', ''].map(t => h('span', {}, t))),
+      j.json.items.map(i => h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Дата' }, dayText(i.day), i.login && h('span', { class: 'muted' }, i.login)), h('span', { 'data-l': 'Позиций' }, String(i.n)),
+        h('span', { 'data-l': 'Недостача' }, fmtRub.format(i.short)), h('span', { 'data-l': 'Излишек' }, fmtRub.format(i.over)),
+        i.reversed ? h('span', { class: 'badge badge--soft' }, 'отменена') : btn('Отменить', () => reverseInventoryDialog(i.id), 'ghost')))));
+  }
+}
+
+async function reverseInventoryDialog(id) {
+  const why = await askText({ title: 'Отменить инвентаризацию?', text: 'Все её записи будут погашены обратными: остатки вернутся к значениям до неё. Если после неё позиции расходовались, остаток может уйти в минус. Документ останется в журнале с пометкой «отменена».', label: 'Причина (по желанию)', ok: 'Отменить инвентаризацию', minLen: 0, maxLen: 80 });
+  if (why === undefined) return;
+  const r = await api('POST', `/stock/inventory/${id}/reverse`, { why });
+  if (r.status === 200) { toast(r.json.negative ? 'Инвентаризация отменена, у части позиций остаток в минусе' : 'Инвентаризация отменена'); route(); } else if (r.json.error !== 'cancelled') toast(errText(r.json));
+}
+
+// ── Производство: партия полуфабриката (SPEC 14.8г-г, 6г1) ──
+async function tabProduction(panel) {
+  const r = await api('GET', '/stock/production');
+  if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
+  const { semis, items } = r.json;
+  if (!semis.length) { put(panel, empty('box', 'Полуфабрикатов пока нет', 'Опишите сироп или заготовку в «Меню и техкарты → Техкарты → Полуфабрикаты»: состав и выход партии. Потом здесь можно записывать партии.')); return; }
+  const key = newKey();
+  const semi = select('Полуфабрикат', semis.map(s => [s.id, s.name]), semis[0].id);
+  const amount = numInput('Получено', ''), comment = h('input', { class: 'input', maxlength: '120', autocomplete: 'off', 'aria-label': 'Комментарий' });
+  const date = h('input', { class: 'input', type: 'date', 'aria-label': 'Дата партии', max: new Date().toISOString().slice(0, 10) });
+  const unitBox = h('span', {}), hintBox = h('span', { class: 'field__hint' }), msg = h('div', { role: 'alert' });
+  const cur = () => semis.find(s => s.id === Number(semi.value));
+  const sync = () => { const s = cur(); put(unitBox, UNIT[s.unit]); amount.placeholder = fmtNum.format(s.yield); put(hintBox, `Пусто — по выходу техкарты: ${fmtNum.format(s.yield)} ${UNIT[s.unit]}. Сырьё спишется пропорционально.`); };
+  semi.addEventListener('change', sync); sync();
+  const send = btn('Записать партию', async () => {
+    put(msg);
+    const s = cur(), n = toNum(amount);
+    send.disabled = true;
+    const res = await api('POST', '/stock/production', { semi: s.id, qty: n, date: date.value || undefined, comment: comment.value, key });
+    send.disabled = false;
+    if (res.status === 200 || res.status === 201) {
+      const w = [res.json.missing.length && `не хватает цен: ${res.json.missing.join(', ')}`, res.json.negative.length && `остаток в минусе: ${res.json.negative.join(', ')}`].filter(Boolean).join('; ');
+      await route();
+      toast(`Партия записана: ${s.name}${w ? '. Внимание: ' + w : ''}`, { label: 'Отменить', run: () => reverseProductionDialog(res.json.id) });
+      return;
+    }
+    if (res.status === 0) { put(msg, banner('offline', 'alert', 'Нет сети. Партия не отправлена. Нажмите «Записать партию» ещё раз: повтор безопасен')); return; }
+    if (res.json.error !== 'cancelled') put(msg, banner('error', 'alert', errText(res.json)));
+  }, 'primary', 'check');
+  put(panel,
+    card('Партия', h('div', { class: 'stackc' }, h('div', { class: 'fgrid' }, field('Полуфабрикат', semi), field('Получено', h('div', { class: 'inunit' }, amount, unitBox), null), field('Дата', date, 'По умолчанию сегодня'), field('Комментарий', comment, 'Необязательно')), hintBox, msg, h('div', { class: 'actions' }, send))),
+    h('h3', { class: 't-h3' }, 'Полуфабрикаты'),
+    h('div', { class: 'tbl', style: '--cols:1.4fr 1.2fr 1fr 1fr' }, h('div', { class: 'tbl__head' }, ['Название', 'Остаток', 'Цена единицы', ''].map(t => h('span', {}, t))),
+      semis.map(s => h('div', { class: `tbl__row ${s.tracked && s.qty < 0 ? 'is-crit' : ''}` }, h('span', { 'data-l': 'Название' }, s.name, h('span', { class: 'muted' }, `выход ${fmtNum.format(s.yield)} ${UNIT[s.unit]}`)),
+        h('span', { 'data-l': 'Остаток' }, s.tracked ? qty(s.qty, s.unit) : h('span', { class: 'muted' }, 'не ведётся: напитки берут сырьё')),
+        h('span', { 'data-l': 'Цена единицы' }, s.unitCost == null ? h('span', { class: 'muted' }, s.tracked ? 'не хватает цен' : '—') : `${fmtPrice.format(s.unitCost)} ₽/${UNIT[s.unit]}`),
+        s.tracked ? btn('Списать', () => semiWriteoffDialog(s), 'ghost', 'trash') : h('span', {})))),
+    items.length ? [h('h3', { class: 't-h3' }, 'Партии'), h('div', { class: 'tbl', style: '--cols:.8fr 1.4fr 1fr 1fr 1fr' }, h('div', { class: 'tbl__head' }, ['Дата', 'Полуфабрикат', 'Получено', 'Себестоимость', ''].map(t => h('span', {}, t))),
+      items.map(p => h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Дата' }, dayText(p.day), p.login && h('span', { class: 'muted' }, p.login)), h('span', { 'data-l': 'Полуфабрикат' }, p.name, p.comment && h('span', { class: 'muted' }, p.comment)),
+        h('span', { 'data-l': 'Получено' }, qty(p.qty, p.unit)), h('span', { 'data-l': 'Себестоимость' }, p.cost == null ? h('span', { class: 'muted' }, `не хватает цен: ${p.missing.join(', ')}`) : fmtRub.format(p.cost)),
+        p.reversed ? h('span', { class: 'badge badge--soft' }, 'отменена') : btn('Отменить', () => reverseProductionDialog(p.id), 'ghost')))),
+    ] : null,
+    h('p', { class: 't-small t-muted' }, 'После первой партии остаток полуфабриката ведётся, а напитки берут его с остатка, не трогая сырьё. До первой партии напитки раскрываются до сырья. Остаток может уйти в минус: так видно, что партию забыли записать.'));
+}
+
+async function reverseProductionDialog(id) {
+  const why = await askText({ title: 'Отменить партию?', text: 'Сырьё вернётся на склад, остаток полуфабриката уменьшится. Если он уже расходовался, остаток уйдёт в минус. Партия останется в журнале с пометкой «отменена».', label: 'Причина (по желанию)', ok: 'Отменить партию', minLen: 0, maxLen: 80 });
+  if (why === undefined) return;
+  const r = await api('POST', `/stock/production/${id}/reverse`, { why });
+  if (r.status === 200) { toast(r.json.negative ? 'Партия отменена, остаток полуфабриката в минусе' : 'Партия отменена'); route(); } else if (r.json.error !== 'cancelled') toast(errText(r.json));
+}
+
+async function semiWriteoffDialog(s) {
+  const key = newKey();
+  const res = await modal((c, close) => {
+    const amount = numInput('Количество', ''), reason = select('Причина', Object.entries(REASON), 'defect'), comment = h('input', { class: 'input', maxlength: '120', autocomplete: 'off', 'aria-label': 'Комментарий' });
+    const msg = h('div', { role: 'alert' });
+    const send = btn('Списать', async () => {
+      put(msg);
+      const r = await api('POST', '/stock/semi-writeoff', { semi: s.id, qty: toNum(amount), reason: reason.value, comment: comment.value, key });
+      if (r.status === 200 || r.status === 201) { close(r.json); return; }
+      if (r.status === 0) { put(msg, banner('offline', 'alert', 'Нет сети. Списание не отправлено. Нажмите «Списать» ещё раз: повтор безопасен')); return; }
+      if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', errText(r.json)));
+    }, 'primary', 'trash');
+    add(c, h('h3', { class: 't-h3' }, icon('trash', 'ic--sm'), ` Списание: ${s.name}`), h('div', { class: 'fgrid' }, field(`Количество, ${UNIT[s.unit]}`, amount, `Остаток ${qty(s.qty, s.unit)}`), field('Причина', reason), field('Комментарий', comment, 'Для «Другое» обязателен')),
+      msg, h('div', { class: 'actions' }, send, btn('Отмена', () => close(undefined), 'ghost')),
+      h('p', { class: 't-small t-muted' }, 'Стоимость списания — по цене последней партии. Остаток может уйти в минус.'));
+  });
+  if (res) { toast(res.negative ? `Списано: ${s.name}. Остаток в минусе` : `Списано: ${s.name}`); route(); }
 }
