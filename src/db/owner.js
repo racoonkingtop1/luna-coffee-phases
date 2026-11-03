@@ -4,6 +4,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { gameDay, gameDayStart, gameDayNumber } from '../game/day.js';
 import { seasonAt, pendingRequests } from './store.js';
+import { nickKey } from '../game/nick.js';
+import { getSetting, setSetting, tagEnabled, clockAt, setClock, getParams, MAX_K, MAX_SHIFT_HOUR } from './params.js';
 import { setBaristaBlocked, setDeviceBlocked, hashPin } from './auth.js';
 
 export const MIN_PASSWORD = 12;
@@ -128,21 +130,54 @@ export function changePassword(db, { ownerId, token, newPassword, now }) {
 
 // ── Настройки ───────────────────────────────────────────────────────────
 
-export function getSetting(db, key, fallback = null) {
-  const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
-  return r ? r.value : fallback;
+export { getSetting, setSetting, tagEnabled };
+
+/** Проверка и запись параметров игры. Возвращает { ok } или { ok:false, reason }. */
+export function saveParams(db, { k, shiftHour, offsetMin, ownerId, now }) {
+  if (!Number.isInteger(k) || k < 0 || k > MAX_K) return { ok: false, reason: 'bad-k' };
+  if (!Number.isInteger(shiftHour) || shiftHour < 0 || shiftHour > MAX_SHIFT_HOUR) return { ok: false, reason: 'bad-hour' };
+  if (!Number.isInteger(offsetMin) || offsetMin % 15 !== 0 || offsetMin < -720 || offsetMin > 840) return { ok: false, reason: 'bad-zone' };
+  const before = getParams(db, now);
+  if (k !== before.k) {
+    setSetting(db, 'k_per_day', k);
+    audit(db, { now, ownerId, action: 'param-k', detail: `${before.k} → ${k}` });
+  }
+  const c = setClock(db, { offsetMin, shiftHour, now });
+  if (c.changed) audit(db, { now, ownerId, action: 'param-clock', detail: `UTC${offsetMin >= 0 ? '+' : '−'}${Math.abs(offsetMin) / 60}, смена ${String(shiftHour).padStart(2, '0')}:00` });
+  else if (before.pending) audit(db, { now, ownerId, action: 'param-clock-cancel' });
+  return { ok: true };
 }
-export function setSetting(db, key, value) {
-  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, String(value));
+
+// ── Журнал штампов (SPEC 14.8, только владелец) ─────────────────────────
+
+/** Период по игровым дням: today | yesterday | week (7 дней, включая сегодня). Типы: confirmed | rejected. */
+export function stampLog(db, { period = 'today', kinds = [], q = '', limit = 30, offset = 0, now }) {
+  const clock = clockAt(db, now);
+  const n = gameDayNumber(now, clock);
+  const [fromN, toN] = period === 'yesterday' ? [n - 1, n] : period === 'week' ? [n - 6, n + 1] : [n, n + 1];
+  const from = gameDayStart(fromN, clock), to = gameDayStart(toN, clock);
+  const status = kinds.length ? kinds.map(k => (k === 'rejected' ? 'rejected' : 'confirmed')) : ['confirmed', 'rejected'];
+  const marks = [...new Set(status)].map(() => '?').join(',');
+  const args = [...new Set(status), from, to, ...(q ? [like(nickKey(q))] : [])];
+  const where = `r.status IN (${marks}) AND r.decided_at >= ? AND r.decided_at < ?${q ? " AND COALESCE(p.nick_key, p.nick) LIKE ? ESCAPE '\\'" : ''}`;
+  const base = `FROM stamp_requests r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.decided_by LEFT JOIN stamps s ON s.request_id = r.id WHERE ${where}`;
+  const total = Number(db.prepare(`SELECT COUNT(*) AS n ${base}`).get(...args).n);
+  const items = db.prepare(`SELECT r.id, r.status, r.decided_at AS at, r.reject_reason AS reason, p.nick, b.name AS barista, s.visit ${base}
+    ORDER BY r.decided_at DESC, r.id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset)
+    .map(r => ({ id: Number(r.id), kind: r.status, at: Number(r.at), nick: r.nick, barista: r.barista, reason: r.status === 'rejected' ? r.reason : null, visit: r.visit == null ? null : !!r.visit }));
+  const by = db.prepare(`SELECT b.name AS name, COUNT(*) AS n FROM stamp_requests r JOIN players p ON p.id = r.player_id LEFT JOIN baristas b ON b.id = r.decided_by
+    WHERE r.status = 'confirmed' AND r.decided_at >= ? AND r.decided_at < ? GROUP BY b.id ORDER BY n DESC`).all(from, to)
+    .map(r => ({ name: r.name ?? '—', count: Number(r.n) }));
+  return { total, items, confirmed: by.reduce((a, x) => a + x.count, 0), byBarista: by };
 }
-export const tagEnabled = (db) => getSetting(db, 'tag_enabled', '1') === '1';
 
 // ── Обзор ───────────────────────────────────────────────────────────────
 
 export function overview(db, now) {
-  const today = gameDay(now), weekFrom = gameDay(now - 6 * 86_400_000), activeFrom = gameDay(now - 13 * 86_400_000);
+  const clock = clockAt(db, now);
+  const today = gameDay(now, clock), weekFrom = gameDay(now - 6 * 86_400_000, clock), activeFrom = gameDay(now - 13 * 86_400_000, clock);
   const n = (sql, ...a) => Number(db.prepare(sql).get(...a).n);
-  const dayStart = gameDayStart(gameDayNumber(now));
+  const dayStart = gameDayStart(gameDayNumber(now, clock), clock);
   const last = db.prepare('SELECT MAX(seen_at) AS m FROM tag_links').get().m;
   const { state, season } = seasonAt(db, now);
   return {
@@ -164,8 +199,8 @@ const like = (q) => '%' + String(q).replace(/[\\%_]/g, c => '\\' + c) + '%';
 export function listPlayers(db, { q = '', limit = 30, offset = 0, now }) {
   const { season } = seasonAt(db, now);
   const sid = season ? Number(season.id) : -1;
-  const where = q ? "WHERE p.nick LIKE ? ESCAPE '\\'" : '';
-  const args = q ? [like(q)] : [];
+  const where = q ? "WHERE COALESCE(p.nick_key, p.nick) LIKE ? ESCAPE '\\'" : '';
+  const args = q ? [like(nickKey(q))] : [];
   const total = Number(db.prepare(`SELECT COUNT(*) AS n FROM players p ${where}`).get(...args).n);
   const rows = db.prepare(`SELECT p.id, p.nick, p.hidden, p.blocked, p.block_reason, p.nick_reset, p.created_at,
       (SELECT COUNT(*) FROM visits v WHERE v.player_id = p.id AND v.season_id = ?) AS visits,
@@ -259,7 +294,9 @@ export function setDeviceDisabled(db, { id, disabled, ownerId, now }) {
 
 export function seasonsInfo(db, now) {
   const { state } = seasonAt(db, now);
-  const list = db.prepare('SELECT id, starts_at, ends_at, paused FROM seasons ORDER BY starts_at DESC LIMIT 10').all()
-    .map(s => ({ id: Number(s.id), startsAt: Number(s.starts_at), endsAt: Number(s.ends_at), paused: !!s.paused }));
+  const list = db.prepare('SELECT id, starts_at, ends_at, paused, gap_after_days FROM seasons ORDER BY starts_at DESC LIMIT 10').all()
+    .map(s => ({ id: Number(s.id), startsAt: Number(s.starts_at), endsAt: Number(s.ends_at), paused: !!s.paused, gapAfterDays: Number(s.gap_after_days),
+      pauseFrom: s.paused ? Number(db.prepare('SELECT from_at FROM season_pauses WHERE season_id = ? AND to_at IS NULL').get(s.id)?.from_at ?? 0) || null : null,
+      pausedDays: Number(db.prepare('SELECT COALESCE(SUM(shift_days), 0) AS n FROM season_pauses WHERE season_id = ?').get(s.id).n) }));
   return { state, seasons: list };
 }

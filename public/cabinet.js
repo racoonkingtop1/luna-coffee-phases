@@ -46,13 +46,19 @@ const fmtDT = new Intl.DateTimeFormat('ru', { timeZone: TZ, day: '2-digit', mont
 const fmtD = new Intl.DateTimeFormat('ru', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' });
 const dt = (ms) => fmtDT.format(ms);
 const mmss = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
-// Игровой день начинается в 04:00 по Екатеринбургу (UTC+5): дата из поля ввода → момент начала дня.
-const dayStartOf = (iso, shift = 0) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d + shift, 4, 0) - 5 * 3_600_000; };
+// Игровой день: дата из поля ввода → момент начала дня по часам кофейни (смена дня и пояс из «Параметров»).
+const dayStartOf = (iso, shift, clock) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d + shift, clock.shiftHour, 0) - clock.offsetMin * 60_000; };
+// Обратно: момент → дата игрового дня «ГГГГ-ММ-ДД».
+const isoOfDay = (ms, clock) => new Date(ms + clock.offsetMin * 60_000 - clock.shiftHour * 3_600_000).toISOString().slice(0, 10);
+const ZONES = [[120, 'Калининград'], [180, 'Москва'], [240, 'Самара'], [300, 'Екатеринбург'], [360, 'Омск'], [420, 'Красноярск'], [480, 'Иркутск'], [540, 'Якутск'], [600, 'Владивосток'], [660, 'Магадан'], [720, 'Камчатка']];
+const zoneName = (m) => { const z = ZONES.find(x => x[0] === m); return `${z ? z[1] + ', ' : ''}UTC${m < 0 ? '−' : '+'}${Math.abs(m) / 60}`; };
+const hh = (n) => String(n).padStart(2, '0') + ':00';
 
 const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
   'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
-  'season-overlap': 'Даты сезонов не должны пересекаться', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+  'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
+  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
 const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
 
@@ -60,7 +66,8 @@ const ACTIONS = {
   login: 'Вход', logout: 'Выход', 'logout-all': 'Выход на всех устройствах', 'password-change': 'Смена пароля', 'nick-hide': 'Ник скрыт', 'nick-show': 'Ник показан', 'nick-reset': 'Ник сброшен',
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
-  'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
+  'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
+  'param-k': 'Изменён K (наград в день)', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -277,13 +284,13 @@ async function pageOverview(body) {
 }
 
 // ── Игра ──
-const GAME_TABS = [['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК']];
+const GAME_TABS = [['params', 'Параметры'], ['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
 async function pageGame(body, sub = 'players', alive) {
   const tab = GAME_TABS.some(t => t[0] === sub) ? sub : 'players';
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, GAME_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
   const panel = h('div', { class: 'stackc' });
   put(body, tabs, panel);
-  await ({ players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost }[tab])(panel, alive);
+  await ({ params: tabParams, players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost, stamps: tabStamps }[tab])(panel, alive);
   return { title: 'Игра' };
 }
 
@@ -371,34 +378,142 @@ async function tabStand(panel) {
     card('Устройства «Стойки»', table('1.6fr 1fr 1fr', ['Устройство', 'Статус', ''], dRows, 'Устройств пока нет')));
 }
 
-async function tabSeason(panel) {
-  const r = await api('GET', '/seasons');
+// Параметры игры: K, час смены игрового дня, часовой пояс, метка (SPEC 14.4, 14.5).
+async function tabParams(panel) {
+  const r = await api('GET', '/params');
   if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
-  const { state, seasons } = r.json;
-  const today = new Date().toISOString().slice(0, 10);
-  const from = h('input', { class: 'input', type: 'date', value: today, 'aria-label': 'Первый день' });
-  const to = h('input', { class: 'input', type: 'date', 'aria-label': 'Последний день' });
+  const p = r.json;
+  const k = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', max: '200', step: '1', value: String(p.k), 'aria-label': 'Наград в день, K' });
+  const hour = h('select', { class: 'input', 'aria-label': 'Смена игрового дня' }, [0, 1, 2, 3, 4, 5, 6].map(n => h('option', { value: String(n), selected: n === p.shiftHour }, hh(n))));
+  const zones = ZONES.some(z => z[0] === p.offsetMin) ? ZONES : [...ZONES, [p.offsetMin, '']];
+  const zone = h('select', { class: 'input', 'aria-label': 'Часовой пояс' }, zones.map(([m]) => h('option', { value: String(m), selected: m === p.offsetMin }, zoneName(m))));
   const msg = h('div', { role: 'alert' });
+  const save = btn('Сохранить', async () => {
+    const body = { k: Number(k.value), shiftHour: Number(hour.value), offsetMin: Number(zone.value) };
+    if (k.value.trim() === '' || !Number.isInteger(body.k) || body.k < 0 || body.k > 200) { put(msg, banner('warning', 'alert', errText({ error: 'bad-k' }))); return; }
+    const clockChanged = body.shiftHour !== p.shiftHour || body.offsetMin !== p.offsetMin;
+    if (clockChanged && !(await confirmDialog({ title: 'Изменить игровой день?', text: `Новые значения: смена в ${hh(body.shiftHour)}, ${zoneName(body.offsetMin)}. Они вступят в силу с ближайшей границы игрового дня. Уже засчитанные визиты не пересчитываются.`, ok: 'Изменить' }))) return;
+    const x = await api('POST', '/params', body);
+    if (x.status === 200) { toast('Параметры сохранены'); route(); } else if (x.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(x.json)));
+  }, 'primary', 'check');
+  async function tag(on) {
+    if (!on && !(await confirmDialog({ title: 'Выключить метку?', text: 'Гости увидят «Метка сейчас недоступна», визиты и штампы по метке не засчитываются. Включить обратно можно в любой момент.', ok: 'Выключить', danger: true }))) return;
+    const x = await api('POST', '/tag', { enabled: on });
+    if (x.status === 200) { toast(on ? 'Метка включена' : 'Метка выключена'); route(); } else toast(errText(x.json));
+  }
+  put(panel,
+    p.pending && banner('info', 'clock', `Смена вступит в силу ${dt(p.pending.from)}: ${hh(p.pending.shiftHour)}, ${zoneName(p.pending.offsetMin)}. Пока действуют прежние значения.`),
+    p.k < p.issuedToday && banner('offline', 'alert', `Сегодня выдано ${p.issuedToday}, а K = ${p.k}. Новые заявки на награды сегодня не принимаются до завтра, выданное остаётся`),
+    h('div', { class: 'split2 split2--even' },
+      card('Лимит и игровой день', h('div', { class: 'stackc' },
+        field('Наград в день, K', k, '0–200. Все виды наград вместе. Пока только хранится: выдача наград появится позже'),
+        h('div', { class: 'fgrid' }, field('Смена игрового дня', hour, 'Визит до этого часа считается вчерашним'), field('Часовой пояс', zone)),
+        h('p', { class: 't-small t-muted' }, 'Смена часа или пояса действует с ближайшей границы игрового дня. Уже засчитанные визиты не пересчитываются.'),
+        msg, h('div', { class: 'actions' }, save))),
+      card('Метка', h('div', { class: 'stackc' },
+        h('div', { class: 'sp-between' }, lvl(p.tagEnabled ? 'ok' : 'crit', p.tagEnabled ? 'Принимает касания' : 'Выключена')),
+        h('p', { class: 't-small t-muted' }, 'Выключение просит подтверждения. Гости увидят «Метка сейчас недоступна».'),
+        btn(p.tagEnabled ? 'Выключить метку…' : 'Включить метку', () => tag(!p.tagEnabled), p.tagEnabled ? 'secondary' : 'primary', 'lock')))));
+}
+
+// Журнал штампов: подтверждения и отклонения; причину отклонения видит только владелец.
+const REJECT_TEXT = { unpaid: 'не оплачено', 'wrong-guest': 'не тот гость', 'multi-profile': 'несколько профилей', other: 'другое' };
+const stampFilter = { period: 'today', kinds: new Set(), q: '' };
+async function tabStamps(panel) {
+  const list = h('div', {});
+  const PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя']];
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, t]) => h('button', { type: 'button', 'aria-pressed': String(stampFilter.period === id), onclick: () => { stampFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, t)));
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Тип' }, [['confirmed', 'Подтверждение'], ['rejected', 'Отклонение']].map(([id, t]) => h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(stampFilter.kinds.has(id)), onclick: (e) => { const b = e.currentTarget; if (stampFilter.kinds.has(id)) stampFilter.kinds.delete(id); else stampFilter.kinds.add(id); b.setAttribute('aria-pressed', String(stampFilter.kinds.has(id))); load(0); } }, t)));
+  const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Поиск по нику', placeholder: 'Ник', value: stampFilter.q, maxlength: '40' });
+  let t = null;
+  q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { stampFilter.q = q.value.trim(); load(0); }, 250); });
+  put(panel, h('div', { class: 'filterbar' }, seg, chips, field('Поиск', q)), list);
+  async function load(offset) {
+    const qs = `period=${stampFilter.period}&kinds=${[...stampFilter.kinds].join(',')}&q=${encodeURIComponent(stampFilter.q)}&limit=30&offset=${offset}`;
+    const r = await api('GET', '/stamp-log?' + qs);
+    if (r.status !== 200) { put(list, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => load(offset), 'primary', 'refresh')); return; }
+    const { items, total, confirmed, byBarista } = r.json;
+    if (!items.length) { put(list, empty('log', 'Штампов за этот период нет', 'Смените период или сбросьте фильтры.')); return; }
+    const rows = items.map(i => h('div', { class: 'tbl__row' },
+      h('span', { 'data-l': 'Время' }, dt(i.at)), h('span', { 'data-l': 'Игрок', class: 'nick' }, i.nick),
+      h('span', { 'data-l': 'Источник' }, i.kind === 'rejected' ? `отклонено: ${REJECT_TEXT[i.reason] ?? 'другое'}` : 'подтверждение'),
+      h('span', { 'data-l': 'Штампы', class: 'r' }, i.kind === 'rejected' ? '—' : '+1'),
+      h('span', { 'data-l': 'Бариста' }, i.barista ?? '—'),
+      h('span', { 'data-l': 'Визит', class: 'r' }, i.visit == null ? '—' : i.visit ? 'да' : 'нет')));
+    const more = [];
+    if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
+    if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
+    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.3fr 1.6fr .6fr 1fr .6fr' }, h('div', { class: 'tbl__head' }, ['Время', 'Игрок', 'Источник', 'Штампы', 'Бариста', 'Визит'].map((x, n) => h('span', { class: n === 3 || n === 5 ? 'r' : '' }, x))), rows),
+      h('p', { class: 't-small t-muted' }, `Подтверждено за период: ${confirmed}`, byBarista.length ? ` · ${byBarista.map(b => `${b.name} ${b.count}`).join(' · ')}` : ''),
+      h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + items.length} из ${total}`), h('span', { class: 'actions' }, more)),
+      h('p', { class: 't-small t-muted' }, 'Колонка «Визит»: да, если штамп стал первым за игровой день. Причину отклонения видите только вы, гость её не видит.'));
+  }
+  await load(0);
+}
+
+// Форма сезона: дни включительно, интервал после сезона; используется для нового и для ещё не начатого сезона.
+function seasonFields(clock, s) {
+  const from = h('input', { class: 'input', type: 'date', value: s ? isoOfDay(s.startsAt, clock) : isoOfDay(Date.now(), clock), 'aria-label': 'Первый день' });
+  const to = h('input', { class: 'input', type: 'date', value: s ? isoOfDay(s.endsAt - 1, clock) : '', 'aria-label': 'Последний день' });
+  const gap = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', max: '60', step: '1', value: String(s?.gapAfterDays ?? 3), 'aria-label': 'Интервал после сезона' });
+  const el = h('div', { class: 'stackc' },
+    h('div', { class: 'fgrid' }, field('Первый день', from, `Игровой день меняется в ${hh(clock.shiftHour)}`), field('Последний день', to, 'Включительно')),
+    field('Интервал после сезона, дней', gap, '0–60. Следующий сезон не начнётся раньше конца этого плюс интервал'));
+  const values = () => {
+    if (!from.value || !to.value) return { error: 'Укажите оба дня' };
+    const g = Number(gap.value);
+    if (gap.value.trim() === '' || !Number.isInteger(g) || g < 0 || g > 60) return { error: errText({ error: 'bad-gap' }) };
+    return { startsAt: dayStartOf(from.value, 0, clock), endsAt: dayStartOf(to.value, 1, clock), gapAfterDays: g };
+  };
+  return { el, values };
+}
+
+async function tabSeason(panel) {
+  const [r, pr] = await Promise.all([api('GET', '/seasons'), api('GET', '/params')]);
+  if (r.status !== 200 || pr.status !== 200) { put(panel, banner('warning', 'alert', errText((r.status !== 200 ? r : pr).json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
+  const { state, seasons } = r.json;
+  const clock = { offsetMin: pr.json.offsetMin, shiftHour: pr.json.shiftHour };
+  const msg = h('div', { role: 'alert' });
+  const form = seasonFields(clock, null);
   const create = btn('Запустить сезон', async () => {
-    if (!from.value || !to.value) { put(msg, banner('warning', 'alert', 'Укажите оба дня')); return; }
-    const x = await api('POST', '/seasons', { startsAt: dayStartOf(from.value), endsAt: dayStartOf(to.value, 1) });
+    const v = form.values();
+    if (v.error) { put(msg, banner('warning', 'alert', v.error)); return; }
+    const x = await api('POST', '/seasons', v);
     if (x.status === 201) { toast('Сезон добавлен'); route(); } else put(msg, banner('warning', 'alert', errText(x.json)));
   }, 'primary', 'moon');
   const range = (s) => `${fmtD.format(s.startsAt)} — ${fmtD.format(s.endsAt - 1)}`;
   const label = { running: 'Идёт', paused: 'На паузе', between: 'Между сезонами', none: 'Не запущен' }[state];
   const now = Date.now();
+  const pausedNow = seasons.find(s => s.paused);
+  const edit = async (s) => {
+    await modal((c, close) => {
+      const f = seasonFields(clock, s), m = h('div', { role: 'alert' });
+      add(c, h('h3', { class: 't-h3' }, `Сезон ${s.id}`), f.el, m, h('div', { class: 'actions' },
+        btn('Сохранить', async () => {
+          const v = f.values();
+          if (v.error) { put(m, banner('warning', 'alert', v.error)); return; }
+          const x = await api('POST', `/seasons/${s.id}`, v);
+          if (x.status === 200) { close(true); toast('Сезон изменён'); route(); } else if (x.json.error !== 'cancelled') put(m, banner('warning', 'alert', errText(x.json)));
+        }, 'primary', 'check'), btn('Отмена', () => close(false), 'ghost')));
+    });
+  };
+  const pause = async (s, paused) => {
+    if (paused && !(await confirmDialog({ title: `Приостановить сезон ${s.id}?`, text: 'Заявки на штампы не создаются, визиты не засчитываются. Дни паузы не входят в длину сезона: конец сезона и следующие сезоны сдвинутся на целые сутки паузы (начатые сутки считаются). Снять паузу можете только вы.', ok: 'Приостановить', danger: true }))) return;
+    const x = await api('POST', `/seasons/${s.id}/pause`, { paused });
+    if (x.status === 200) { toast(paused ? 'Сезон на паузе' : `Пауза снята. Окончание сдвинулось на ${x.json.shiftDays} дн.`); route(); } else if (x.json.error !== 'cancelled') toast(errText(x.json));
+  };
   const rows = seasons.map(s => {
-    const cur = s.startsAt <= now && s.endsAt > now;
-    return h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Сезон' }, `Сезон ${s.id}`, h('span', { class: 'muted' }, range(s))),
+    const cur = s.startsAt <= now && (s.endsAt > now || s.paused);
+    return h('div', { class: 'tbl__row' },
+      h('span', { 'data-l': 'Сезон' }, `Сезон ${s.id}`, h('span', { class: 'muted' }, range(s), s.gapAfterDays ? ` · интервал ${s.gapAfterDays} дн.` : '', s.pausedDays ? ` · пауза ${s.pausedDays} дн.` : '')),
       h('span', { 'data-l': 'Статус' }, cur ? (s.paused ? h('span', { class: 'badge badge--danger' }, 'на паузе') : h('span', { class: 'badge badge--success' }, 'идёт')) : s.startsAt > now ? h('span', { class: 'badge badge--soft' }, 'скоро') : h('span', { class: 'badge badge--soft' }, 'закончился')),
-      h('span', { 'data-l': '', class: 'act' }, cur && (s.paused ? btn('Продолжить', async () => { const x = await api('POST', `/seasons/${s.id}/pause`, { paused: false }); if (x.status === 200) { toast('Пауза снята'); route(); } else toast(errText(x.json)); }, 'primary')
-        : btn('Пауза…', async () => { if (await confirmDialog({ title: 'Поставить сезон на паузу?', text: 'Заявки на штампы не создаются, визиты не засчитываются. Снять паузу можете только вы.', ok: 'Поставить на паузу', danger: true })) { const x = await api('POST', `/seasons/${s.id}/pause`, { paused: true }); if (x.status === 200) { toast('Сезон на паузе'); route(); } else toast(errText(x.json)); } }, 'secondary'))));
+      h('span', { 'data-l': '', class: 'act' }, cur ? (s.paused ? btn('Продолжить', () => pause(s, false), 'primary') : btn('Пауза…', () => pause(s, true), 'secondary')) : s.startsAt > now && btn('Изменить', () => edit(s), 'secondary')));
   });
-  put(panel, 
-    state === 'paused' && banner('offline', 'alert', 'Сезон на паузе: заявки на штампы не создаются, визиты не засчитываются'),
+  put(panel,
+    state === 'paused' && banner('offline', 'alert', `Сезон на паузе: заявки на штампы не создаются, визиты не засчитываются.${pausedNow?.pauseFrom ? ` Пауза с ${dt(pausedNow.pauseFrom)}.` : ''} Дни паузы сдвинут окончание и следующие сезоны`),
     card('Состояние', h('div', { class: 'sp-between' }, lvl(state === 'running' ? 'ok' : state === 'paused' ? 'crit' : 'few', label))),
-    seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:1.6fr 1fr 1.4fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', 'Запустите первый: укажите первый и последний день.'),
-    card('Новый сезон', h('div', { class: 'stackc' }, h('div', { class: 'fgrid' }, field('Первый день', from, 'Игровой день меняется в 04:00'), field('Последний день', to, 'Включительно')), msg, create)));
+    seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:2fr 1fr 1.2fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', 'Запустите первый: укажите первый и последний день.'),
+    card('Новый сезон', h('div', { class: 'stackc' }, form.el, msg, create)));
 }
 
 async function tabPost(panel) {

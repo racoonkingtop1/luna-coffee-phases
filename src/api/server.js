@@ -5,19 +5,22 @@
 //           GET /api/stand/requests, POST /api/stand/requests/:id/confirm|reject
 // Владелец: POST /api/owner/login (дальше Bearer-сессия), /reauth, /logout, /logout-all, /password, /tag, GET /me, /overview, /audit,
 //           игроки /players[/:id/hide|reset-nick|block], «Стойка» /stand, /pairing-code, /baristas[/:id/disable|unlock|pin], /devices/:id/disable,
-//           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id/pause
+//           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id (правка не начатого), POST /seasons/:id/pause,
+//           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=]
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import {
-  addSeason, createPlayer, playerByToken, playerState, deletePlayer,
+  addSeason, updateSeason, createPlayer, playerByToken, playerState, deletePlayer,
   createStampRequest, latestRequest, pendingRequests, confirmRequest, rejectRequest, REJECT_REASONS,
   cancelRequest, recoverPlayer, setRecoveryHash, updateProfile, ratingFor, weekPost, AVATARS, setSeasonPaused,
 } from '../db/store.js';
 import {
   ownerLogin, ownerSession, reauth, ownerLogout, logoutAll, changePassword, overview, auditList, audit, setSetting, tagEnabled,
-  listPlayers, setPlayerHidden, resetPlayerNick, blockPlayer, standInfo, setBaristaDisabled, unlockBarista, setBaristaPin, setDeviceDisabled, seasonsInfo,
+  saveParams, stampLog, listPlayers, setPlayerHidden, resetPlayerNick, blockPlayer, standInfo, setBaristaDisabled, unlockBarista, setBaristaPin, setDeviceDisabled, seasonsInfo,
 } from '../db/owner.js';
+import { getParams, clockAt } from '../db/params.js';
+import { gameDayNumber, gameDayStart } from '../game/day.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -107,7 +110,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
 
   route('GET', '/api/guest/me', async (req) => {
     const p = needPlayer(req);
-    return { body: playerState(db, Number(p.id), now()) };
+    return { body: { ...playerState(db, Number(p.id), now()), dayShiftHour: clockAt(db, now()).shiftHour } };
   });
 
   // Профиль: аватар и флажок свободно, ник — раз в сезон.
@@ -367,22 +370,64 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     needOwner(req);
     return { body: seasonsInfo(db, now()) };
   });
+  const seasonBody = (b) => {
+    const gapAfterDays = b.gapAfterDays ?? 0;
+    if (!Number.isFinite(b.startsAt) || !Number.isFinite(b.endsAt) || b.endsAt <= b.startsAt) throw new HttpError(400, 'bad-dates');
+    if (!Number.isInteger(gapAfterDays) || gapAfterDays < 0 || gapAfterDays > 60) throw new HttpError(400, 'bad-gap');
+    return { startsAt: b.startsAt, endsAt: b.endsAt, gapAfterDays };
+  };
+  const seasonError = (e) => {
+    if (e.message === 'season-overlap' || e.message === 'season-gap' || e.message === 'season-started') return new HttpError(409, e.message);
+    if (e.message === 'not-found') return new HttpError(404, 'not-found');
+    return e;
+  };
   route('POST', '/api/owner/seasons', async (req) => {
     const s = needOwner(req);
-    const { startsAt, endsAt } = await readJson(req);
-    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt) throw new HttpError(400, 'bad-dates');
+    const v = seasonBody(await readJson(req));
     let id;
-    try { id = addSeason(db, { startsAt, endsAt }); } catch { throw new HttpError(409, 'season-overlap'); }
+    try { id = addSeason(db, v); } catch (e) { throw seasonError(e); }
     audit(db, { now: now(), ownerId: s.ownerId, action: 'season-add', target: String(id) });
     return { status: 201, body: { id } };
+  });
+  // Сезон, который ещё не начался, можно изменить
+  route('POST', '/api/owner/seasons/:id', async (req, ctx) => {
+    const s = needOwner(req);
+    const v = seasonBody(await readJson(req));
+    try { updateSeason(db, idOf(ctx), { ...v, now: now() }); } catch (e) { throw seasonError(e); }
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'season-edit', target: String(idOf(ctx)) });
+    return { body: { ok: true } };
   });
   route('POST', '/api/owner/seasons/:id/pause', async (req, ctx) => {
     const s = needOwner(req);
     const paused = flag((await readJson(req)).paused);
-    if (!db.prepare('SELECT 1 AS x FROM seasons WHERE id = ?').get(idOf(ctx))) throw new HttpError(404, 'not-found');
-    setSeasonPaused(db, idOf(ctx), paused);
-    audit(db, { now: now(), ownerId: s.ownerId, action: paused ? 'season-pause' : 'season-resume', target: String(idOf(ctx)) });
-    return { body: { ok: true } };
+    let r;
+    try { r = setSeasonPaused(db, idOf(ctx), paused, now()); } catch (e) { throw seasonError(e); }
+    audit(db, { now: now(), ownerId: s.ownerId, action: paused ? 'season-pause' : 'season-resume', target: String(idOf(ctx)), detail: r.shiftDays ? `сдвиг на ${r.shiftDays} дн.` : null });
+    return { body: { ok: true, shiftDays: r.shiftDays } };
+  });
+
+  // Параметры игры и журнал штампов (SPEC 14.8)
+  route('GET', '/api/owner/params', async (req) => {
+    needOwner(req);
+    const issuedToday = Number(db.prepare('SELECT COUNT(*) AS n FROM rewards WHERE issued_at >= ?').get(gameDayStart(gameDayNumber(now(), clockAt(db, now())), clockAt(db, now()))).n);
+    return { body: { ...getParams(db, now()), issuedToday } };
+  });
+  route('POST', '/api/owner/params', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = saveParams(db, { k: b.k, shiftHour: b.shiftHour, offsetMin: b.offsetMin, ownerId: s.ownerId, now: now() });
+    if (!r.ok) throw new HttpError(400, r.reason);
+    return { body: { ok: true, ...getParams(db, now()) } };
+  });
+  route('GET', '/api/owner/stamp-log', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const period = q.get('period') ?? 'today';
+    const kinds = (q.get('kinds') ?? '').split(',').filter(Boolean);
+    const limit = q.has('limit') ? Number(q.get('limit')) : 30, offset = q.has('offset') ? Number(q.get('offset')) : 0;
+    if (!['today', 'yesterday', 'week'].includes(period) || kinds.some(k => !['confirmed', 'rejected'].includes(k))
+      || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
+    return { body: stampLog(db, { period, kinds, q: (q.get('q') ?? '').slice(0, 40), limit, offset, now: now() }) };
   });
 
   async function handle(req, res) {

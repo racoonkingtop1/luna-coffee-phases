@@ -10,6 +10,15 @@ CREATE TABLE IF NOT EXISTS seasons (
   CHECK (ends_at > starts_at)
 );
 
+-- Промежутки ручных пауз сезона; to_at пуст, пока пауза идёт. shift_days — на сколько суток пауза сдвинула конец сезона.
+CREATE TABLE IF NOT EXISTS season_pauses (
+  id         INTEGER PRIMARY KEY,
+  season_id  INTEGER NOT NULL REFERENCES seasons(id),
+  from_at    INTEGER NOT NULL,
+  to_at      INTEGER,
+  shift_days INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS players (
   id            INTEGER PRIMARY KEY,
   nick          TEXT NOT NULL,

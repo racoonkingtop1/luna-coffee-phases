@@ -4,7 +4,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { SCHEMA } from './schema.js';
 import { DEFAULT_CONFIG, confirmStamp, phaseForVisits } from '../game/rules.js';
-import { gameDay, gameDayNumber, gameDayStart } from '../game/day.js';
+import { DEFAULT_CLOCK, gameDay, gameDayNumber, gameDayStart } from '../game/day.js';
+import { clockAt } from './params.js';
 import { nickKey } from '../game/nick.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
@@ -19,6 +20,7 @@ export function openDb(path = ':memory:') {
     ['players', 'avatar', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'nick_season', 'INTEGER'],
     ['players', 'show_in_posts', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
     ['players', 'block_reason', 'TEXT'], ['players', 'nick_reset', 'INTEGER NOT NULL DEFAULT 0'],
+    ['seasons', 'gap_after_days', 'INTEGER NOT NULL DEFAULT 0'], ['stamps', 'visit', 'INTEGER'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
@@ -44,15 +46,61 @@ function transaction(db, fn) {
 
 // ── Сезоны ──────────────────────────────────────────────────────────────
 
-/** Сезоны не пересекаются: дата конца проверяется (решение 2). */
-export function addSeason(db, { startsAt, endsAt }) {
-  const clash = db.prepare('SELECT id FROM seasons WHERE starts_at < ? AND ends_at > ?').get(endsAt, startsAt);
-  if (clash) throw new Error('season-overlap');
-  return Number(db.prepare('INSERT INTO seasons (starts_at, ends_at) VALUES (?, ?)').run(startsAt, endsAt).lastInsertRowid);
+const DAY_MS = 86_400_000;
+export const MAX_GAP_DAYS = 60;
+
+/** Правила игры с часами, действующими в момент `now` (час смены дня и пояс из настроек). */
+export const configAt = (db, now) => ({ ...DEFAULT_CONFIG, clock: clockAt(db, now) });
+
+/**
+ * Даты сезона: не пересекаются (решение 2) и не ближе предыдущего конца плюс его интервал.
+ * `selfId` — сезон, который правят: себя он не проверяет.
+ */
+function checkSeasonDates(db, { startsAt, endsAt, gapAfterDays, selfId = -1 }) {
+  if (!Number.isInteger(gapAfterDays) || gapAfterDays < 0 || gapAfterDays > MAX_GAP_DAYS) throw new Error('bad-gap');
+  if (db.prepare('SELECT id FROM seasons WHERE id != ? AND starts_at < ? AND ends_at > ?').get(selfId, endsAt, startsAt)) throw new Error('season-overlap');
+  const tooEarly = db.prepare('SELECT id FROM seasons WHERE id != ? AND starts_at < ? AND ends_at + gap_after_days * ? > ?').get(selfId, startsAt, DAY_MS, startsAt);
+  const tooLate = db.prepare('SELECT id FROM seasons WHERE id != ? AND starts_at >= ? AND starts_at < ?').get(selfId, startsAt, endsAt + gapAfterDays * DAY_MS);
+  if (tooEarly || tooLate) throw new Error('season-gap');
 }
 
-export function setSeasonPaused(db, id, paused) {
-  db.prepare('UPDATE seasons SET paused = ? WHERE id = ?').run(paused ? 1 : 0, id);
+export function addSeason(db, { startsAt, endsAt, gapAfterDays = 0 }) {
+  checkSeasonDates(db, { startsAt, endsAt, gapAfterDays });
+  return Number(db.prepare('INSERT INTO seasons (starts_at, ends_at, gap_after_days) VALUES (?, ?, ?)').run(startsAt, endsAt, gapAfterDays).lastInsertRowid);
+}
+
+/** Правка сезона, который ещё не начался. Бросает 'season-started' для идущего и закончившегося. */
+export function updateSeason(db, id, { startsAt, endsAt, gapAfterDays, now }) {
+  const s = db.prepare('SELECT starts_at FROM seasons WHERE id = ?').get(id);
+  if (!s) throw new Error('not-found');
+  if (Number(s.starts_at) <= now) throw new Error('season-started');
+  checkSeasonDates(db, { startsAt, endsAt, gapAfterDays, selfId: id });
+  db.prepare('UPDATE seasons SET starts_at = ?, ends_at = ?, gap_after_days = ? WHERE id = ?').run(startsAt, endsAt, gapAfterDays, id);
+}
+
+/**
+ * Ручная пауза (SPEC 14.8). Включение открывает промежуток паузы. Снятие закрывает его и сдвигает
+ * конец сезона и все следующие сезоны на целые сутки паузы (каждые начатые сутки считаются). Возвращает { shiftDays }.
+ */
+export function setSeasonPaused(db, id, paused, now = Date.now()) {
+  return transaction(db, () => {
+    const s = db.prepare('SELECT * FROM seasons WHERE id = ?').get(id);
+    if (!s) throw new Error('not-found');
+    const open = db.prepare('SELECT * FROM season_pauses WHERE season_id = ? AND to_at IS NULL').get(id);
+    if (paused) {
+      if (!open) db.prepare('INSERT INTO season_pauses (season_id, from_at) VALUES (?, ?)').run(id, now);
+      db.prepare('UPDATE seasons SET paused = 1 WHERE id = ?').run(id);
+      return { shiftDays: 0 };
+    }
+    db.prepare('UPDATE seasons SET paused = 0 WHERE id = ?').run(id);
+    if (!open) return { shiftDays: 0 };
+    const days = Math.max(1, Math.ceil((now - Number(open.from_at)) / DAY_MS));
+    db.prepare('UPDATE season_pauses SET to_at = ?, shift_days = ? WHERE id = ?').run(now, days, open.id);
+    const shift = days * DAY_MS;
+    db.prepare('UPDATE seasons SET starts_at = starts_at + ?, ends_at = ends_at + ? WHERE id != ? AND starts_at >= ?').run(shift, shift, id, s.ends_at);
+    db.prepare('UPDATE seasons SET ends_at = ends_at + ? WHERE id = ?').run(shift, id);
+    return { shiftDays: days };
+  });
 }
 
 /**
@@ -60,7 +108,8 @@ export function setSeasonPaused(db, id, paused) {
  * running — идёт; paused — ручная пауза; between — сезоны были, сейчас ни одного; none — ещё не было.
  */
 export function seasonAt(db, now) {
-  const cur = db.prepare('SELECT * FROM seasons WHERE starts_at <= ? AND ends_at > ?').get(now, now);
+  // Сезон на ручной паузе остаётся текущим, даже если дата конца прошла.
+  const cur = db.prepare('SELECT * FROM seasons WHERE starts_at <= ? AND (ends_at > ? OR paused = 1) ORDER BY paused DESC LIMIT 1').get(now, now);
   if (cur) return { state: cur.paused ? 'paused' : 'running', season: cur };
   const any = db.prepare('SELECT 1 AS x FROM seasons WHERE starts_at <= ?').get(now);
   return { state: any ? 'between' : 'none', season: null };
@@ -170,7 +219,7 @@ export function rejectRequest(db, { requestId, baristaId, now, reason = 'other' 
  * Бариста подтверждает заявку. Возвращает { ok:false, reason, waitMs? } или { ok:true, ...итог confirmStamp }.
  * Причины сверх правил игры: 'not-found', 'not-pending', 'expired'.
  */
-export function confirmRequest(db, { requestId, baristaId = null, now, cfg = DEFAULT_CONFIG }) {
+export function confirmRequest(db, { requestId, baristaId = null, now, cfg = configAt(db, now) }) {
   return transaction(db, () => {
     const req = db.prepare('SELECT * FROM stamp_requests WHERE id = ?').get(requestId);
     if (!req) return { ok: false, reason: 'not-found' };
@@ -196,7 +245,7 @@ export function confirmRequest(db, { requestId, baristaId = null, now, cfg = DEF
     if (!res.ok) return res;
 
     db.prepare("UPDATE stamp_requests SET status = 'confirmed', decided_at = ?, decided_by = ? WHERE id = ?").run(now, baristaId, requestId);
-    db.prepare('INSERT INTO stamps (player_id, request_id, at, barista_id) VALUES (?, ?, ?, ?)').run(player.id, requestId, now, baristaId);
+    db.prepare('INSERT INTO stamps (player_id, request_id, at, barista_id, visit) VALUES (?, ?, ?, ?, ?)').run(player.id, requestId, now, baristaId, res.visit ? 1 : 0);
 
     // Карта заполнена — выдаётся награда, счётчик карты начинается заново.
     const cardStamps = res.cardReady ? 0 : player.card_stamps + 1;
@@ -276,17 +325,17 @@ export function setHidden(db, playerId, hidden) {
  * Без `n` — неделя, в которой лежит `now`. Возвращает { n, of, fromDay, toDay, len, dayOfWeek, startsAt, endsAt } или null (такой недели нет).
  * Дни ручной паузы пока считаются обычными днями: промежутки пауз не хранятся.
  */
-export function weekOf(season, now, n = null) {
-  const first = gameDayNumber(Number(season.starts_at));
-  const total = gameDayNumber(Number(season.ends_at) - 1) - first + 1;
+export function weekOf(season, now, n = null, clock = DEFAULT_CLOCK) {
+  const first = gameDayNumber(Number(season.starts_at), clock);
+  const total = gameDayNumber(Number(season.ends_at) - 1, clock) - first + 1;
   const of = Math.ceil(total / 7);
-  const dayInSeason = gameDayNumber(now) - first + 1;
+  const dayInSeason = gameDayNumber(now, clock) - first + 1;
   const num = n ?? Math.floor((dayInSeason - 1) / 7) + 1;
   if (!Number.isInteger(num) || num < 1 || num > of) return null;
   const fromDay = (num - 1) * 7 + 1;
   const toDay = Math.min(num * 7, total);
   return { n: num, of, fromDay, toDay, len: toDay - fromDay + 1, dayOfWeek: Math.min(Math.max(dayInSeason - fromDay + 1, 0), toDay - fromDay + 1),
-    startsAt: gameDayStart(first + fromDay - 1), endsAt: gameDayStart(first + toDay) };
+    startsAt: gameDayStart(first + fromDay - 1, clock), endsAt: gameDayStart(first + toDay, clock) };
 }
 
 /** Звёзды игроков за сезон или за неделю: по убыванию, при равенстве раньше набравший. Заблокированные не участвуют. */
@@ -306,7 +355,7 @@ function standings(db, seasonId, window) {
 export function ratingFor(db, playerId, now, topN = 20, scope = 'season') {
   const { state, season } = seasonAt(db, now);
   if (!season) return { state, top: [], me: null, total: 0 };
-  const week = scope === 'week' ? weekOf(season, now) : null;
+  const week = scope === 'week' ? weekOf(season, now, null, clockAt(db, now)) : null;
   const all = standings(db, season.id, week);
   const rows = all.map((r, i) => ({ place: i + 1, nick: shownNick(r), avatar: Number(r.avatar), stars: Number(r.stars), me: Number(r.id) === playerId }));
   return { state, top: rows.slice(0, topN), me: rows.find(r => r.me) ?? null, total: rows.length, ...(week && { week: { n: week.n, of: week.of, fromDay: week.fromDay, toDay: week.toDay, len: week.len, dayOfWeek: week.dayOfWeek } }) };
@@ -320,7 +369,7 @@ export function ratingFor(db, playerId, now, topN = 20, scope = 'season') {
 export function weekPost(db, now, { weekN = null, limit = 10 } = {}) {
   const { state, season } = seasonAt(db, now);
   if (!season) return { state, week: null, items: [], optedIn: 0, total: 0, text: '' };
-  const week = weekOf(season, now, weekN);
+  const week = weekOf(season, now, weekN, clockAt(db, now));
   if (!week) return { state, week: null, items: [], optedIn: 0, total: 0, text: '' };
   const eligible = standings(db, season.id, week).filter(r => r.show_in_posts && !r.hidden);
   const items = eligible.slice(0, limit).map((r, i) => ({ place: i + 1, nick: r.nick, stars: Number(r.stars) }));
