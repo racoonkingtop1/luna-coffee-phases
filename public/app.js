@@ -102,11 +102,12 @@ const errText = (r) => ERRORS[r.json.error] ?? 'Что-то пошло не та
 
 // ── Созвездия (SPEC 14.8в) ──
 const TEAM_NAMES = { 1: 'Орион', 2: 'Лира', 3: 'Лебедь', 4: 'Дракон' };
+const TEAM_ART = {}; // рисунки созвездий (список фигур) или нет записи
 const TEAM_COLOR = { 1: 'var(--team-orion)', 2: 'var(--team-lyra)', 3: 'var(--team-cygnus)', 4: 'var(--team-draco)' };
 /** Названия созвездий задаёт владелец: подтягиваем с сервера (без входа), при ошибке остаются прежние. */
 async function loadTeamNames() {
   const r = await api('GET', '/team-names');
-  if (r.status === 200) for (const t of r.json.teams) TEAM_NAMES[t.id] = t.name;
+  if (r.status === 200) for (const t of r.json.teams) { TEAM_NAMES[t.id] = t.name; TEAM_ART[t.id] = t.art ?? null; }
 }
 /** Ряд кнопок выбора созвездия; get() — выбранное (или null), `locked` — все кнопки недоступны, onPick — после выбора. */
 function teamPicker(current, locked = false, onPick = () => {}) {
@@ -542,7 +543,7 @@ async function teams() {
   const d = r.json;
   const best = Math.max(...d.teams.map(t => t.score), 0);
   const card = (t) => h('div', { class: 'card team-card' + (t.mine ? ' is-mine' : ''), style: `--chip-c:${TEAM_COLOR[t.id]}` },
-    h('div', { class: 'team-card__head' }, icon('i-const'),
+    h('div', { class: 'team-card__head' }, TEAM_ART[t.id] ? TeamArt.node(TEAM_ART[t.id]) : icon('i-const'),
       h('div', { class: 'row__main' }, h('strong', { class: 't-h3' }, t.name),
         h('span', { class: 't-small' }, t.active ? `${t.active} ${t.active % 10 === 1 && t.active !== 11 ? 'активный игрок' : 'активных'} · счёт ${String(t.score).replace('.', ',')} ★` : 'нет активных игроков · счёт 0')),
       t.mine && h('span', { class: 'tag' }, 'твоё'), t.place && h('span', { class: t.place === 1 ? 'badge' : 'badge badge--soft' }, String(t.place))),

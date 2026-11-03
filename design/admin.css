@@ -258,3 +258,51 @@
 .btn[aria-pressed="true"] .ic { color: var(--accent-text); }
 /* Жёлтая плашка в списке и итог внутри карточки на узком экране не растягивают рамку */
 .drawer .adm__acct { margin-top: var(--sp-3); }
+
+/* ── Рисунок созвездия (SPEC 14.8в, правка 5б) ── */
+.teamrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: center; }
+.teamrow:not(:first-child) { border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+.teamrow > .field { grid-column: 1; min-width: 0; }
+.teamrow__art { grid-column: 2; grid-row: 1; }
+.teamrow__act { grid-column: 1 / -1; }
+.teamrow__art { display: inline-flex; align-items: center; justify-content: center; min-width: var(--art-md); min-height: var(--ctl-sm); color: var(--chip-c); }
+.teamrow__art > .ic { color: var(--text-faint); }
+.teamrow__act { display: inline-flex; flex-wrap: wrap; gap: var(--sp-2); }
+.overlay--center > .card.dlg--art { width: min(100%, 32rem); max-height: 100%; overflow: auto; }
+.artpad { display: grid; gap: var(--sp-3); color: var(--chip-c); }
+.artpad__tools, .artpad__edit { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.artpad__tool { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--ctl-sm); padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.artpad__tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--surface-3); }
+.artpad__field { position: relative; width: min(100%, var(--art-field)); aspect-ratio: 1; justify-self: center; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--r-sm); touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; overflow: hidden; }
+.artpad__field > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.artpad__guide { pointer-events: none; }
+.artpad__frame { fill: none; stroke: var(--text-faint); stroke-width: .8; stroke-dasharray: 3 3; }
+.artpad__cross { fill: none; stroke: var(--border-strong); stroke-width: .5; stroke-dasharray: 2 4; }
+.artpad__hint, .artpad__msg { margin: 0; }
+.artpad__msg { min-height: 1.35em; color: var(--warning, var(--text)); }
+.artpad__prev { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); align-items: end; justify-items: center; }
+.artpad__pvbox { display: grid; justify-items: center; gap: var(--sp-2); }
+.artpad__pv { display: inline-flex; }
+.artpad__tool { justify-content: center; min-width: var(--ctl-sm); padding: 0; }
+.artpad__wrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); }
+.artpad__range { width: 100%; min-height: var(--ctl-sm); margin: 0; accent-color: var(--accent); cursor: pointer; }
+.artpad__wend { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.artpad__wv { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.artpad__wdot { width: calc(var(--art-sm) * 1.5); height: calc(var(--art-sm) * 1.5); fill: currentColor; stroke: none; }
+.artpad__prev[hidden] { display: none; }
+.artpad__ghost { pointer-events: none; color: var(--accent); }
+.artpad__ghost circle { fill: currentColor; opacity: .3; display: none; }
+.artpad__ghost.is-on circle { display: block; }
+.artpad__ghost.is-ring circle { fill: none; stroke: currentColor; stroke-width: .5; stroke-dasharray: 1.5 1.5; opacity: .6; }
+/* «Сгладить»: обе подписи лежат в одной ячейке, ширина кнопки не прыгает */
+.artpad__smooth { display: inline-grid; place-items: center; min-width: calc(var(--art-field) / 2); }
+.artpad__sm { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: var(--sp-2); transition: opacity var(--dur-fast) var(--ease-out); }
+.artpad__sm--done { opacity: 0; pointer-events: none; }
+.artpad__smooth.is-done .artpad__sm--idle { opacity: 0; }
+.artpad__smooth.is-done .artpad__sm--done { opacity: 1; }
+.artpad__ok path { stroke-dasharray: 24; stroke-dashoffset: 24; }
+.artpad__smooth.is-done .artpad__ok path { animation: art-check var(--dur-slow) var(--ease-out) forwards; }
+.artpad__smooth.is-done .artpad__smt { animation: art-text var(--dur-base) var(--ease-out) var(--dur-fast) both; }
+@keyframes art-check { to { stroke-dashoffset: 0; } }
+@keyframes art-text { from { opacity: 0; transform: translateX(calc(-1 * var(--sp-2))); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .artpad__smooth.is-done .artpad__ok path { animation: none; stroke-dashoffset: 0; } .artpad__smooth.is-done .artpad__smt { animation: none; } }

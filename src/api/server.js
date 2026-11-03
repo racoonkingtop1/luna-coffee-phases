@@ -10,7 +10,7 @@
 //           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id (правка не начатого), POST /seasons/:id/pause,
 //           POST /seasons/:id/close {word} (досрочно, свежий пароль), GET /seasons/:id/summary, гость GET /api/guest/season-result,
 //           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=],
-//           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options
+//           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options, POST /team-art {team, art}
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -30,6 +30,7 @@ import {
 } from '../db/rewards.js';
 import { kLimit } from '../db/params.js';
 import { closeSeason, closeDueSeasons, seasonSummary, guestSeasonResult } from '../db/season-end.js';
+import { teamArts, saveTeamArt } from '../db/team-art.js';
 import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
@@ -46,12 +47,12 @@ class HttpError extends Error {
   constructor(status, reason, extra = {}) { super(reason); this.status = status; this.reason = reason; this.extra = extra; }
 }
 
-async function readJson(req) {
+async function readJson(req, max = MAX_BODY) {
   let size = 0;
   const chunks = [];
   for await (const c of req) {
     size += c.length;
-    if (size > MAX_BODY) throw new HttpError(413, 'too-large');
+    if (size > max) throw new HttpError(413, 'too-large');
     chunks.push(c);
   }
   if (!size) return {};
@@ -155,7 +156,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: playerState(db, Number(p.id), now()) };
   });
 
-  route('GET', '/api/guest/team-names', async () => ({ body: { teams: teamNames(db).map((name, i) => ({ id: TEAMS[i].id, name })) } }));
+  route('GET', '/api/guest/team-names', async () => ({ body: { teams: teamNames(db).map((name, i) => ({ id: TEAMS[i].id, name, art: teamArts(db)[i] })) } }));
   route('GET', '/api/guest/teams', async (req) => ({ body: teamsView(db, Number(needPlayer(req).id), now()) }));
 
   route('GET', '/api/guest/rating', async (req) => {
@@ -521,7 +522,16 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
   route('GET', '/api/owner/reward-options', async (req) => {
     needOwner(req);
-    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db), defaultTeamNames: TEAMS.map(t => t.name) } };
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db), winners: winnersCount(db), teamBonus: teamBonus(db), teamNames: teamNames(db), defaultTeamNames: TEAMS.map(t => t.name), teamArt: teamArts(db) } };
+  });
+  route('POST', '/api/owner/team-art', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req, 16384);
+    if (!('art' in b)) throw new HttpError(400, 'bad-art');
+    let r;
+    try { r = saveTeamArt(db, b.team, b.art); } catch (e) { throw new HttpError(400, e.message === 'bad-team' ? 'bad-team' : 'bad-art'); }
+    if (r) audit(db, { now: now(), ownerId: s.ownerId, action: 'team-art', target: String(b.team), detail: r.after === 'none' ? 'рисунок убран' : r.before === 'none' ? 'рисунок нарисован' : 'рисунок изменён' });
+    return { body: { ok: true, teamArt: teamArts(db) } };
   });
   route('POST', '/api/owner/reward-options', async (req) => {
     const s = needOwner(req);

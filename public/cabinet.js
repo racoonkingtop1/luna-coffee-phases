@@ -58,7 +58,7 @@ const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
   'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
   'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
-  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-team-name': 'Название: 2–16 знаков, буквы, цифры, пробел, дефис', 'team-name-taken': 'Такое название уже есть', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'bad-bonus': 'Звёзды созвездию: целое число от 0 до 50', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-team-name': 'Название: 2–16 знаков, буквы, цифры, пробел, дефис', 'team-name-taken': 'Такое название уже есть', 'bad-art': 'Рисунок слишком сложный: уберите часть линий', 'bad-team': 'Такого созвездия нет', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'bad-bonus': 'Звёзды созвездию: целое число от 0 до 50', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
 const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
 
@@ -67,7 +67,7 @@ const ACTIONS = {
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
   'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
-  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'team-rename': 'Переименовано созвездие', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'team-bonus': 'Изменены звёзды победившему созвездию', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
+  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'team-rename': 'Переименовано созвездие', 'team-art': 'Изменён рисунок созвездия', 'season-close': 'Сезон завершён', 'winners-count': 'Изменено число победителей рейтинга', 'team-bonus': 'Изменены звёзды победившему созвездию', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -94,16 +94,18 @@ async function api(method, path, body) {
 
 // ── Окна поверх экрана ──
 let host = null; // корень .adm, куда добавляются окна
-function modal(build) {
+function modal(build, guard) {
   return new Promise((resolve) => {
     const close = (v) => { ov.remove(); resolve(v); };
+    // закрытие по фону и Esc может спросить подтверждение (guard вернёт true, если закрывать можно)
+    const tryClose = async () => { if (!guard || await guard()) close(undefined); };
     const card = h('div', { class: 'card stackc', role: 'dialog', 'aria-modal': 'true' });
-    const ov = h('div', { class: 'overlay overlay--center' }, h('div', { class: 'scrim', onclick: () => close(undefined) }), card);
+    const ov = h('div', { class: 'overlay overlay--center' }, h('div', { class: 'scrim', onclick: () => tryClose() }), card);
     build(card, close);
     (host ?? root).append(ov);
     const first = card.querySelector('input, textarea, button');
     if (first) first.focus();
-    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(undefined); });
+    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); tryClose(); } });
   });
 }
 function confirmDialog({ title, text, ok, danger = false, word = null }) {
@@ -421,12 +423,54 @@ async function tabParams(panel) {
 async function tabPrizes(panel) {
   const r = await api('GET', '/reward-options');
   if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
-  const { options, kinds, choices, winners, teamBonus, teamNames, defaultTeamNames } = r.json;
+  const { options, kinds, choices, winners, teamBonus, teamNames, defaultTeamNames, teamArt } = r.json;
   const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней и приходит со значком',
     place: 'Создаётся при закрытии сезона, одна на всех победителей, живёт 30 дней. Победители получают и значок' };
   const winnersIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '1', max: '3', step: '1', value: String(winners), 'aria-label': 'Победителей рейтинга' });
   const bonusIn = h('input', { class: 'input', type: 'number', inputmode: 'numeric', min: '0', max: '50', step: '1', value: String(teamBonus), 'aria-label': 'Звёзды участникам победившего созвездия' });
   const nameIns = teamNames.map((n, i) => h('input', { class: 'input', maxlength: '16', value: n, placeholder: defaultTeamNames[i], 'aria-label': 'Название созвездия ' + (i + 1) }));
+  // Рисунки созвездий (SPEC 14.8в, правка 5б): окно рисования общее с холстом (design/teamart.js), сохраняется сразу, отдельно от названий
+  const TEAM_COL = ['var(--team-orion)', 'var(--team-lyra)', 'var(--team-cygnus)', 'var(--team-draco)'];
+  const arts = [...teamArt];
+  const artCells = nameIns.map(() => h('span', { class: 'teamrow__art' }));
+  const actCells = nameIns.map(() => h('span', { class: 'teamrow__act' }));
+  const teamLabel = (i) => nameIns[i].value.trim() || defaultTeamNames[i];
+  const paintRow = (i) => {
+    const has = arts[i];
+    put(artCells[i], has ? TeamArt.node(has) : icon('const'));
+    put(actCells[i], btn(has ? 'Изменить рисунок' : 'Нарисовать', () => drawArt(i), 'secondary', 'pencil', { 'aria-label': (has ? 'Изменить рисунок: ' : 'Нарисовать: ') + teamLabel(i) }),
+      has && btn('Убрать', () => dropArt(i), 'ghost', 'trash', { 'aria-label': 'Убрать рисунок: ' + teamLabel(i) }));
+  };
+  const leaveArt = () => confirmDialog({ title: 'Выйти без сохранения?', text: 'Рисунок не сохранён: после выхода правки пропадут.', ok: 'Выйти без сохранения', danger: true });
+  async function drawArt(i) {
+    let pad = null;
+    const saved = await modal((c, close) => {
+      c.classList.add('dlg--art');
+      pad = TeamArt.pad({ shapes: arts[i] || [], sprite: '/ds/icons.svg' });
+      const msg = h('div', { role: 'alert' });
+      const save = btn('Сохранить рисунок', async () => {
+        put(msg);
+        const art = pad.get();
+        if (!art.length) { put(msg, banner('warning', 'alert', 'Нарисуйте хотя бы одну линию или нажмите «Убрать» у созвездия')); return; }
+        save.disabled = true;
+        const x = await api('POST', '/team-art', { team: i + 1, art });
+        save.disabled = false;
+        if (x.status === 200) { arts[i] = art; close(true); }
+        else if (x.json.error !== 'cancelled') put(msg, banner('error', 'alert', x.json.error === 'bad-art' ? errText(x.json) : 'Не удалось сохранить. Рисунок в окне не пропал, повторите'));
+      }, 'primary', 'check');
+      const exit = async () => { if (!pad.dirty() || await leaveArt()) close(undefined); };
+      add(c, h('h3', { class: 't-h3' }, icon('pencil', 'ic--sm'), ' Рисунок созвездия: ' + teamLabel(i)),
+        h('p', { class: 't-small t-muted' }, 'Один цвет и без фона, как значки. Цвет задан местом созвездия и не меняется.'),
+        h('div', { style: '--chip-c:' + TEAM_COL[i] }, pad.node), msg, h('div', { class: 'actions' }, save, btn('Отмена', exit, 'ghost')));
+    }, async () => !pad || !pad.dirty() || await leaveArt());
+    if (saved) { paintRow(i); toast('Рисунок сохранён. Гость увидит его при следующем открытии вкладки «Созвездия»'); }
+  }
+  async function dropArt(i) {
+    if (!await confirmDialog({ title: 'Убрать рисунок созвездия?', text: teamLabel(i) + ' снова получит общий значок. Нарисовать новый можно в любой момент.', ok: 'Убрать рисунок', danger: true })) return;
+    const x = await api('POST', '/team-art', { team: i + 1, art: null });
+    if (x.status === 200) { arts[i] = null; paintRow(i); toast('Рисунок убран'); } else if (x.json.error !== 'cancelled') toast(errText(x.json));
+  }
+  nameIns.forEach((_, i) => paintRow(i));
   const selects = Object.fromEntries(kinds.map(k => [k.kind, h('select', { class: 'input', 'aria-label': 'Награда: ' + k.name }, options.map((o, i) => h('option', { value: String(i), selected: i === choices[k.kind] }, o)))]));
   const msg = h('div', { role: 'alert' });
   const save = btn('Сохранить', async () => {
@@ -443,8 +487,8 @@ async function tabPrizes(panel) {
       kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind]),
         k.kind === 'place' && field('Победителей рейтинга', winnersIn, '1–3. Берёт сезон при создании: правка действует на сезоны, созданные после неё')))),
       card('Победившее созвездие', h('div', { class: 'stackc' }, field('Звёзды участникам в следующем сезоне', bonusIn, '0–50. Получают игроки с 3 и более визитами в этом созвездии. Зачисляются в следующий сезон при первом обращении после его начала и в счёт созвездий не входят. Значок получают те же игроки'))),
-      card('Названия созвездий', h('div', { class: 'stackc' }, nameIns.map((i, k) => field('Созвездие ' + (k + 1), i, k === 0 ? '2–16 знаков: буквы, цифры, пробел, дефис. Повторы запрещены' : 'Пустое поле возвращает название по умолчанию')),
-        h('p', { class: 't-small t-muted' }, 'Цвета закреплены за местом и не меняются. Новое название сразу видно гостям, в списке игроков, журнале и значках прошлых сезонов.'))),
+      card('Названия и рисунки созвездий', h('div', { class: 'stackc' }, nameIns.map((inp, k) => h('div', { class: 'teamrow', style: `--chip-c:${TEAM_COL[k]}` }, field('Созвездие ' + (k + 1), inp, k === 0 ? '2–16 знаков: буквы, цифры, пробел, дефис. Повторы запрещены' : 'Пустое поле возвращает название по умолчанию'), artCells[k], actCells[k])),
+        h('p', { class: 't-small t-muted' }, 'Цвета закреплены за местом и не меняются. Новое название сразу видно гостям, в списке игроков, журнале и значках прошлых сезонов. Рисунок одноцветный, без фона: гость видит его на карточке созвездия. Названия сохраняет кнопка «Сохранить» внизу, рисунок сохраняется сразу в своём окне. Оба события попадают в журнал действий.'))),
       card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы и позиции склада появятся вместе с калькулятором.'))),
     msg, h('div', { class: 'actions' }, save));
 }

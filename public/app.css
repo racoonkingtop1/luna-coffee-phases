@@ -35,5 +35,5 @@ body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6)
 
 .team-card { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
 .team-card__head { display: flex; align-items: center; gap: var(--sp-3); }
-.team-card__head > .ic { color: var(--chip-c); }
+.team-card__head > .ic, .team-card__head > .team-art { color: var(--chip-c); }
 .team-card.is-mine { border-color: var(--chip-c); box-shadow: 0 0 18px color-mix(in srgb, var(--chip-c) 30%, transparent); }

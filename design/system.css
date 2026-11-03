@@ -36,6 +36,9 @@ a.is-visited { color: var(--text-muted); }
 .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ic--sm { width: 18px; height: 18px; }
 .ic--lg { width: 32px; height: 32px; }
+/* Рисунок созвездия: линии одного цвета без фона, как значки; толщина 6 из 96 — та же, что проверяет сервер (SPEC 14.8в, правка 5б) */
+.team-art { width: var(--art-md); height: var(--art-md); fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.team-art--sm { width: var(--art-sm); height: var(--art-sm); }
 .ic--fill { fill: currentColor; stroke: none; }
 
 /* ── Кнопки ── */

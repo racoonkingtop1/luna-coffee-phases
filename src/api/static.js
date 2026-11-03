@@ -23,7 +23,7 @@ export function createStatic(root) {
     '/ds/admin.css': ['design/admin.css'],
     '/app.js': ['public/app.js'], '/app.css': ['public/app.css'],
     '/sw.js': ['public/sw.js'], '/manifest.webmanifest': ['public/manifest.webmanifest'],
-    '/ds/tokens.css': ['design/tokens.css'], '/ds/system.css': ['design/system.css'], '/ds/moon.js': ['design/moon.js'],
+    '/ds/tokens.css': ['design/tokens.css'], '/ds/system.css': ['design/system.css'], '/ds/moon.js': ['design/moon.js'], '/ds/teamart.js': ['design/teamart.js'],
   };
   const cache = new Map();
   return function serveStatic(req, res, path) {
