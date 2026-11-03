@@ -2,11 +2,14 @@
 //
 // Гость:    POST /api/guest/join, /recover, GET /api/guest/me, PATCH /profile, GET /rating[?scope=week], POST /stamp-request, DELETE /me
 // Стойка:   GET /api/stand/baristas, POST /api/stand/pair, POST /api/stand/login,
-//           GET /api/stand/requests, POST /api/stand/requests/:id/confirm|reject
+//           GET /api/stand/requests, POST /api/stand/requests/:id/confirm|reject,
+//           POST /api/stand/rewards/find {code}, POST /api/stand/rewards/:id/issue
+// Награды:  GET /api/guest/rewards (ждущие с кодом и последние закрытые)
 // Владелец: POST /api/owner/login (дальше Bearer-сессия), /reauth, /logout, /logout-all, /password, /tag, GET /me, /overview, /audit,
 //           игроки /players[/:id/hide|reset-nick|block], «Стойка» /stand, /pairing-code, /baristas[/:id/disable|unlock|pin], /devices/:id/disable,
 //           GET /top-week[?week=&limit=], сезон GET/POST /seasons, POST /seasons/:id (правка не начатого), POST /seasons/:id/pause,
-//           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=]
+//           GET/POST /params, GET /stamp-log[?period=today|yesterday|week&kinds=&q=&limit=&offset=],
+//           GET /rewards[?period=today|yesterday|week|all&statuses=&q=&limit=&offset=], POST /rewards/:id/cancel, GET/POST /reward-options
 
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -20,7 +23,11 @@ import {
   saveParams, stampLog, listPlayers, setPlayerHidden, resetPlayerNick, blockPlayer, standInfo, setBaristaDisabled, unlockBarista, setBaristaPin, setDeviceDisabled, seasonsInfo,
 } from '../db/owner.js';
 import { getParams, clockAt } from '../db/params.js';
-import { gameDayNumber, gameDayStart } from '../game/day.js';
+import {
+  playerRewards, playerWaiting, findReward, issueReward, cancelReward, rewardLog, rewardChoices, saveRewardChoices, issuedToday, waitingCount, expireDue,
+  REWARD_OPTIONS, KINDS, KIND_NAMES, LOG_PERIODS, LOG_STATUSES,
+} from '../db/rewards.js';
+import { kLimit } from '../db/params.js';
 import { checkNick } from '../game/nick.js';
 import { newCode, hashCode, groupCode, isCodeShape } from '../game/recovery.js';
 import {
@@ -110,7 +117,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
 
   route('GET', '/api/guest/me', async (req) => {
     const p = needPlayer(req);
-    return { body: { ...playerState(db, Number(p.id), now()), dayShiftHour: clockAt(db, now()).shiftHour } };
+    return { body: { ...playerState(db, Number(p.id), now()), rewardsWaiting: playerWaiting(db, Number(p.id), now()), dayShiftHour: clockAt(db, now()).shiftHour } };
   });
 
   // Профиль: аватар и флажок свободно, ник — раз в сезон.
@@ -175,6 +182,10 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: { expiresAt: seenAt + LINK_WINDOW_MS, used } };
   });
 
+  route('GET', '/api/guest/rewards', async (req) => {
+    return { body: playerRewards(db, Number(needPlayer(req).id), now()) };
+  });
+
   route('GET', '/api/guest/request', async (req) => {
     return { body: { request: latestRequest(db, Number(needPlayer(req).id), now()) } };
   });
@@ -225,6 +236,39 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const r = rejectRequest(db, { requestId: Number(ctx.params[0]), baristaId: s.baristaId, now: now(), reason });
     if (!r.ok) throw new HttpError(409, 'not-pending');
     return { body: { ok: true } };
+  });
+
+  // Неверные коды наград: 10 за 10 минут с одного устройства → пауза 5 минут (SPEC 4). Счёт в памяти, перезапуск его сбрасывает.
+  const CODE_FAILS = 10, CODE_WINDOW_MS = 10 * 60_000, CODE_PAUSE_MS = 5 * 60_000;
+  const codeFails = new Map();
+  const codeGuard = (deviceId, t) => {
+    const g = codeFails.get(deviceId);
+    if (g?.until > t) throw new HttpError(429, 'code-pause', { waitMs: g.until - t });
+  };
+  const codeFail = (deviceId, t) => {
+    const g = codeFails.get(deviceId) ?? { list: [], until: 0 };
+    g.list = [...g.list.filter(x => x > t - CODE_WINDOW_MS), t];
+    if (g.list.length >= CODE_FAILS) { g.until = t + CODE_PAUSE_MS; g.list = []; }
+    codeFails.set(deviceId, g);
+  };
+
+  route('POST', '/api/stand/rewards/find', async (req) => {
+    const s = needSession(req), t = now();
+    codeGuard(s.deviceId, t);
+    const { code } = await readJson(req);
+    const r = findReward(db, code, t);
+    if (!r.ok) {
+      codeFail(s.deviceId, t);
+      throw new HttpError(404, 'code-not-found');
+    }
+    return { body: { ...r.reward, k: kLimit(db), issuedToday: issuedToday(db, t) } };
+  });
+
+  route('POST', '/api/stand/rewards/:id/issue', async (req, ctx) => {
+    const s = needSession(req);
+    const r = issueReward(db, { rewardId: idOf(ctx), baristaId: s.baristaId, now: now() });
+    if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : 409, r.reason, { ...(r.issuedAt ? { issuedAt: r.issuedAt } : {}), ...(r.k != null ? { k: r.k } : {}) });
+    return { body: { ok: true, issuedAt: r.issuedAt, text: r.text } };
   });
 
   route('POST', '/api/stand/logout', async (req) => {
@@ -283,7 +327,9 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
 
   route('GET', '/api/owner/overview', async (req) => {
     needOwner(req);
-    return { body: overview(db, now()) };
+    const t = now();
+    expireDue(db, t);
+    return { body: { ...overview(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t) } } };
   });
   route('GET', '/api/owner/audit', async (req) => {
     needOwner(req);
@@ -409,8 +455,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   // Параметры игры и журнал штампов (SPEC 14.8)
   route('GET', '/api/owner/params', async (req) => {
     needOwner(req);
-    const issuedToday = Number(db.prepare('SELECT COUNT(*) AS n FROM rewards WHERE issued_at >= ?').get(gameDayStart(gameDayNumber(now(), clockAt(db, now())), clockAt(db, now()))).n);
-    return { body: { ...getParams(db, now()), issuedToday } };
+    return { body: { ...getParams(db, now()), issuedToday: issuedToday(db, now()) } };
   });
   route('POST', '/api/owner/params', async (req) => {
     const s = needOwner(req);
@@ -419,6 +464,39 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     if (!r.ok) throw new HttpError(400, r.reason);
     return { body: { ok: true, ...getParams(db, now()) } };
   });
+  // Награды-талоны (SPEC 4, 14.8а)
+  route('GET', '/api/owner/rewards', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    const period = q.get('period') ?? 'all';
+    const statuses = (q.get('statuses') ?? '').split(',').filter(Boolean);
+    const limit = q.has('limit') ? Number(q.get('limit')) : 30, offset = q.has('offset') ? Number(q.get('offset')) : 0;
+    if (!LOG_PERIODS.includes(period) || statuses.some(x => !LOG_STATUSES.includes(x))
+      || !Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) throw new HttpError(400, 'bad-query');
+    return { body: rewardLog(db, { period, statuses, q: (q.get('q') ?? '').slice(0, 40), limit, offset, now: now() }) };
+  });
+  route('POST', '/api/owner/rewards/:id/cancel', async (req, ctx) => {
+    const s = needOwner(req);
+    const { reason } = await readJson(req);
+    const row = db.prepare('SELECT code FROM rewards WHERE id = ?').get(idOf(ctx));
+    const r = cancelReward(db, { rewardId: idOf(ctx), reason, now: now() });
+    if (!r.ok) throw new HttpError(r.reason === 'not-found' ? 404 : r.reason === 'not-waiting' ? 409 : 400, r.reason, r.status ? { status: r.status } : {});
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-cancel', target: String(idOf(ctx)), detail: `код ${row.code}${String(reason ?? '').trim() ? ': ' + String(reason).trim() : ''}` });
+    return { body: { ok: true } };
+  });
+  route('GET', '/api/owner/reward-options', async (req) => {
+    needOwner(req);
+    return { body: { options: REWARD_OPTIONS, kinds: KINDS.map(k => ({ kind: k, name: KIND_NAMES[k] })), choices: rewardChoices(db) } };
+  });
+  route('POST', '/api/owner/reward-options', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    let changed;
+    try { changed = saveRewardChoices(db, { card: b.card, 'full-moon': b.fullMoon }); } catch { throw new HttpError(400, 'bad-option'); }
+    for (const c of changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'reward-choice', target: c.kind, detail: `${REWARD_OPTIONS[c.from]} → ${REWARD_OPTIONS[c.to]}` });
+    return { body: { ok: true, choices: rewardChoices(db) } };
+  });
+
   route('GET', '/api/owner/stamp-log', async (req) => {
     needOwner(req);
     const q = new URL(req.url, 'http://x').searchParams;

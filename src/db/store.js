@@ -7,6 +7,8 @@ import { DEFAULT_CONFIG, confirmStamp, phaseForVisits } from '../game/rules.js';
 import { DEFAULT_CLOCK, gameDay, gameDayNumber, gameDayStart } from '../game/day.js';
 import { clockAt } from './params.js';
 import { nickKey } from '../game/nick.js';
+import { transaction } from './tx.js';
+import { createReward } from './rewards.js';
 
 export const REQUEST_TTL_MS = 10 * 60_000; // заявка на штамп живёт 10 минут (решение 22)
 
@@ -21,9 +23,14 @@ export function openDb(path = ':memory:') {
     ['players', 'show_in_posts', 'INTEGER NOT NULL DEFAULT 0'], ['players', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
     ['players', 'block_reason', 'TEXT'], ['players', 'nick_reset', 'INTEGER NOT NULL DEFAULT 0'],
     ['seasons', 'gap_after_days', 'INTEGER NOT NULL DEFAULT 0'], ['stamps', 'visit', 'INTEGER'],
+    ['rewards', 'code', 'TEXT'], ['rewards', 'text', 'TEXT'], ['rewards', 'expires_at', 'INTEGER'],
+    ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+  // Награды прежней модели (без кода) не показываются: выданные закрываются, остальные отменяются.
+  db.exec("UPDATE rewards SET status = CASE WHEN issued_at IS NOT NULL THEN 'issued' ELSE 'cancelled' END WHERE code IS NULL AND status = 'waiting'");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS rewards_code_waiting ON rewards(code) WHERE status = 'waiting' AND code IS NOT NULL");
   // Уникальность ника и кода восстановления (пустые значения не мешают).
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_nick_key ON players(nick_key) WHERE nick_key IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS players_recovery ON players(recovery_hash) WHERE recovery_hash IS NOT NULL');
@@ -31,18 +38,6 @@ export function openDb(path = ':memory:') {
 }
 
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
-
-function transaction(db, fn) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const out = fn();
-    db.exec('COMMIT');
-    return out;
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
-}
 
 // ── Сезоны ──────────────────────────────────────────────────────────────
 
@@ -247,10 +242,10 @@ export function confirmRequest(db, { requestId, baristaId = null, now, cfg = con
     db.prepare("UPDATE stamp_requests SET status = 'confirmed', decided_at = ?, decided_by = ? WHERE id = ?").run(now, baristaId, requestId);
     db.prepare('INSERT INTO stamps (player_id, request_id, at, barista_id, visit) VALUES (?, ?, ?, ?, ?)').run(player.id, requestId, now, baristaId, res.visit ? 1 : 0);
 
-    // Карта заполнена — выдаётся награда, счётчик карты начинается заново.
+    // Карта заполнена — появляется награда-талон, счётчик карты начинается заново.
     const cardStamps = res.cardReady ? 0 : player.card_stamps + 1;
     db.prepare('UPDATE players SET last_stamp_at = ?, card_stamps = ? WHERE id = ?').run(now, cardStamps, player.id);
-    if (res.cardReady) db.prepare("INSERT INTO rewards (player_id, kind, created_at) VALUES (?, 'card', ?)").run(player.id, now);
+    if (res.cardReady) createReward(db, { playerId: player.id, kind: 'card', now });
 
     if (res.visit) {
       db.prepare('INSERT INTO visits (player_id, season_id, day) VALUES (?, ?, ?)').run(player.id, season.id, gameDay(now, cfg.clock));
@@ -258,7 +253,7 @@ export function confirmRequest(db, { requestId, baristaId = null, now, cfg = con
         db.prepare('INSERT INTO stars_log (player_id, season_id, amount, source, phase, at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(player.id, season.id, s.amount, s.source, s.phase ?? null, now);
       }
-      if (res.fullMoon) db.prepare("INSERT INTO rewards (player_id, kind, season_id, created_at) VALUES (?, 'full-moon', ?, ?)").run(player.id, season.id, now);
+      if (res.fullMoon) createReward(db, { playerId: player.id, kind: 'full-moon', seasonId: season.id, now });
     }
     return res;
   });

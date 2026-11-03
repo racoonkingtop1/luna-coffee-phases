@@ -43,14 +43,16 @@ const loader = () => { const d = h('div'); d.innerHTML = window.Luna ? window.Lu
 let timers = [];
 function render(cls, nodes) { timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
 function show(...nodes) { render('col center', nodes); }
-// Нижняя панель: Луна, Рейтинг, Профиль. Созвездия и Награда появятся вместе с функциями.
-const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['profile', 'i-user', 'Профиль', () => profile()]];
+// Нижняя панель: Луна, Рейтинг, Награда, Профиль. Созвездия появятся вместе с функцией.
+const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['reward', 'i-gift', 'Награда', () => rewardTab()], ['profile', 'i-user', 'Профиль', () => profile()]];
+let rewardsWaiting = 0; // сколько наград ждёт: значок на вкладке «Награда»
 const tabs = h('nav', { class: 'tabbar tabbar--app', 'aria-label': 'Разделы игры', hidden: true });
 document.body.append(tabs);
 function showTab(active, cls, ...nodes) {
   render(cls, nodes);
   tabs.replaceChildren(...TABS.map(([id, ic, label, go]) =>
-    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) go(); } }, icon(ic), label)));
+    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) go(); } }, icon(ic), label,
+      id === 'reward' && rewardsWaiting > 0 && h('span', { class: 'badge', 'aria-label': `Наград ждёт: ${rewardsWaiting}` }, String(rewardsWaiting)))));
   tabs.hidden = false; document.body.classList.add('has-tabs');
 }
 // Аватар строит наш moon.js по номеру, пользовательского текста в нём нет.
@@ -162,7 +164,7 @@ function rules(after = () => (store.get(CODE_KEY, sessionStorage) ? codeScreen()
       h('li', {}, 'Платишь за заказ и прикладываешь телефон к метке на стойке.'),
       h('li', {}, 'Бариста подтверждает, и на карте появляется штамп. Между штампами проходит 30 минут.'),
       h('li', {}, 'День, в который был штамп, считается визитом. Визиты открывают фазы Луны и звёзды.'),
-      h('li', {}, 'Набрал 8 штампов на карте: получаешь награду.')),
+      h('li', {}, 'Набрал 8 штампов на карте: награда появится сама, покажи её код бариста. Она действует 30 дней.')),
     h('div', { class: 'banner banner--info', role: 'note' }, 'Не используй настоящее имя: ник виден другим игрокам и может попасть в пост группы ВК, если ты сам это включишь.'),
     btn('Понятно', after),
   );
@@ -291,6 +293,97 @@ const SEASON = {
 };
 
 const BLOCKED = 'Для этого профиля рейтинг и награды отключены. Если это ошибка, подойди к бариста.';
+
+// ── Награда: талон с кодом на 30 дней (SPEC 4, 14.8а) ──
+const DAY_MS = 86_400_000;
+const REWARD_POLL_MS = 5000;
+const fmtDate = (ms) => new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+const daysLeft = (ms) => Math.max(0, Math.ceil((ms - Date.now()) / DAY_MS));
+const REWARD_CAP = { card: 'Награда за карту штампов', 'full-moon': 'Приз полнолуния' };
+const REWARD_OUTCOME = {
+  issued: ['Награда выдана', 'Приятного кофе! Награда выдана один раз.'],
+  expired: ['Срок награды вышел', 'Награда действовала 30 дней и закончилась. Если это ошибка, подойди к бариста.'],
+  cancelled: ['Награда отменена', 'Если это ошибка, подойди к бариста.'],
+};
+const CLOSED_TEXT = {
+  issued: (w) => `Выдана ${fmtDate(w.issuedAt)}, ${fmtTime(w.issuedAt)}`,
+  expired: () => 'Срок вышел',
+  cancelled: () => 'Отменена',
+};
+const cardStamps = (n) => h('div', { class: 'stamps', role: 'img', 'aria-label': `Штампов на карте: ${n} из 8` },
+  Array.from({ length: 8 }, (_, i) => h('div', { class: 'stamp' + (i < n ? ' is-full' : '') }, icon('i-cup'))));
+const validUntil = (w) => `Действует до ${fmtDate(w.expiresAt)} · осталось ${daysLeft(w.expiresAt)} дн.`;
+const rewardHowto = () => h('div', { class: 'card stack' },
+  h('p', { class: 't-small' }, 'Награду выдаёт бариста вместе с покупкой, приходить можно в любой день до конца срока. Если сегодня награды закончились, бариста попросит прийти завтра: код сохранится. Штампы не сгорают при смене сезона.'),
+  h('button', { class: 'link', type: 'button', onclick: () => rules(rewardTab) }, 'Как это работает'));
+
+async function rewardTab() {
+  showTab('reward', 'col', loader());
+  const [r, m] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
+  if (r.status === 401 || m.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  const bad = r.status !== 200 ? r : m.status !== 200 ? m : null;
+  if (bad) return showTab('reward', 'col', h('h1', { class: 't-h2' }, 'Награда'), h('p', { class: 't-body t-muted' }, errText(bad)), btn('Повторить', rewardTab));
+  const me = m.json, { waiting, closed } = r.json;
+  rewardsWaiting = waiting.length;
+  const left = 8 - me.cardStamps;
+  showTab('reward', 'col',
+    h('h1', { class: 't-h2' }, 'Награда'),
+    me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
+    ...waiting.map(w => h('div', { class: 'card card--glow reward' },
+      icon('i-gift', 'ic--lg'),
+      h('p', { class: 't-cap' }, REWARD_CAP[w.kind] ?? w.kindName),
+      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, w.code),
+      h('h2', { class: 't-h2' }, w.text),
+      h('p', { class: 't-small' }, validUntil(w)),
+      btn('Показать код бариста', () => rewardShow(w.id)))),
+    waiting.length === 0 && h('div', { class: 'card' }, h('p', { class: 't-small t-muted' }, 'Наград, которые ждут, пока нет.')),
+    h('div', { class: 'card stack' }, h('p', { class: 't-cap' }, 'Карта штампов'), cardStamps(me.cardStamps),
+      h('p', { class: 't-small' }, left === 1 ? '7 из 8 штампов. Ещё один, и награда появится сама' : `${me.cardStamps} из 8 штампов`),
+      h('div', { class: 'progress', style: 'width:100%' }, h('i', { style: `--w:${Math.round(me.cardStamps / 8 * 100)}%` }))),
+    closed.length > 0 && h('div', { class: 'card' }, h('p', { class: 't-cap' }, 'Прошлые награды'),
+      closed.map(w => h('div', { class: 'reward-closed' }, h('span', {}, w.text), h('span', { class: 't-small t-muted' }, CLOSED_TEXT[w.status](w))))),
+    rewardHowto(),
+  );
+  const snap = JSON.stringify([waiting, closed, me.cardStamps, me.blocked]);
+  timers.push(setInterval(async () => {
+    const [a, b] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
+    if (a.status === 200 && b.status === 200 && JSON.stringify([a.json.waiting, a.json.closed, b.json.cardStamps, b.json.blocked]) !== snap) rewardTab();
+  }, REWARD_POLL_MS));
+}
+
+// Экран «покажи бариста»: ник, код, срок. Итог (выдана, срок вышел, отменена) гость видит сам, список обновляется раз в 5 секунд.
+async function rewardShow(id) {
+  const [r, m] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
+  if (r.status !== 200 || m.status !== 200) return rewardTab();
+  const w = r.json.waiting.find(x => x.id === id);
+  if (!w) { const c = r.json.closed.find(x => x.id === id); return c ? rewardOutcome(c.status) : rewardTab(); }
+  const me = m.json;
+  const offline = h('div', { class: 'banner banner--offline', role: 'status', style: 'display:none' }, icon('i-wifi-off'), 'Нет связи. Показываю последние данные');
+  render('col', [
+    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: rewardTab }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Награда')),
+    offline,
+    h('div', { class: 'card card--glow reward' }, avatar(me.avatar, 'lg'), h('strong', { class: 't-h3 nick-big' }, me.nick),
+      h('p', { class: 't-cap' }, 'Покажи бариста'),
+      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, w.code),
+      h('p', { class: 't-small t-balance' }, h('strong', {}, 'Награда: '), w.text),
+      h('p', { class: 't-small' }, validUntil(w)),
+      h('p', { class: 't-small' }, 'Бариста введёт код на своём телефоне. Вводить PIN на этом экране не нужно.')),
+    h('div', { class: 'card' }, h('p', { class: 't-small' }, 'Приходить можно в любой день до конца срока. Если сегодня награды закончились, бариста попросит прийти завтра: код сохранится.')),
+  ]);
+  timers.push(setInterval(async () => {
+    const a = await api('GET', '/rewards');
+    offline.style.display = a.status === 0 ? '' : 'none';
+    if (a.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+    if (a.status !== 200 || a.json.waiting.some(x => x.id === id)) return;
+    const c = a.json.closed.find(x => x.id === id);
+    c ? rewardOutcome(c.status) : rewardTab();
+  }, REWARD_POLL_MS));
+}
+
+function rewardOutcome(status) {
+  const [title, text] = REWARD_OUTCOME[status] ?? REWARD_OUTCOME.cancelled;
+  screenMessage(title, text, btn('К моей Луне', home));
+}
 const NICK_RESET = 'Твой ник не подошёл. Выбери новый.';
 
 async function home() {
@@ -299,8 +392,8 @@ async function home() {
   if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
   if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', home));
   const me = r.json;
-  const stamps = h('div', { class: 'stamps', role: 'img', 'aria-label': `Штампов на карте: ${me.cardStamps} из 8` },
-    Array.from({ length: 8 }, (_, i) => h('div', { class: 'stamp' + (i < me.cardStamps ? ' is-full' : '') }, icon('i-cup'))));
+  rewardsWaiting = me.rewardsWaiting ?? 0;
+  const stamps = cardStamps(me.cardStamps);
   showTab('home', 'col center',
     moon(phaseP(me.phase), 140),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
@@ -311,6 +404,9 @@ async function home() {
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
     h('div', { class: 'card stack' }, h('p', { class: 't-small t-muted' }, `Карта: ${me.cardStamps} из 8 штампов`), stamps),
+    rewardsWaiting > 0 && !me.blocked && h('div', { class: 'stack' },
+      h('button', { class: 'btn btn--primary btn--lg btn--block', type: 'button', onclick: rewardTab }, icon('i-gift'), 'Награда ждёт: показать код'),
+      h('p', { class: 't-small t-muted t-balance' }, 'Награду выдаёт бариста вместе с покупкой. Действует 30 дней')),
     h('p', { class: 't-body t-muted t-balance' }, me.nextStampAt
       ? `Следующий штамп через ${Math.max(1, Math.ceil((me.nextStampAt - Date.now()) / 60_000))} мин`
       : 'Приложи телефон к метке на стойке, когда платишь за заказ.'),

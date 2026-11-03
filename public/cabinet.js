@@ -58,7 +58,7 @@ const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
   'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
   'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
-  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
+  'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
 const errText = (j) => ERR[j?.error] ?? 'Не получилось. Попробуйте ещё раз';
 
@@ -67,7 +67,7 @@ const ACTIONS = {
   block: 'Игрок заблокирован', unblock: 'Блок снят', 'tag-on': 'Метка включена', 'tag-off': 'Метка выключена', 'pairing-code': 'Выдан код привязки', 'barista-add': 'Добавлен бариста',
   'barista-off': 'Бариста отключён', 'barista-on': 'Бариста включён', 'barista-unlock': 'Бариста разблокирован', 'barista-pin': 'Сменён PIN бариста', 'device-off': 'Устройство отключено',
   'device-on': 'Устройство включено', 'season-add': 'Сезон добавлен', 'season-edit': 'Сезон изменён', 'season-pause': 'Сезон на паузе', 'season-resume': 'Пауза снята',
-  'param-k': 'Изменён K (наград в день)', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
+  'param-k': 'Изменён K (наград в день)', 'reward-cancel': 'Награда отменена', 'reward-choice': 'Изменён выбор награды', 'param-clock': 'Изменены час смены дня или пояс', 'param-clock-cancel': 'Смена часа или пояса отменена',
 };
 
 // ── Сеть ──
@@ -278,19 +278,19 @@ async function pageOverview(body) {
     : empty('log', 'Событий пока нет', 'Действия владельца появятся здесь.');
   put(body, 
     !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
-    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Игроков всего', String(o.players), 'с профилем')),
+    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем')),
     h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
   return { title: 'Обзор' };
 }
 
 // ── Игра ──
-const GAME_TABS = [['params', 'Параметры'], ['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
+const GAME_TABS = [['params', 'Параметры'], ['prizes', 'Награды'], ['rewards', 'Журнал наград'], ['players', 'Игроки'], ['stand', 'Стойка'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
 async function pageGame(body, sub = 'players', alive) {
   const tab = GAME_TABS.some(t => t[0] === sub) ? sub : 'players';
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, GAME_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
   const panel = h('div', { class: 'stackc' });
   put(body, tabs, panel);
-  await ({ params: tabParams, players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost, stamps: tabStamps }[tab])(panel, alive);
+  await ({ params: tabParams, prizes: tabPrizes, rewards: tabRewards, players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost, stamps: tabStamps }[tab])(panel, alive);
   return { title: 'Игра' };
 }
 
@@ -403,10 +403,10 @@ async function tabParams(panel) {
   }
   put(panel,
     p.pending && banner('info', 'clock', `Смена вступит в силу ${dt(p.pending.from)}: ${hh(p.pending.shiftHour)}, ${zoneName(p.pending.offsetMin)}. Пока действуют прежние значения.`),
-    p.k < p.issuedToday && banner('offline', 'alert', `Сегодня выдано ${p.issuedToday}, а K = ${p.k}. Новые заявки на награды сегодня не принимаются до завтра, выданное остаётся`),
+    p.k < p.issuedToday && banner('offline', 'alert', `Сегодня выдано ${p.issuedToday}, а K = ${p.k}. Новые выдачи до завтра не проходят: награды ждут, выданное остаётся`),
     h('div', { class: 'split2 split2--even' },
       card('Лимит и игровой день', h('div', { class: 'stackc' },
-        field('Наград в день, K', k, '0–200. Все виды наград вместе. Пока только хранится: выдача наград появится позже'),
+        field('Наград в день, K', k, '0–200. Все виды наград вместе. Сверх лимита награда ждёт следующего игрового дня, гость ничего не теряет'),
         h('div', { class: 'fgrid' }, field('Смена игрового дня', hour, 'Визит до этого часа считается вчерашним'), field('Часовой пояс', zone)),
         h('p', { class: 't-small t-muted' }, 'Смена часа или пояса действует с ближайшей границы игрового дня. Уже засчитанные визиты не пересчитываются.'),
         msg, h('div', { class: 'actions' }, save))),
@@ -414,6 +414,70 @@ async function tabParams(panel) {
         h('div', { class: 'sp-between' }, lvl(p.tagEnabled ? 'ok' : 'crit', p.tagEnabled ? 'Принимает касания' : 'Выключена')),
         h('p', { class: 't-small t-muted' }, 'Выключение просит подтверждения. Гости увидят «Метка сейчас недоступна».'),
         btn(p.tagEnabled ? 'Выключить метку…' : 'Включить метку', () => tag(!p.tagEnabled), p.tagEnabled ? 'secondary' : 'primary', 'lock')))));
+}
+
+// «Награды»: для каждого вида награда выбирается из готового списка (SPEC 4, 14.8а).
+async function tabPrizes(panel) {
+  const r = await api('GET', '/reward-options');
+  if (r.status !== 200) { put(panel, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => route(), 'primary', 'refresh')); return; }
+  const { options, kinds, choices } = r.json;
+  const HINT = { card: 'Награда появляется сама на последнем штампе карты и живёт 30 дней', 'full-moon': 'Приз появляется сам на 22-м визите, один раз за сезон, живёт 30 дней' };
+  const selects = Object.fromEntries(kinds.map(k => [k.kind, h('select', { class: 'input', 'aria-label': 'Награда: ' + k.name }, options.map((o, i) => h('option', { value: String(i), selected: i === choices[k.kind] }, o)))]));
+  const msg = h('div', { role: 'alert' });
+  const save = btn('Сохранить', async () => {
+    const x = await api('POST', '/reward-options', { card: Number(selects.card.value), fullMoon: Number(selects['full-moon'].value) });
+    if (x.status === 200) { toast('Сохранено. Действует для новых наград'); route(); } else if (x.json.error !== 'cancelled') put(msg, banner('warning', 'alert', errText(x.json)));
+  }, 'primary', 'check');
+  put(panel,
+    banner('info', 'info', 'Выбор действует для новых наград. Уже созданные хранят свой текст'),
+    h('div', { class: 'split2 split2--even' },
+      kinds.map(k => card(k.name, h('div', { class: 'stackc' }, field('Награда', selects[k.kind], HINT[k.kind])))),
+      card('Позже', h('p', { class: 't-small t-muted' }, 'Число штампов на карту, звёзды за фазы и награды за места рейтинга появятся вместе с завершением сезона и калькулятором.'))),
+    msg, h('div', { class: 'actions' }, save));
+}
+
+// «Журнал наград»: награды-талоны, период по дате создания, отмена владельцем (SPEC 14.8а).
+const REWARD_STATUS = { waiting: ['ждёт', 'info'], issued: ['выдана', 'success'], cancelled: ['отменена', 'soft'], expired: ['срок вышел', 'warn'] };
+const rewardFilter = { period: 'all', statuses: new Set(), q: '' };
+async function tabRewards(panel) {
+  const list = h('div', {});
+  const PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя'], ['all', 'Всё время']];
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, x]) => h('button', { type: 'button', 'aria-pressed': String(rewardFilter.period === id), onclick: () => { rewardFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, x)));
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Состояние' }, Object.entries(REWARD_STATUS).map(([id, [x]]) => h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(rewardFilter.statuses.has(id)), onclick: (e) => { const b = e.currentTarget; if (rewardFilter.statuses.has(id)) rewardFilter.statuses.delete(id); else rewardFilter.statuses.add(id); b.setAttribute('aria-pressed', String(rewardFilter.statuses.has(id))); load(0); } }, x[0].toUpperCase() + x.slice(1))));
+  const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Ник или код', placeholder: 'Ник или код', value: rewardFilter.q, maxlength: '40' });
+  let timer = null;
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { rewardFilter.q = q.value.trim(); load(0); }, 250); });
+  put(panel, h('div', { class: 'filterbar' }, seg, chips, field('Поиск', q)), h('p', { class: 't-small t-muted' }, 'Период считается по дате создания награды. Ни одно состояние не выбрано: показаны все. «Отменить» есть только у наград, которые ждут.'), list);
+  async function cancel(w) {
+    const reason = await askText({ title: 'Отменить награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code}. Гость увидит «Награда отменена. Если это ошибка, подойди к бариста». Вернуть награду нельзя.`, label: 'Причина (по желанию, видна только в журнале)', ok: 'Отменить награду', minLen: 0, maxLen: 80 });
+    if (reason === undefined) return;
+    const x = await api('POST', `/rewards/${w.id}/cancel`, { reason });
+    if (x.status === 200) toast('Награда отменена'); else if (x.json.error !== 'cancelled') toast(errText(x.json));
+    load(0);
+  }
+  async function load(offset) {
+    const qs = `period=${rewardFilter.period}&statuses=${[...rewardFilter.statuses].join(',')}&q=${encodeURIComponent(rewardFilter.q)}&limit=30&offset=${offset}`;
+    const r = await api('GET', '/rewards?' + qs);
+    if (r.status !== 200) { put(list, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => load(offset), 'primary', 'refresh')); return; }
+    const { items, total, issuedToday, k, waiting } = r.json;
+    const sum = h('p', { class: 't-small t-muted' }, `Выдано сегодня: ${issuedToday} из ${k} · ждут ${waiting}`);
+    if (!items.length) { put(list, sum, empty('gift', 'Наград по этим условиям нет', 'Снимите состояние или смените период.')); return; }
+    const when = (w) => w.status === 'issued' ? `${w.issuedBy ?? 'владелец'} · ${dt(w.issuedAt)}` : w.status === 'cancelled' ? `владелец · ${dt(w.cancelledAt)}${w.cancelReason ? ': ' + w.cancelReason : ''}` : w.status === 'expired' ? `срок вышел ${dt(w.expiresAt)}` : `до ${dt(w.expiresAt)}`;
+    const rows = items.map(w => h('div', { class: 'tbl__row' },
+      h('span', { 'data-l': 'Создана' }, dt(w.createdAt)), h('span', { 'data-l': 'Игрок', class: 'nick' }, w.nick),
+      h('span', { 'data-l': 'Награда' }, h('b', {}, w.kindName), h('span', { class: 'muted' }, w.text)),
+      h('span', { 'data-l': 'Код', class: 't-num' }, w.code),
+      h('span', { 'data-l': 'Статус' }, h('span', { class: `badge badge--${REWARD_STATUS[w.status][1]}` }, REWARD_STATUS[w.status][0])),
+      h('span', { 'data-l': 'Срок или выдача' }, when(w)),
+      h('span', { class: 'r' }, w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : '')));
+    const more = [];
+    if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
+    if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
+    put(list, h('div', { class: 'tbl', style: '--cols:1fr 1.2fr 1.4fr .6fr .8fr 1.6fr 136px' }, h('div', { class: 'tbl__head' }, ['Создана', 'Игрок', 'Награда', 'Код', 'Статус', 'Срок или выдача', ''].map(x => h('span', {}, x))), rows),
+      sum,
+      h('div', { class: 'pager' }, h('span', { class: 't-small t-muted' }, `${offset + 1}–${offset + items.length} из ${total}`), h('span', { class: 'actions' }, more)));
+  }
+  await load(0);
 }
 
 // Журнал штампов: подтверждения и отклонения; причину отклонения видит только владелец.

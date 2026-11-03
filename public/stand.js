@@ -1,4 +1,4 @@
-// «Стойка» бариста: привязка устройства, имя и PIN, список «Ждут штамп». Без зависимостей.
+// «Стойка» бариста: привязка устройства, имя и PIN, список «Ждут штамп», выдача награды по коду. Без зависимостей.
 // Ник гостя и любой текст сервера попадают в страницу только через textContent.
 'use strict';
 
@@ -83,6 +83,8 @@ const asDevice = (method, path, body) => api(method, path, { body, token: device
 const asBarista = (method, path, body) => api(method, path, { body, token: session()?.token });
 
 const fmtWait = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const fmtTime = (ms) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const fmtDate = (ms) => new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
 const minutesAgo = (ms) => { const m = Math.floor(ms / 60_000); return m < 1 ? 'только что' : `${m} мин назад`; };
 
 // ── Привязка устройства ──
@@ -179,13 +181,17 @@ function endSession(note = 'Сессия закончилась. ') {
   who().then(() => { const p = app.querySelector('.t-muted'); if (p) p.prepend(note); });
 }
 
+// Две вкладки «Стойки»: штампы и код награды.
+const standTabs = (active) => h('div', { class: 'seg', role: 'group', 'aria-label': 'Раздел' },
+  ['Ждут штамп', 'Код награды'].map((label, i) => h('button', { type: 'button', 'aria-pressed': String(i === active), onclick: () => { if (i !== active) (i === 0 ? stamps : rewardCode)(); } }, label)));
+
 function stamps() {
   const me = session();
   if (!me) return start();
   const list = h('div', { class: 'stackc' });
   const head = h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...me.name][0] ?? ''), h('div', {}, h('b', {}, me.name)));
   const count = h('h2', { class: 't-h3' }, 'Ждут штамп');
-  screen('Ждут штамп', btn('Выйти', logout, 'btn btn--ghost btn--sm'), head, count, list);
+  screen('Ждут штамп', btn('Выйти', logout, 'btn btn--ghost btn--sm'), head, standTabs(0), count, list);
 
   async function refresh() {
     const r = await asBarista('GET', '/requests');
@@ -243,6 +249,93 @@ async function logout() {
   await asBarista('POST', '/logout');
   store.del(SESSION_KEY);
   who();
+}
+
+// ── Код награды (SPEC 4, 14.8а) ──
+const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/;
+const CODE_TEXT = 'Четыре символа. Нет букв O, I, L и цифр 0, 1';
+const normCode = (s) => String(s).toUpperCase().replace(/[\s-]/g, '');
+
+function rewardCode(error = '', value = '') {
+  const me = session();
+  if (!me) return start();
+  const input = h('input', { class: 'input code-in', id: 'rcode', maxlength: '5', inputmode: 'text', autocapitalize: 'characters', autocomplete: 'off', value, 'aria-label': 'Код награды', 'aria-describedby': 'rcode-hint', 'aria-invalid': error ? 'true' : false });
+  const hint = h('span', { class: 'field__hint', id: 'rcode-hint' }, error ? [icon('alert', 'ic--sm'), error] : CODE_TEXT);
+  const go = btn('Найти', () => submit(), 'btn btn--primary btn--lg btn--block');
+  const sync = () => { go.disabled = normCode(input.value).length < 4; };
+  const submit = () => {
+    const code = normCode(input.value);
+    if (!CODE_RE.test(code)) return rewardCode('Код не найден. Проверь код на экране гостя', input.value);
+    findReward(code);
+  };
+  input.addEventListener('input', () => { sync(); if (normCode(input.value).length === 4) submit(); });   // поиск стартует на 4-м знаке
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  screen('Код награды', btn('Выйти', logout, 'btn btn--ghost btn--sm'),
+    h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...me.name][0] ?? ''), h('div', {}, h('b', {}, me.name))),
+    standTabs(1),
+    h('div', { class: 'field' + (error ? ' is-error' : '') }, h('label', { class: 'field__label', for: 'rcode' }, 'Код награды гостя'), input, hint),
+    go,
+    h('p', { class: 't-small', style: 'color:var(--warning)' }, 'Не показывай этот экран гостям.'));
+  sync();
+  input.focus();
+}
+
+const toRewardCode = () => btn('Ввести другой код', () => rewardCode());
+const closeBtn = () => btn('Закрыть', () => rewardCode());
+
+function pauseCodes(waitMs) {
+  const until = Date.now() + waitMs;
+  const left = h('b', { class: 't-num' }, fmtWait(waitMs));
+  centered('Код награды', 'lock', 'Подожди и введи код ещё раз', '', closeBtn());
+  app.querySelector('.state p').append('Было 10 неверных кодов за 10 минут. Устройство на паузе: ', left, '.');
+  timers.push(setInterval(() => { left.textContent = fmtWait(until - Date.now()); }, 1000));
+}
+
+async function findReward(code) {
+  const res = await asBarista('POST', '/rewards/find', { code });
+  if (res.status === 401) return endSession();
+  if (res.status === 429 && res.json.error === 'code-pause') return pauseCodes(res.json.waitMs);
+  if (res.status === 404) return rewardCode('Код не найден. Проверь код на экране гостя', code);
+  if (res.status !== 200) return centered('Код награды', 'warn', 'Нет сети', 'Награды без сети не выдаём: она могла быть выдана на другом устройстве или отменена. Сеть вернётся — продолжим.', btn('Повторить', () => findReward(code)), closeBtn());
+  rewardCard(res.json);
+}
+
+function rewardState(w) {
+  if (w.status === 'issued') return centered('Выдача', 'warn', 'Уже выдана', `Эта награда уже выдана в ${fmtTime(w.issuedAt)}${w.issuedBy ? ` (${w.issuedBy})` : ''}. Второй раз не выдаём.`, closeBtn());
+  if (w.status === 'expired') return centered('Выдача', 'warn', 'Срок награды вышел', 'Прошло больше 30 дней. Награду выдать нельзя, штампы не возвращаются.', closeBtn());
+  if (w.blocked) return centered('Выдача', 'error', 'Награды отключены', 'Для этого профиля награды отключены. Код сохранён, срок идёт.', closeBtn());
+  return false;
+}
+
+function rewardCard(w) {
+  if (rewardState(w) !== false) return;
+  const cancelled = w.status === 'cancelled';
+  const issue = btn('Выдать', () => issueReward(w), 'btn btn--primary btn--lg', 'check');
+  issue.style.flex = '1';
+  if (cancelled) issue.disabled = true;
+  screen('Выдача', btn('Назад', () => rewardCode(), 'btn btn--ghost btn--sm'),
+    h('div', { class: 'card card--glow' },
+      cancelled && h('div', { class: 'banner banner--offline', role: 'status' }, icon('alert'), 'Награда отменена владельцем. Выдавать не нужно'),
+      h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...w.nick][0] ?? ''),
+        h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, w.nick), h('span', { class: 't-small' }, `${w.kindName} · код ${w.code}`))),
+      h('div', { class: 'divider' }),
+      h('div', { class: 'demo' }, icon('gift'), h('strong', {}, `Награда: ${w.text}`)),
+      !cancelled && h('p', { class: 't-small' }, `Действует до ${fmtDate(w.expiresAt)} · выдавай вместе с покупкой`)),
+    h('div', { class: 'demo', style: 'width:100%' }, issue, btn('Закрыть', () => rewardCode(), 'btn btn--secondary btn--lg')));
+}
+
+async function issueReward(w) {
+  const res = await asBarista('POST', `/rewards/${w.id}/issue`);
+  const e = res.json.error;
+  if (res.status === 200) return centered('Готово', 'ok', 'Награда выдана', `${w.nick} · ${fmtTime(res.json.issuedAt)} · выдала ${session()?.name ?? ''}`.replace(/ выдала $/, ''), toRewardCode());
+  if (res.status === 401) return endSession();
+  if (e === 'cap') return centered('Выдача', 'error', 'На сегодня награды закончились', `Выдано ${res.json.k} из ${res.json.k}. Код сохранён, гость может прийти завтра.`, closeBtn());
+  if (e === 'already-issued') return centered('Выдача', 'warn', 'Уже выдана', `Эта награда уже выдана в ${fmtTime(res.json.issuedAt)}. Второй раз не выдаём.`, closeBtn());
+  if (e === 'expired') return rewardState({ status: 'expired' });
+  if (e === 'blocked') return rewardState({ status: 'waiting', blocked: true });
+  if (e === 'cancelled') return rewardCard({ ...w, status: 'cancelled' });
+  if (e === 'not-found') return rewardCode('Код не найден. Проверь код на экране гостя');
+  centered('Выдача', 'warn', 'Не удалось выдать', 'Нет ответа от сервера. Повтор безопасен: награда выдастся один раз.', btn('Повторить', () => issueReward(w)), closeBtn());
 }
 
 // ── Старт ──

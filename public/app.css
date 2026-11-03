@@ -9,6 +9,11 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .stat { display: grid; gap: 2px; padding: var(--sp-4); text-align: left; }
 .stat__v { font: 800 var(--fs-28)/1 var(--font-display); display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
 .stat__v .ic { color: var(--accent); }
+.reward { display: grid; gap: var(--sp-3); padding: var(--sp-5); text-align: center; justify-items: center; }
+.reward__code { font: 800 var(--fs-48)/1 var(--font-mono); letter-spacing: .2em; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
+.ic--flip { transform: scaleX(-1); }
+.reward-closed { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: baseline; padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
+.reward-closed:last-child { border-bottom: 0; }
 .timer { font: 700 var(--fs-22)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .stack { display: grid; gap: var(--sp-3); width: 100%; }
 .nick-big { overflow-wrap: anywhere; }
@@ -16,8 +21,8 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .code-big { margin: 0; padding: var(--sp-4); border: 1px solid var(--border-strong); border-radius: var(--r-lg); background: var(--surface-2); font: 800 var(--fs-22)/1.2 var(--font-mono); letter-spacing: .06em; word-spacing: .2em; text-align: center; overflow-wrap: anywhere; }
 .code-in { font: 800 var(--fs-22)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }
-/* Нижняя панель гостя: три раздела (Созвездия и Награда добавятся вместе с функциями) */
-.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(3, 1fr); }
+/* Нижняя панель гостя: Луна, Рейтинг, Награда, Профиль (Созвездия добавятся вместе с функцией) */
+.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(4, 1fr); }
 .tabbar--app[hidden] { display: none; }
 .tab[aria-current="page"] { color: var(--accent-text); }
 body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
