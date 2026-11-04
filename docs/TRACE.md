@@ -16,7 +16,7 @@
 | Склад: позиции, поставщики, поставки, списания | 6а, 13.4 | `src/db/stock.js` | `public/stock.js` | `test/stock.test.js`, `test/overview-late.test.js` |
 | Инвентаризация, производство | 14.8г-б | `src/db/inventory.js`, `src/db/production.js` | `public/stock.js` | `test/inventory.test.js` |
 | Меню, размеры, техкарты, полуфабрикаты | 6б | `src/db/recipes.js` | `public/menu.js` | `test/recipes.test.js` |
-| Импорт продаж из кассы, «Названия в кассе» | 14.8г-ж | `src/db/sales-import.js`, `writeShift` в `src/db/shifts.js`, маршруты `/shifts/import`, `/cash-names` в `src/api/server.js` | `public/import.js`, «Настройки → Справочники» в `public/settings.js` | `test/sales-import.test.js` |
+| Импорт продаж из кассы, «Названия в кассе» | 14.8г-ж | `src/db/sales-import.js`, `src/db/xlsx.js`, `writeShift` в `src/db/shifts.js`, маршруты `/shifts/import`, `/cash-names` в `src/api/server.js` | `public/import.js`, «Настройки → Справочники» в `public/settings.js` | `test/sales-import.test.js`, `test/xlsx.test.js` |
 | Смена вручную, снимок себестоимости | 6г2 | `recordShift`, `reverseShift`, `listShifts` в `src/db/shifts.js` | `public/shift.js` | `test/shifts.test.js` |
 | Закупка по формуле, «Заказано» | 6г3 | `src/db/purchase.js` | `public/purchase.js` | `test/purchase.test.js` |
 | Отчёты: маржа, расход, расхождения | 6г4 | `src/db/reports.js` | `public/reports.js` | `test/reports.test.js` |
@@ -33,5 +33,5 @@
 - Запуск и окружение: `src/index.js`. Создание владельца: `src/cli/create-owner.js`.
 
 ## Известные пробелы
-- Вкладка «Копии» отложена до выбора хостинга. «Импорт продаж» сделан без образца файла кассы: формат не зашит, допущения о столбцах и кодировке проверит настоящий файл.
+- Вкладка «Копии» отложена до выбора хостинга. «Импорт продаж» (CSV и XLSX) сделан без образца файла кассы: формат не зашит, допущения о столбцах, кодировке и датах проверит настоящий файл.
 - `public/sw.js` и `design/` тестами покрыты частично: оболочку проверял только браузер.

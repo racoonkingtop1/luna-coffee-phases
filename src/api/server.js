@@ -46,6 +46,7 @@ import { produce, reverseProduction, writeOffSemi, listSemiStock, listProduction
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import { plan as purchasePlan, setOrdered, markOrdered } from '../db/purchase.js';
 import { previewJson, recalcApply, recalcUndo, lastRecalc } from '../db/recalc.js';
+import { xlsxToText } from '../db/xlsx.js';
 import { previewSales, importSales, listCashNames, saveCashName, deleteCashName } from '../db/sales-import.js';
 import { listUsers, inviteUser, reinviteUser, revokeUser, setUserDisabled, setUserRole, managerMay, mustChangeMay } from '../db/users.js';
 import { calcSettings, setCalcSettings, categoryNames, categoryList, renameCategories } from '../db/calc-settings.js';
@@ -802,6 +803,14 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     return { body: { ok: true } };
   });
   // Импорт продаж из кассы (SPEC 14.8г-ж, часть 6ж): файл приходит текстом, тело до 12 МБ только у этих двух маршрутов
+  // Файл Excel приходит как base64 и возвращается текстом CSV; сам файл не сохраняется
+  route('POST', '/api/owner/shifts/import/xlsx', async (req) => {
+    needOwner(req);
+    const b = await readJson(req, 12_000_000);
+    if (typeof b.data !== 'string' || !b.data) throw new HttpError(400, 'bad-file');
+    if (b.data.length > 7_000_000) throw new HttpError(413, 'too-big');
+    return { body: { text: stock(() => xlsxToText(Buffer.from(b.data, 'base64'))) } };
+  });
   route('POST', '/api/owner/shifts/import/preview', async (req) => {
     needOwner(req);
     const b = await readJson(req, 12_000_000);

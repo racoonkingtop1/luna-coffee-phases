@@ -4,7 +4,7 @@
 
 Object.assign(ACTIONS, { 'shift-import': 'Импортированы продажи из кассы', 'cash-name-save': 'Изменено название в кассе', 'cash-name-delete': 'Удалено название в кассе' });
 const IMP_ERR = {
-  'bad-file': 'Не удалось прочитать файл: нет строк с данными или заголовка. Проверьте файл и выберите снова', 'too-big': 'Файл слишком большой: до 5 МБ', 'too-many-rows': 'В файле больше 20 000 строк',
+  'bad-file': 'Не удалось прочитать файл: нет строк с данными или заголовка, либо это не XLSX и не CSV (старый .xls и файлы с паролем не читаются). Сохраните как XLSX или CSV и выберите снова', 'too-big': 'Файл слишком большой: до 5 МБ', 'too-many-rows': 'В файле больше 20 000 строк',
   'too-many-days': 'В файле больше 31 дня: разделите его', 'no-columns': 'Выберите столбцы «Название» и «Количество», у каждого свой', 'bad-day': 'Отметьте хотя бы один день', 'future-date': 'Будущий день импортировать нельзя',
   'no-rows': 'Нечего импортировать: ни одна строка не сопоставлена с позицией', 'dup-file': 'Этот файл уже импортирован за выбранный день', 'bad-size': 'Позиция недоступна, обновите страницу',
   'bad-name': 'Название кассы: от 1 до 60 знаков', 'bad-key': 'Ошибка повтора запроса, откройте вкладку заново', 'bad-qty': 'У позиции больше 999 порций за день: проверьте файл',
@@ -17,6 +17,16 @@ const impPlural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10
 async function impRead(file) {
   if (file.size > 5_000_000) throw Object.assign(new Error('too-big'), { code: 'too-big' });
   const buf = await file.arrayBuffer();
+  if (/\.xlsx$/i.test(file.name)) {
+    // Excel: сервер превращает первый лист в текст CSV
+    let bin = '';
+    const u = new Uint8Array(buf);
+    for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    const r = await api('POST', '/shifts/import/xlsx', { data: btoa(bin) });
+    if (r.status !== 200) throw Object.assign(new Error(r.json?.error ?? 'bad-file'), { code: r.json?.error ?? 'bad-file' });
+    return { text: r.json.text, enc: 'XLSX' };
+  }
+  if (/\.xls$/i.test(file.name)) throw Object.assign(new Error('bad-file'), { code: 'bad-file' });
   try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), enc: 'UTF-8' }; } catch { return { text: new TextDecoder('windows-1251').decode(buf), enc: 'Windows-1251' }; }
 }
 
@@ -64,10 +74,10 @@ async function tabShiftImport(panel) {
 
   function stepFile() {
     const msg = h('div', { role: 'alert' });
-    const input = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', hidden: true, 'aria-label': 'Файл CSV' });
+    const input = h('input', { type: 'file', accept: '.xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', hidden: true, 'aria-label': 'Файл XLSX или CSV' });
     input.addEventListener('change', () => { if (input.files[0]) chosen(input.files[0], msg); });
-    const drop = h('div', { class: 'card stackc', style: 'text-align:center;justify-items:center;border-style:dashed' }, icon('download', 'ic--lg'), h('b', {}, S.pv ? `Файл: ${S.fileName}` : 'Перетащите файл CSV или выберите'),
-      h('span', { class: 't-small t-muted' }, 'UTF-8 или Windows-1251, разделитель «;», запятая или табуляция, до 5 МБ'), btn(S.pv ? 'Выбрать другой файл' : 'Выбрать файл', () => input.click(), S.pv ? 'secondary' : 'primary', 'plus'), input);
+    const drop = h('div', { class: 'card stackc', style: 'text-align:center;justify-items:center;border-style:dashed' }, icon('download', 'ic--lg'), h('b', {}, S.pv ? `Файл: ${S.fileName}` : 'Перетащите файл XLSX или CSV или выберите'),
+      h('span', { class: 't-small t-muted' }, 'Excel (XLSX, первый лист) или CSV: UTF-8 или Windows-1251, разделитель «;», запятая или табуляция, до 5 МБ'), btn(S.pv ? 'Выбрать другой файл' : 'Выбрать файл', () => input.click(), S.pv ? 'secondary' : 'primary', 'plus'), input);
     drop.addEventListener('dragover', (e) => { e.preventDefault(); });
     drop.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) chosen(f, msg); });
     const pv = S.pv;
