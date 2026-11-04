@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
   flag        TEXT,                                   -- price-jump
   reward_usage_id INTEGER,                            -- расход по награде (kind = usage)
   production_id INTEGER,                              -- расход сырья партией (kind = prod)
+  shift_id    INTEGER,                                -- расход по смене (kind = sale)
   reverses_id INTEGER,
   reversed_by INTEGER,
   owner_id    INTEGER,
@@ -412,6 +413,7 @@ CREATE TABLE IF NOT EXISTS semi_moves (
   unit_micro    INTEGER NOT NULL DEFAULT 0,
   cost_kop      INTEGER NOT NULL DEFAULT 0,
   production_id INTEGER,
+  shift_id      INTEGER,
   reward_usage_id INTEGER,
   reason        TEXT,
   comment       TEXT,
@@ -422,4 +424,38 @@ CREATE TABLE IF NOT EXISTS semi_moves (
   key           TEXT UNIQUE
 );
 CREATE INDEX IF NOT EXISTS semi_moves_semi ON semi_moves(semi_id, day, id);
+
+-- Смена (SPEC 14.8г-г, 6г2): документ продаж за игровой день, строки со снимком цен и себестоимости, добавки счётчиком.
+CREATE TABLE IF NOT EXISTS shifts (
+  id          INTEGER PRIMARY KEY,
+  day         TEXT NOT NULL,
+  number      INTEGER NOT NULL,                         -- номер смены в дне: 1, 2, …
+  comment     TEXT,
+  list_kop    INTEGER NOT NULL DEFAULT 0,               -- выручка по прейскуранту
+  fact_kop    INTEGER,                                  -- фактическая выручка, если введена
+  owner_id    INTEGER,
+  at          INTEGER NOT NULL,
+  reversed    INTEGER NOT NULL DEFAULT 0,
+  key         TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS shifts_day ON shifts(day, id);
+CREATE TABLE IF NOT EXISTS shift_lines (
+  id          INTEGER PRIMARY KEY,
+  shift_id    INTEGER NOT NULL REFERENCES shifts(id),
+  size_id     INTEGER NOT NULL,
+  name        TEXT NOT NULL,                            -- снимок названия
+  volume      INTEGER,
+  portions    INTEGER NOT NULL,
+  price_kop   INTEGER NOT NULL,                         -- цена порции на момент записи
+  cost_kop    INTEGER,                                  -- стоимость списанного; пусто — не хватало цен
+  missing     TEXT                                      -- названия без цены, через « | »
+);
+CREATE INDEX IF NOT EXISTS shift_lines_shift ON shift_lines(shift_id);
+CREATE TABLE IF NOT EXISTS shift_line_mods (
+  line_id     INTEGER NOT NULL REFERENCES shift_lines(id),
+  modifier_id INTEGER NOT NULL,
+  name        TEXT NOT NULL,
+  count       INTEGER NOT NULL,
+  plus_kop    INTEGER NOT NULL DEFAULT 0
+);
 `;

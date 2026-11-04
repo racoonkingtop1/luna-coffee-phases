@@ -155,10 +155,21 @@ function replayAvg(db, id) {
 }
 export const refreshAvg = (db, id) => db.prepare('UPDATE stock_items SET avg_micro = ? WHERE id = ?').run(replayAvg(db, id), id);
 
-/** Состояние позиции: уровень по остатку и запасу в днях, уровень по сроку годности. */
-export function itemState({ qty, min, weekNorm, nextExpiry }, todayIso) {
+export const FACT_WINDOW = 14, FACT_MIN_DAYS = 3;   // окно факта в игровых днях (до вчера) и минимум дней со сменами
+
+/** Расход за окно факта: { data: дней со сменами, used: Map(позиция → тысячные) }; сегодняшний день не закончен, окно кончается вчерашним. */
+export function usageStats(db, todayIso) {
+  const to = dayNum(todayIso) - 1, iso = (n) => new Date(n * 86_400_000).toISOString().slice(0, 10), a = iso(to - FACT_WINDOW + 1), b = iso(to);
+  const data = Number(db.prepare('SELECT COUNT(DISTINCT day) AS n FROM shifts WHERE reversed = 0 AND day BETWEEN ? AND ?').get(a, b).n);
+  const used = new Map(db.prepare("SELECT item_id, -SUM(qty_milli) AS q FROM stock_moves WHERE kind IN ('sale', 'usage', 'prod') AND reversed_by IS NULL AND day BETWEEN ? AND ? GROUP BY item_id").all(a, b).map(r => [Number(r.item_id), Number(r.q)]));
+  return { data, used };
+}
+
+/** Состояние позиции: perDay (расход в день по факту, в единицах) заменяет норму в неделю, когда он задан. */
+export function itemState({ qty, min, weekNorm, nextExpiry, perDay = null }, todayIso) {
   let days = null;
-  if (weekNorm) days = qty / (weekNorm / 7);
+  if (perDay) days = qty / perDay;
+  else if (weekNorm) days = qty / (weekNorm / 7);
   let level = 'ok';
   if (qty < 0 || qty < min) level = 'crit';
   else if (days === null) level = qty === 0 && min === 0 ? 'idle' : 'ok';
@@ -172,18 +183,21 @@ export function itemState({ qty, min, weekNorm, nextExpiry }, todayIso) {
   return { level, days: days === null ? null : Math.max(0, Math.round(days * 10) / 10), expiry };
 }
 
-const stateOf = (db, r, todayIso) => {
-  const qty = Number(r.qty) / 1000;
-  return itemState({ qty, min: Number(r.min_milli) / 1000, weekNorm: r.week_milli == null ? null : Number(r.week_milli) / 1000, nextExpiry: r.next_expiry }, todayIso);
+/** Источник расхода: факт за 14 дней (от 3 дней со сменами), иначе норма в неделю; none — не расходуется, few — мало данных. */
+const stateOf = (db, r, todayIso, st = usageStats(db, todayIso)) => {
+  const qty = Number(r.qty) / 1000, used = st.used.get(Number(r.id)) ?? 0, norm = r.week_milli == null ? null : Number(r.week_milli) / 1000;
+  const fact = st.data >= FACT_MIN_DAYS && used > 0, perDay = fact ? used / FACT_WINDOW / 1000 : null;
+  const source = fact ? 'fact' : norm ? 'norm' : used > 0 ? 'few' : 'none';
+  return { ...itemState({ qty, min: Number(r.min_milli) / 1000, weekNorm: norm, nextExpiry: r.next_expiry, perDay }, todayIso), source, perDay, dataDays: st.data };
 };
 
 const LIST_SQL = `SELECT i.*, COALESCE((SELECT SUM(qty_milli) FROM stock_moves WHERE item_id = i.id), 0) AS qty,
   (SELECT MIN(expires) FROM stock_batches WHERE item_id = i.id AND qty_left > 0 AND expires IS NOT NULL) AS next_expiry FROM stock_items i`;
 
 export function listItems(db, now, { archived = false } = {}) {
-  const t = today(db, now);
+  const t = today(db, now), st = usageStats(db, t);
   return db.prepare(LIST_SQL + ' WHERE i.archived = ? ORDER BY i.name_key').all(archived ? 1 : 0)
-    .map(r => ({ ...itemJson(r), qty: Number(r.qty) / 1000, ...stateOf(db, r, t) }));
+    .map(r => ({ ...itemJson(r), qty: Number(r.qty) / 1000, ...stateOf(db, r, t, st) }));
 }
 
 /** Счётчики для «Обзора»: позиции на исходе (критично по остатку и запасу) и позиции с истекающим сроком. */
@@ -401,6 +415,7 @@ export function reverseMove(db, { id, why }, { ownerId = null, now }) {
     if (m.kind === 'usage') throw err('not-reversible');
     if (m.kind === 'count') throw err('use-inventory');
     if (m.kind === 'prod') throw err('use-production');
+    if (m.kind === 'sale') throw err('use-shift');
     const rid = reverseOne(db, m, { why: w, ownerId, now });
     return { id: rid, negative: balance(db, Number(m.item_id)) < 0, item: Number(m.item_id), kind: m.kind };
   });

@@ -7,7 +7,7 @@ const UNIT = { g: 'г', ml: 'мл', pcs: 'шт' };
 const CAT = { liquid: 'Жидкости', food: 'Еда', household: 'Бытовое', other: 'Прочее' };
 const REASON = { defect: 'Брак', expired: 'Просрочка', tasting: 'Дегустация', treat: 'Угощение', reward: 'Награда игры', other: 'Другое' };
 const LEVEL = { ok: 'Нормально', warn: 'Внимание', crit: 'Критично', idle: 'Не расходуется' };
-const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи', usage: 'Расход по награде', count: 'Инвентаризация', prod: 'Расход на партию' };
+const MOVE = { receipt: 'Приход', writeoff: 'Списание', opening: 'Начальный остаток', reversal: 'Отмена записи', usage: 'Расход по награде', sale: 'Расход по смене', count: 'Инвентаризация', prod: 'Расход на партию' };
 
 Object.assign(ERR, {
   'name-taken': 'Такое название уже есть', 'bad-name': 'Название: от 2 до 60 знаков', 'bad-category': 'Выберите категорию', 'bad-unit': 'Выберите единицу',
@@ -19,7 +19,7 @@ Object.assign(ERR, {
   'bad-invoice': 'Номер накладной: до 40 знаков', 'bad-reason': 'Причина: до 80 знаков, для списания выберите причину из списка', 'comment-required': 'Для причины «Другое» напишите комментарий',
   'bad-comment': 'Комментарий: до 120 знаков', 'bad-batch': 'Партию можно выбрать только при списании «Просрочка»', 'has-moves': 'Начальный остаток можно ввести только до первого движения',
   'not-reversible': 'Эту запись отменить нельзя', 'use-delivery': 'Приход отменяется вместе со всей поставкой', 'bad-key': 'Не получилось отправить. Обновите страницу',
-  'use-inventory': 'Запись инвентаризации отменяется вместе со всем документом', 'use-production': 'Запись партии отменяется вместе со всей партией', 'bad-semi': 'Выберите полуфабрикат: у списания он должен вести остаток',
+  'use-inventory': 'Запись инвентаризации отменяется вместе со всем документом', 'use-production': 'Запись партии отменяется вместе со всей партией', 'use-shift': 'Расход по смене отменяется вместе со всей сменой', 'bad-semi': 'Выберите полуфабрикат: у списания он должен вести остаток',
   changed: 'Учёт изменился, пересчитайте расхождения',
 });
 Object.assign(ACTIONS, {
@@ -91,12 +91,12 @@ function tabRest(panel) {
       rows.map(i => h('div', { class: `tbl__row is-click ${i.level === 'crit' ? 'is-crit' : i.level === 'warn' ? 'is-warn' : ''}`, role: 'button', tabindex: '0', onclick: () => itemCard(i.id), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); itemCard(i.id); } } },
         h('span', { 'data-l': 'Позиция' }, i.name, h('span', { class: 'muted' }, CAT[i.category], i.expiry && i.expiry.level !== 'ok' && ` · партия истекает ${dayText(i.expiry.date)}`)),
         h('span', { 'data-l': 'Остаток' }, qty(i.qty, i.unit)), h('span', { 'data-l': 'Минимум' }, qty(i.min, i.unit)),
-        h('span', { 'data-l': 'Хватит на' }, i.days == null ? h('span', { class: 'muted' }, 'не расходуется') : h('span', { class: 'meterc' }, h('span', { class: `meter ${i.level === 'crit' ? 'meter--crit' : i.level === 'warn' ? 'meter--warn' : ''}`, style: `--w:${Math.min(100, i.days / 14 * 100)}%` }, h('i')), `${fmtNum.format(i.days)} дн.`)),
+        h('span', { 'data-l': 'Хватит на' }, i.days == null ? h('span', { class: 'muted' }, i.source === 'few' ? 'мало данных' : 'не расходуется') : h('span', {}, h('span', { class: 'meterc' }, h('span', { class: `meter ${i.level === 'crit' ? 'meter--crit' : i.level === 'warn' ? 'meter--warn' : ''}`, style: `--w:${Math.min(100, i.days / 14 * 100)}%` }, h('i')), `${fmtNum.format(i.days)} дн.`), h('span', { class: 'muted' }, i.source === 'fact' ? 'по факту за 14 дн.' : 'по норме'))),
         h('span', { 'data-l': 'Уровень' }, lvlTag(i.level))))));
   };
   let t = null;
   q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { stockFind = q.value.trim(); paint(); }, 200); });
-  put(panel, field('Поиск', q), chips, list, h('p', { class: 't-small t-muted' }, 'Запас в днях считается по норме расхода в неделю. Расход по продажам появится вместе с техкартами и сменой. Остаток может быть отрицательным: так видно, что что-то не записали.'));
+  put(panel, field('Поиск', q), chips, list, h('p', { class: 't-small t-muted' }, 'Запас в днях считается по фактическому расходу за 14 дней до вчера, когда смен записано за три дня и больше; до этого по норме расхода в неделю. Остаток может быть отрицательным: так видно, что что-то не записали.'));
   paint();
 }
 

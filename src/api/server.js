@@ -43,9 +43,10 @@ import {
 } from '../db/stock.js';
 import { previewInventory, applyInventory, reverseInventory, listInventories } from '../db/inventory.js';
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
+import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import {
   SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
-  createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi,
+  createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi, shiftMenu,
 } from '../db/recipes.js';
 import { setTeam, teamsView, applyTeamBonuses, teamBonus, saveTeamBonus, teamNames, saveTeamNames, TEAMS, isTeam } from '../db/teams.js';
 import { checkNick } from '../game/nick.js';
@@ -596,8 +597,8 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
 
   // Склад (SPEC 14.8г-а)
-  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, changed: 409, 'in-recipes': 409 };
-  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}) });
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, 'use-shift': 409, changed: 409, 'in-recipes': 409, 'already-reversed': 409, 'mod-bad': 400 };
+  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.items ? { items: e.items } : {}) });
   const stock = (fn) => {
     try { return fn(); } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -754,6 +755,35 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const r = stock(() => writeOffSemi(db, b, { ownerId: s.ownerId, now: now() }));
     if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'semi-writeoff', target: String(b.semi), detail: `${b.qty}, ${b.reason}${r.negative ? ', остаток в минусе' : ''}` });
     return { status: r.repeat ? 200 : 201, body: r };
+  });
+  // Смена (SPEC 14.8г-г, часть 6г2)
+  route('GET', '/api/owner/shifts/menu', async (req) => {
+    needOwner(req);
+    return { body: { items: shiftMenu(db) } };
+  });
+  route('GET', '/api/owner/shifts/day', async (req) => {
+    needOwner(req);
+    const day = new URL(req.url, 'http://x').searchParams.get('day');
+    return { body: stock(() => shiftDay(db, day, now())) };
+  });
+  route('GET', '/api/owner/shifts', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams;
+    return { body: { items: stock(() => listShifts(db, { from: q.get('from'), to: q.get('to') }, now())) } };
+  });
+  route('POST', '/api/owner/shifts', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => recordShift(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'shift-add', target: String(r.id), detail: `${r.day}, смена ${r.number}, порций ${r.portions}, выручка ${(r.fact ?? r.list).toFixed(2)} ₽${r.missing.length ? ', не хватает цен: ' + r.missing.join(', ') : ''}` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('POST', '/api/owner/shifts/:id/reverse', async (req, ctx) => {
+    const s = needOwner(req);
+    const { why } = await readJson(req);
+    const r = stock(() => reverseShift(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'shift-reverse', target: String(idOf(ctx)), detail: `${r.day}, смена ${r.number}${String(why ?? '').trim() ? ', ' + String(why).trim() : ''}` });
+    return { body: { ok: true } };
   });
   // Напитки (SPEC 14.8г-б)
   const RECIPE_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'in-recipes': 409, 'size-exists': 409, 'has-archived': 409, cycle: 400, 'too-deep': 400, 'component-archived': 400 };

@@ -192,12 +192,12 @@ function loginScreen(note) {
 // Меню по SPEC 13.2а: в нём только пункты, у которых в приложении уже есть экран. Вкладки внутри пункта (у «Склада» и «Игры») лежат на самих экранах.
 // Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
 const NAV = [
-  ['Каждый день', [['overview', 'home', 'Обзор'], ['stock', 'box', 'Склад']]],
+  ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
   ['Управление', [['menu', 'book', 'Меню и техкарты'], ['game', 'moon', 'Игра']]],
   ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
-const PINNED = ['overview', 'stock'];
+const PINNED = ['overview', 'stock', 'shift'];
 const TABS = [...PINNED.map(id => ITEMS.find(x => x[0] === id)), ['more', 'menu', 'Ещё']];
 // Прежние адреса экранов, ставших вкладками, ведут на новые (SPEC 13.2а)
 const ALIAS = { deliv: ['stock', 'deliv'], wo: ['stock', 'wo'], inv: ['stock', 'inv'], ing: ['stock', 'items'], prod: ['stock', 'prod'], rec: ['menu', 'rec'], imp: ['shift', 'imp'], refs: ['sys', 'refs'] };
@@ -250,7 +250,7 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, menu: pageMenu, more: pageMore, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);

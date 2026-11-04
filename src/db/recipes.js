@@ -245,6 +245,65 @@ export function productionUsage(db, semiId, gotMilli) {
   return { yield: Number(s.yield_milli), unit: s.unit, name: s.name, ...ex };
 }
 
+/** Состав размера для смены: добавка меняет строку состава (замена) или добавляет компонент. Возвращает строки или null, если добавка к размеру неприменима. */
+function modLines(calc, sizeLines, m) {
+  const to = { kind: m.to_kind, ref: Number(m.to_id) };
+  if (m.kind === 'add') return [...sizeLines, { ...to, qty: Number(m.qty_milli) }];
+  const at = sizeLines.findIndex(l => l.kind === m.from_kind && l.ref === Number(m.from_id));
+  if (at < 0) return null;
+  return sizeLines.map((l, i) => (i === at ? { ...l, ...to } : l));
+}
+
+/** Добавки, применимые к размеру: у замены в составе размера должен быть заменяемый компонент. */
+function applicableMods(db, calc, menuId, sizeKey) {
+  const lines = calc.owners.get(sizeKey) ?? [];
+  return db.prepare('SELECT * FROM modifiers WHERE menu_id = ? AND archived = 0 ORDER BY id').all(menuId).filter(m => modLines(calc, lines, m));
+}
+
+/** Меню для ввода смены (SPEC 14.8г-г, 6г2): позиции, размеры с ценой, применимые добавки. Остатков и себестоимости нет. */
+export function shiftMenu(db) {
+  const calc = loadCalc(db);
+  return db.prepare('SELECT * FROM menu_items WHERE archived = 0 ORDER BY name_key').all()
+    .sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section))
+    .map(m => ({
+      id: Number(m.id), name: m.name, section: m.section, kind: m.kind,
+      sizes: db.prepare('SELECT * FROM menu_sizes WHERE menu_id = ? AND price_kop > 0 ORDER BY volume IS NULL, volume').all(m.id).map(s => ({
+        id: Number(s.id), volume: s.volume == null ? null : Number(s.volume), price: Number(s.price_kop) / 100, hasRecipe: (calc.owners.get('size:' + s.id) ?? []).length > 0,
+        mods: applicableMods(db, calc, m.id, 'size:' + s.id).map(d => ({ id: Number(d.id), name: d.name, plus: Number(d.plus_kop) / 100 })),
+      })),
+    })).filter(m => m.sizes.length);
+}
+
+/**
+ * Расход одной смены по строке (SPEC 14.8г-г, 6г2): порции × состав размера плюс разница по добавкам × их счётчик.
+ * mods: [{ id, count }]. Возвращает { size, mods: [{ id, name, count, plusKop }], rows, semis } или бросает 'mod-bad'. null — размера нет.
+ */
+export function shiftUsage(db, sizeId, portions, mods = []) {
+  const size = db.prepare('SELECT s.id, s.volume, s.price_kop, m.id AS menu_id, m.name, m.archived FROM menu_sizes s JOIN menu_items m ON m.id = s.menu_id WHERE s.id = ?').get(sizeId);
+  if (!size) return null;
+  const calc = loadCalc(db), key = 'size:' + sizeId, lines = calc.owners.get(key) ?? [];
+  const base = expand(db, calc, key, 1);
+  const rows = new Map(base.rows.map(r => [r.item, r.qty * portions])), semis = new Map(base.semis.map(r => [r.semi, r.qty * portions]));
+  const out = [];
+  for (const { id, count } of mods) {
+    const d = db.prepare('SELECT * FROM modifiers WHERE id = ? AND menu_id = ? AND archived = 0').get(id, size.menu_id);
+    const alt = d && modLines(calc, lines, d);
+    if (!alt) throw Object.assign(new Error('mod-bad'), { mod: id });
+    const tmp = 'mod:' + id + ':' + sizeId;
+    calc.owners.set(tmp, alt);
+    const ex = expand(db, calc, tmp, 1);
+    const diff = (now, before, k) => { const keys = new Set([...now.map(r => r[k]), ...before.map(r => r[k])]); const a = new Map(now.map(r => [r[k], r.qty])), b = new Map(before.map(r => [r[k], r.qty])); return [...keys].map(x => [x, (a.get(x) ?? 0) - (b.get(x) ?? 0)]); };
+    for (const [x, dq] of diff(ex.rows, base.rows, 'item')) rows.set(x, (rows.get(x) ?? 0) + dq * count);
+    for (const [x, dq] of diff(ex.semis, base.semis, 'semi')) semis.set(x, (semis.get(x) ?? 0) + dq * count);
+    out.push({ id: Number(d.id), name: d.name, count, plusKop: Number(d.plus_kop) });
+  }
+  const fin = (m, k) => [...m].map(([ref, q]) => ({ [k]: ref, qty: Math.round(q) })).filter(x => x.qty > 0);
+  return {
+    size: { id: Number(size.id), name: size.name, volume: size.volume == null ? null : Number(size.volume), priceKop: Number(size.price_kop), archived: !!size.archived, hasRecipe: lines.length > 0 },
+    mods: out, rows: fin(rows, 'item'), semis: fin(semis, 'semi'),
+  };
+}
+
 function semiJson(db, calc, r) {
   const L = calc.lines('semi:' + r.id), u = calc.unit('semi', Number(r.id));
   return {

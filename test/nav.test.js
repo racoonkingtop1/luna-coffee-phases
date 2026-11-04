@@ -58,3 +58,11 @@ test('вкладки «Меню и техкарт» в приложении со
   const canvasTabs = [...canvas.match(/\n    menu: (\[.*\]),\n/)[1].matchAll(/\['([^']+)', '[a-z]+', '[a-z0-9-]+'\]/g)].map(m => m[1]);
   assert.deepEqual(appTabs, canvasTabs);
 });
+
+test('вкладки «Смены» в приложении идут в порядке холста', () => {
+  const shift = read('public/shift.js');
+  const appTabs = [...shift.match(/const SHIFT_TABS = (\[.*\]);/)[1].matchAll(/\['[a-z]+', '([^']+)'\]/g)].map(m => m[1]);
+  const canvasTabs = [...canvas.match(/\n    shift: (\[.*\]),\n/)[1].matchAll(/\['([^']+)', '[a-z]+', '[a-z0-9-]+'\]/g)].map(m => m[1]);
+  assert.deepEqual(appTabs, canvasTabs.filter(t => appTabs.includes(t)));
+  assert.deepEqual(appTabs, ['Смена', 'Журнал смен']);
+});

@@ -14,7 +14,7 @@ export const semiBalance = (db, id) => Number(db.prepare('SELECT COALESCE(SUM(qt
 const semiUnit = (db, id) => Number(db.prepare("SELECT unit_micro FROM semi_moves WHERE semi_id = ? AND kind = 'produce' AND reversed_by IS NULL AND unit_micro > 0 ORDER BY id DESC LIMIT 1").get(id)?.unit_micro ?? 0);
 const itemName = (db, id) => db.prepare('SELECT name FROM stock_items WHERE id = ?').get(id).name;
 
-const insertSemi = (db, m) => Number(db.prepare(`INSERT INTO semi_moves (semi_id, kind, day, qty_milli, unit_micro, cost_kop, production_id, reward_usage_id, reason, comment, reverses_id, owner_id, at, key)
+export const insertSemi = (db, m) => Number(db.prepare(`INSERT INTO semi_moves (semi_id, kind, day, qty_milli, unit_micro, cost_kop, production_id, reward_usage_id, reason, comment, reverses_id, owner_id, at, key)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(m.semi, m.kind, m.day, m.qty, m.unit ?? 0, m.cost ?? 0, m.production ?? null, m.usage ?? null, m.reason ?? null, m.comment ?? null, m.reverses ?? null, m.owner ?? null, m.at, m.key ?? null).lastInsertRowid);
 
 /** Расход полуфабриката с остатка (по награде или партией другого полуфабриката). Остаток может уйти в минус. */
