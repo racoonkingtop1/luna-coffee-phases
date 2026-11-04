@@ -43,8 +43,8 @@ export function audit(db, { now, ownerId = null, action, target = null, detail =
 }
 
 export function auditList(db, limit = 50) {
-  return db.prepare(`SELECT a.id, a.at, a.action, a.target, a.detail, o.login FROM audit_log a LEFT JOIN owners o ON o.id = a.owner_id
-    ORDER BY a.id DESC LIMIT ?`).all(limit).map(r => ({ id: Number(r.id), at: Number(r.at), action: r.action, target: r.target, detail: r.detail, login: r.login }));
+  return db.prepare(`SELECT a.id, a.at, a.action, a.target, a.detail, o.login, o.role, o.name FROM audit_log a LEFT JOIN owners o ON o.id = a.owner_id
+    ORDER BY a.id DESC LIMIT ?`).all(limit).map(r => ({ id: Number(r.id), at: Number(r.at), action: r.action, target: r.target, detail: r.detail, login: r.login, role: r.role ?? null, name: r.name ?? null }));
 }
 
 // ── Вход ────────────────────────────────────────────────────────────────
@@ -69,29 +69,32 @@ export function ownerLogin(db, { login, password, device, now }) {
   if (lock?.locked_until && Number(lock.locked_until) > now) return { ok: false, reason: 'locked', waitMs: Number(lock.locked_until) - now };
   const owner = db.prepare('SELECT * FROM owners WHERE login = ?').get(String(login ?? ''));
   if (owner?.delay_until && Number(owner.delay_until) > now) return { ok: false, reason: 'delay', waitMs: Number(owner.delay_until) - now };
-  const ok = checkPassword(password ?? '', owner ? owner.pass_hash : DUMMY) && !!owner;
+  // Отключённый отвечает так же, как неверный пароль: причину не раскрываем (SPEC 14.8г-д)
+  const ok = checkPassword(password ?? '', owner ? owner.pass_hash : DUMMY) && !!owner && owner.disabled_at == null;
   if (!ok) return failAttempt(db, key, owner, now);
   db.prepare('DELETE FROM login_fails WHERE key = ?').run(key);
-  db.prepare('UPDATE owners SET failed = 0, delay_until = NULL WHERE id = ?').run(owner.id);
+  if (Number(owner.must_change) === 1 && Number(owner.invite_until ?? 0) < now) return { ok: false, reason: 'invite-expired' };
+  db.prepare('UPDATE owners SET failed = 0, delay_until = NULL, last_login = ? WHERE id = ?').run(now, owner.id);
   const token = randomBytes(24).toString('base64url');
   db.prepare('INSERT INTO owner_sessions (token_hash, owner_id, created_at, last_seen, pass_at) VALUES (?, ?, ?, ?, ?)').run(sha(token), owner.id, now, now, now);
   audit(db, { now, ownerId: Number(owner.id), action: 'login' });
-  return { ok: true, token, ownerId: Number(owner.id), login: owner.login };
+  return { ok: true, token, ownerId: Number(owner.id), login: owner.login, role: owner.role, mustChange: Number(owner.must_change) === 1 };
 }
 
 /** Сессия по токену: простой 30 минут и предел 12 часов. Продлевает простой. Возвращает null, если сессии нет. */
 export function ownerSession(db, token, now) {
   if (!token) return null;
   const h = sha(token);
-  const s = db.prepare('SELECT s.*, o.login FROM owner_sessions s JOIN owners o ON o.id = s.owner_id WHERE s.token_hash = ?').get(h);
+  const s = db.prepare('SELECT s.*, o.login, o.role, o.name, o.must_change, o.invite_until, o.disabled_at FROM owner_sessions s JOIN owners o ON o.id = s.owner_id WHERE s.token_hash = ?').get(h);
   if (!s) return null;
-  if (now - Number(s.last_seen) > IDLE_MS || now - Number(s.created_at) > ABSOLUTE_MS) {
+  const mustChange = Number(s.must_change) === 1;
+  if (s.disabled_at != null || (mustChange && Number(s.invite_until ?? 0) < now) || now - Number(s.last_seen) > IDLE_MS || now - Number(s.created_at) > ABSOLUTE_MS) {
     db.prepare('DELETE FROM owner_sessions WHERE token_hash = ?').run(h);
     return null;
   }
   db.prepare('UPDATE owner_sessions SET last_seen = ? WHERE token_hash = ?').run(now, h);
   const expiresAt = Math.min(now + IDLE_MS, Number(s.created_at) + ABSOLUTE_MS);
-  return { ownerId: Number(s.owner_id), login: s.login, passAt: Number(s.pass_at), fresh: now - Number(s.pass_at) <= FRESH_MS, expiresAt };
+  return { ownerId: Number(s.owner_id), login: s.login, role: s.role, name: s.name, mustChange, passAt: Number(s.pass_at), fresh: now - Number(s.pass_at) <= FRESH_MS, expiresAt };
 }
 
 /** Повторный пароль: те же счётчики ошибок, что и при входе. */
@@ -123,7 +126,7 @@ export function logoutAll(db, ownerId, now) {
 /** Смена пароля: нужен новый пароль не короче 12 знаков; другие сессии закрываются. */
 export function changePassword(db, { ownerId, token, newPassword, now }) {
   if (!passwordOk(newPassword)) return { ok: false, reason: 'bad-password' };
-  db.prepare('UPDATE owners SET pass_hash = ? WHERE id = ?').run(hashPassword(newPassword), ownerId);
+  db.prepare('UPDATE owners SET pass_hash = ?, must_change = 0, invite_until = NULL WHERE id = ?').run(hashPassword(newPassword), ownerId);
   db.prepare('DELETE FROM owner_sessions WHERE owner_id = ? AND token_hash <> ?').run(ownerId, sha(token));
   audit(db, { now, ownerId, action: 'password-change' });
   return { ok: true };

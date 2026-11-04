@@ -79,7 +79,7 @@ async function pagePurchase(body, sub, alive) {
     return { title: 'Закупка' };
   }
   const intro = h('p', { class: 't-small t-muted' }, `К закупке = максимум из минимума и расхода за ${d.horizon} дн. (покрытие ${d.cover} + доставка ${d.delivery}), минус остаток, минус уже заказанное, вверх до целых упаковок, но не меньше минимального заказа позиции.`);
-  const params = h('div', { class: 'sp-between' }, h('span', { class: 't-small t-muted' }, `Покрытие ${d.cover} дн., доставка ${d.delivery} дн.`), btn('Изменить в «Настройках»', () => go('sys'), 'ghost'));
+  const params = h('div', { class: 'sp-between' }, h('span', { class: 't-small t-muted' }, `Покрытие ${d.cover} дн., доставка ${d.delivery} дн.`), isMgr() ? null : btn('Изменить в «Настройках»', () => go('sys'), 'ghost'));
 
   if (!d.lines.length) {
     put(body, intro, params, d.noForecast.length > 0 && banner('info', 'info', `${d.noForecast.length} позиций без прогноза и без минимума: ${d.noForecast.join(', ')}. Задайте минимум или норму на «Складе».`),

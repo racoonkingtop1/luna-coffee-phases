@@ -177,6 +177,7 @@ function loginScreen(note) {
     if (r.status === 200) { store.set(r.json.token); pass.value = ''; return start(); }
     pass.value = '';
     if (r.json.error === 'locked') return lock(r.json.waitMs);
+    if (r.json.error === 'invite-expired') { put(err, banner('warning', 'alert', 'Приглашение истекло, попросите владельца пригласить снова')); return; }
     put(err, banner('warning', 'alert', r.json.error === 'bad-credentials' ? `Логин или пароль не подошли. Осталось попыток: ${r.json.left}` : r.json.error === 'delay' ? `Подождите ${Math.ceil(r.json.waitMs / 1000)} с и повторите` : errText(r.json)));
     pass.focus();
   }
@@ -219,15 +220,21 @@ async function logoutDialog() {
   if (choice === 'all') { const r = await api('POST', '/logout-all'); if (r.status === 200) { store.del(); loginScreen(); } else if (r.json.error !== 'cancelled') toast(errText(r.json)); }
 }
 
+// Роль из ответа сервера (SPEC 14.8г-д): у управляющего меню короче, «Игра» только на просмотр, из «Настроек» только «Мой пароль»
+const isMgr = () => me?.role === 'manager';
+const MGR_HIDDEN = ['safe', 'log'];
+const navGroups = () => (isMgr() ? NAV.map(([g, items]) => [g, items.filter(([id]) => !MGR_HIDDEN.includes(id))]).filter(([, items]) => items.length) : NAV);
+const navLabel = (id, t) => (isMgr() && id === 'sys' ? 'Мой пароль' : t);
+
 const lowBadge = () => stockLow > 0 && h('span', { class: 'badge badge--danger', 'aria-label': `Критично: ${stockLow}` }, stockLow > 9 ? '9+' : String(stockLow));
-const acctBlock = () => h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.login ?? ''), h('span', { class: 't-small t-muted' }, 'Владелец'))),
+const acctBlock = () => h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.name ?? me?.login ?? ''), h('span', { class: 't-small t-muted' }, isMgr() ? 'Управляющий' : 'Владелец'))),
   h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'));
-const navLink = ([id, ic, t, dsk], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null, 'data-dsk': dsk ? '' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge());
+const navLink = ([id, ic, t, dsk], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null, 'data-dsk': dsk ? '' : null }, icon(ic), h('span', {}, navLabel(id, t)), id === 'game' && isMgr() && h('span', { class: 'badge badge--soft' }, 'просмотр'), id === 'stock' && lowBadge());
 
 function shell(active, title, actions, body) {
   const side = h('div', { class: 'adm__side' }, h('div', { class: 'adm__sidein' },
     h('div', { class: 'adm__brand' }, icon('moon'), h('span', {}, 'Кабинет')),
-    h('nav', { class: 'adm__navs', 'aria-label': 'Разделы кабинета' }, NAV.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, active))])),
+    h('nav', { class: 'adm__navs', 'aria-label': 'Разделы кабинета' }, navGroups().flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, active))])),
     acctBlock()));
   const tabActive = PINNED.includes(active) ? active : 'more';
   const tabs = h('nav', { class: 'adm__tabs', 'aria-label': 'Разделы', style: `grid-template-columns:repeat(${TABS.length},1fr)` },
@@ -241,7 +248,7 @@ function shell(active, title, actions, body) {
 
 // «Ещё»: то, чего нет в нижней панели, с теми же группами и порядком, что в меню; внизу блок аккаунта
 async function pageMore(body) {
-  const groups = NAV.map(([g, items]) => [g, items.filter(([id]) => !PINNED.includes(id))]).filter(([, items]) => items.length);
+  const groups = navGroups().map(([g, items]) => [g, items.filter(([id]) => !PINNED.includes(id))]).filter(([, items]) => items.length);
   put(body, h('div', { class: 'drawer' }, groups.flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, null))]), acctBlock()));
   return { title: 'Ещё' };
 }
@@ -256,17 +263,40 @@ async function route() {
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
   const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, sys: pageSettings, more: pageMore, safe: pageSafe, log: pageLog };
-  const page = pages[id] ?? pageOverview;
+  const page = isMgr() && MGR_HIDDEN.includes(id) ? async (b) => { put(b, empty('lock', 'Только владелец', 'Этот раздел доступен владельцу. Свой пароль можно сменить в разделе «Мой пароль».')); return { title: id === 'log' ? 'Журнал' : 'Безопасность' }; } : (pages[id] ?? pageOverview);
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);
   if (mine !== renderToken) return;
   const main = shell(id in pages ? id : 'overview', info.title, info.actions, body);
   void main;
 }
+// «Задайте свой пароль»: после входа с временным паролем открыт только он (SPEC 14.8г-д)
+function firstPasswordScreen() {
+  host = null;
+  const err = h('div', { role: 'alert' });
+  const a = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Новый пароль' });
+  const b = h('input', { class: 'input', type: 'password', autocomplete: 'new-password', 'aria-label': 'Ещё раз' });
+  const save = btn('Сохранить и войти', async () => {
+    if ([...a.value].length < 12) { put(err, banner('warning', 'alert', `Не хватает ${12 - [...a.value].length} знаков: пароль не короче 12`)); return; }
+    if (a.value !== b.value) { put(err, banner('warning', 'alert', 'Пароли не совпадают')); return; }
+    save.disabled = true;
+    const r = await raw('POST', '/password', { password: a.value });
+    save.disabled = false;
+    if (r.status === 200) { a.value = b.value = ''; return start(); }
+    if (r.status === 401 || r.status === 403) { store.del(); return loginScreen('Сессия закончилась. Войдите снова'); }
+    put(err, banner('warning', 'alert', r.json.error === 'bad-password' ? 'Пароль не короче 12 знаков' : errText(r.json)));
+  }, 'primary', null, { class: 'btn btn--primary btn--md btn--block' });
+  [a, b].forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); }));
+  put(root, h('div', { class: 'adm adm--bare sky' }, h('div', { class: 'adm__in' }, h('div', { class: 'card card--glass stackc', style: 'width:min(100%,340px)' },
+    h('h3', { class: 't-h3' }, 'Задайте свой пароль'), h('p', { class: 't-small t-muted' }, 'Временный пароль больше не подойдёт. Придумайте свой: не короче 12 знаков.'),
+    field('Новый пароль', a), field('Ещё раз', b), err, save, btn('Выйти', async () => { await raw('POST', '/logout'); store.del(); loginScreen(); }, 'ghost')))));
+  a.focus();
+}
 async function start() {
   const r = await raw('GET', '/me');
   if (r.status !== 200) { store.del(); return loginScreen(r.status === 401 ? null : errText(r.json)); }
   me = r.json;
+  if (me.mustChange) return firstPasswordScreen();
   if (me.categories) Object.assign(CAT, me.categories);
   const st = await api('GET', '/stock');
   stockLow = st.status === 200 ? st.json.summary.low : 0;
@@ -293,7 +323,7 @@ async function pageOverview(body) {
   const tagCard = card('Метка на стойке', h('div', { class: 'stackc' },
     h('div', { class: 'sp-between' }, lvl(o.tag.enabled ? 'ok' : 'crit', o.tag.enabled ? 'Включена' : 'Выключена'), h('span', { class: 't-small t-muted' }, o.tag.lastAt ? `последнее касание ${dt(o.tag.lastAt)}` : 'касаний пока не было')),
     h('div', { class: 'calc' }, h('div', {}, h('span', {}, 'Касаний сегодня'), h('b', {}, String(o.tag.touchesToday)))),
-    o.tag.enabled ? btn('Выключить метку…', () => setTag(false), 'secondary', 'lock')
+    isMgr() ? null : o.tag.enabled ? btn('Выключить метку…', () => setTag(false), 'secondary', 'lock')
       : [h('p', { class: 't-small t-muted' }, 'Гости видят «Метка сейчас недоступна». Визиты не засчитываются.'), btn('Включить метку', () => setTag(true), 'primary', 'lock')]));
   async function setTag(on) {
     if (!on && !(await confirmDialog({ title: 'Выключить метку?', text: 'Гости увидят «Метка сейчас недоступна», визиты и штампы по метке не засчитываются. Включить обратно можно в любой момент.', ok: 'Выключить', danger: true }))) return;
@@ -304,8 +334,8 @@ async function pageOverview(body) {
   }
   const seasonText = { running: 'Сезон идёт', paused: 'Сезон на паузе', between: 'Сезон закончился, следующий не назначен', none: 'Первый сезон ещё не запущен' }[o.season.state];
   const todo = o.season.state === 'none'
-    ? card('С чего начать', h('div', { class: 'todo' }, h('div', {}, icon('moon', 'ic--sm'), h('span', {}, h('b', {}, 'Запустите первый сезон'), ' игры'), btn('Запустить сезон', () => go('game', 'season')))))
-    : card('Игра', h('div', { class: 'todo' }, h('div', {}, icon(o.season.state === 'paused' ? 'alert' : 'moon', 'ic--sm'), h('span', {}, seasonText), btn('Открыть', () => go('game', 'season'))),
+    ? card('С чего начать', h('div', { class: 'todo' }, h('div', {}, icon('moon', 'ic--sm'), h('span', {}, h('b', {}, isMgr() ? 'Первый сезон игры запускает владелец' : 'Запустите первый сезон'), isMgr() ? '' : ' игры'), !isMgr() && btn('Запустить сезон', () => go('game', 'season')))))
+    : card('Игра', h('div', { class: 'todo' }, h('div', {}, icon(o.season.state === 'paused' ? 'alert' : 'moon', 'ic--sm'), h('span', {}, seasonText), !isMgr() && btn('Открыть', () => go('game', 'season'))),
       h('div', {}, icon('qr', 'ic--sm'), h('span', {}, o.pending ? `Ждут штамп: ${o.pending}` : 'Заявок на штамп нет'))));
   const events = o.events.length
     ? h('div', { class: 'log' }, o.events.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)]))))
@@ -329,11 +359,14 @@ async function pageOverview(body) {
 
 // ── Игра ──
 const GAME_TABS = [['params', 'Параметры'], ['prizes', 'Награды'], ['rewards', 'Журнал наград'], ['players', 'Игроки'], ['stand', 'Устройства и бариста'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
+// Управляющему «Игра» только на просмотр: параметры, журнал наград, игроки без действий, журнал штампов
+const MGR_GAME = ['params', 'rewards', 'players', 'stamps'];
 async function pageGame(body, sub = 'players', alive) {
-  const tab = GAME_TABS.some(t => t[0] === sub) ? sub : 'players';
-  const tabs = h('div', { class: 'tabs', role: 'tablist' }, GAME_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
+  const tabList = isMgr() ? GAME_TABS.filter(t => MGR_GAME.includes(t[0])) : GAME_TABS;
+  const tab = tabList.some(t => t[0] === sub) ? sub : (isMgr() ? 'params' : 'players');
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }, tabList.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('game', id) }, t)));
   const panel = h('div', { class: 'stackc' });
-  put(body, tabs, panel);
+  put(body, isMgr() && banner('info', 'lock', 'Вы управляющий: игру можно смотреть, а менять параметры, награды и игроков может владелец'), tabs, panel);
   await ({ params: tabParams, prizes: tabPrizes, rewards: tabRewards, players: tabPlayers, stand: tabStand, season: tabSeason, post: tabPost, stamps: tabStamps }[tab])(panel, alive);
   return { title: 'Игра' };
 }
@@ -350,7 +383,7 @@ async function tabPlayers(panel) {
     if (r.status !== 200) { put(list, banner('warning', 'alert', errText(r.json)), btn('Повторить', () => load(offset), 'primary', 'refresh')); return; }
     const { players, total } = r.json;
     if (!players.length) { put(list, playerQuery ? empty('search', 'Никого не нашли', 'Проверьте написание ника или сбросьте поиск.') : empty('user', 'Игроков пока нет', 'Профили появятся, когда гости зайдут в игру.')); return; }
-    const rows = players.map(p => h('div', { class: 'tbl__row is-click', role: 'button', tabindex: '0', onclick: () => playerDialog(p, () => load(offset)), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playerDialog(p, () => load(offset)); } } },
+    const rows = players.map(p => h('div', isMgr() ? { class: 'tbl__row' } : { class: 'tbl__row is-click', role: 'button', tabindex: '0', onclick: () => playerDialog(p, () => load(offset)), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); playerDialog(p, () => load(offset)); } } },
       h('span', { 'data-l': 'Ник', class: 'nick' }, p.nick, p.hidden && h('span', { class: 'muted' }, p.nickReset ? 'ник сброшен, ждёт новый' : 'ник скрыт')),
       h('span', { 'data-l': 'Созвездие' }, p.team ?? '—'),
       h('span', { 'data-l': 'Статус' }, p.blocked ? h('span', { class: 'badge badge--danger' }, 'заблокирован') : h('span', { class: 'badge badge--soft' }, 'играет')),
@@ -446,6 +479,7 @@ async function tabParams(panel) {
     const x = await api('POST', '/tag', { enabled: on });
     if (x.status === 200) { toast(on ? 'Метка включена' : 'Метка выключена'); route(); } else toast(errText(x.json));
   }
+  if (isMgr()) k.disabled = hour.disabled = zone.disabled = true;
   put(panel,
     p.pending && banner('info', 'clock', `Смена вступит в силу ${dt(p.pending.from)}: ${hh(p.pending.shiftHour)}, ${zoneName(p.pending.offsetMin)}. Пока действуют прежние значения.`),
     p.k < p.issuedToday && banner('offline', 'alert', `Сегодня выдано ${p.issuedToday}, а K = ${p.k}. Новые выдачи до завтра не проходят: награды ждут, выданное остаётся`),
@@ -454,11 +488,11 @@ async function tabParams(panel) {
         field('Наград в день, K', k, '0–200. Все виды наград вместе. Сверх лимита награда ждёт следующего игрового дня, гость ничего не теряет'),
         h('div', { class: 'fgrid' }, field('Смена игрового дня', hour, 'Визит до этого часа считается вчерашним'), field('Часовой пояс', zone)),
         h('p', { class: 't-small t-muted' }, 'Смена часа или пояса действует с ближайшей границы игрового дня. Уже засчитанные визиты не пересчитываются.'),
-        msg, h('div', { class: 'actions' }, save))),
+        msg, !isMgr() && h('div', { class: 'actions' }, save))),
       card('Метка', h('div', { class: 'stackc' },
         h('div', { class: 'sp-between' }, lvl(p.tagEnabled ? 'ok' : 'crit', p.tagEnabled ? 'Принимает касания' : 'Выключена')),
         h('p', { class: 't-small t-muted' }, 'Выключение просит подтверждения. Гости увидят «Метка сейчас недоступна».'),
-        btn(p.tagEnabled ? 'Выключить метку…' : 'Включить метку', () => tag(!p.tagEnabled), p.tagEnabled ? 'secondary' : 'primary', 'lock')))));
+        isMgr() ? h('span', { class: 'tag' }, icon('lock', 'ic--sm'), 'Только владелец') : btn(p.tagEnabled ? 'Выключить метку…' : 'Включить метку', () => tag(!p.tagEnabled), p.tagEnabled ? 'secondary' : 'primary', 'lock')))));
 }
 
 // «Награды»: для каждого вида награда выбирается из готового списка (SPEC 4, 14.8а).
@@ -628,7 +662,7 @@ async function tabRewards(panel) {
       h('span', { 'data-l': 'Код', class: 't-num' }, w.code),
       h('span', { 'data-l': 'Статус' }, h('span', { class: `badge badge--${REWARD_STATUS[w.status][1]}` }, REWARD_STATUS[w.status][0])),
       h('span', { 'data-l': 'Срок или выдача' }, when(w), w.status === 'issued' && (w.usage.length ? w.usage.map(u => h('span', { class: 'muted' }, usageText(u))) : h('span', { class: 'muted' }, 'Выдана до подключения склада'))),
-      h('span', { class: 'r actions' }, w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : w.usage.filter(u => u.state === 'skipped' && !u.checked).flatMap(u => [btn('Списать сейчас', async () => { if (await writeLaterDialog(w, u)) { toast('Списано'); load(offset); } }, 'secondary'), btn('Не списывать', async () => { if (await skipAckDialog(w, u)) { toast('Отмечено: без списания'); load(offset); } }, 'ghost')]))));
+      h('span', { class: 'r actions' }, isMgr() ? null : w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : w.usage.filter(u => u.state === 'skipped' && !u.checked).flatMap(u => [btn('Списать сейчас', async () => { if (await writeLaterDialog(w, u)) { toast('Списано'); load(offset); } }, 'secondary'), btn('Не списывать', async () => { if (await skipAckDialog(w, u)) { toast('Отмечено: без списания'); load(offset); } }, 'ghost')]))));
     const more = [];
     if (offset > 0) more.push(btn('Назад', () => load(Math.max(0, offset - 30)), 'ghost'));
     if (offset + 30 < total) more.push(btn('Дальше', () => load(offset + 30), 'secondary'));
@@ -851,7 +885,7 @@ async function pageSafe(body) {
 async function pageLog(body) {
   const r = await loadOr(body, '/audit', () => route());
   if (!r) return { title: 'Журнал' };
-  put(body, r.items.length ? card('Действия владельца', h('div', { class: 'log' }, r.items.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)], e.detail && h('span', { class: 'muted' }, ` · ${e.detail}`)))))) : empty('log', 'Журнал пуст', 'Здесь будут действия владельца.'));
+  put(body, r.items.length ? card('Действия', h('div', { class: 'log' }, r.items.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, e.role === 'manager' && h('span', { class: 'muted' }, `Управляющий ${e.name ?? e.login}: `), ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)], e.detail && h('span', { class: 'muted' }, ` · ${e.detail}`)))))) : empty('log', 'Журнал пуст', 'Здесь будут действия владельца.'));
   return { title: 'Журнал действий' };
 }
 

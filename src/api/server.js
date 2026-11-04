@@ -45,6 +45,7 @@ import { previewInventory, applyInventory, reverseInventory, listInventories } f
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import { plan as purchasePlan, setOrdered, markOrdered } from '../db/purchase.js';
+import { listUsers, inviteUser, reinviteUser, revokeUser, setUserDisabled, setUserRole, managerMay, mustChangeMay } from '../db/users.js';
 import { calcSettings, setCalcSettings, categoryNames, categoryList, renameCategories } from '../db/calc-settings.js';
 import { resolvePeriod, seasonFrom, report as buildReport, csv as buildCsv } from '../db/reports.js';
 import {
@@ -327,6 +328,10 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   const needOwner = (req, { fresh = false } = {}) => {
     const s = ownerSession(db, bearer(req), now());
     if (!s) throw new HttpError(401, 'unauthorized');
+    // Права по роли (SPEC 14.8г-д): временный пароль открывает только смену пароля, управляющему открыт белый список, остальное — отказ
+    const path = (req.url ?? '').split('?')[0];
+    if (s.mustChange && !mustChangeMay(req.method, path)) throw new HttpError(403, 'must-change');
+    if (s.role === 'manager' && !managerMay(req.method, path)) throw new HttpError(403, 'owner-only');
     if (fresh && !s.fresh) throw new HttpError(403, 'reauth');
     return s;
   };
@@ -339,13 +344,13 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     if (!byLogin.take('login' + deviceOf(ctx), now())) throw new HttpError(429, 'rate-limit');
     const { login, password } = await readJson(req);
     const r = ownerLogin(db, { login, password, device: deviceOf(ctx), now: now() });
-    if (!r.ok) throw new HttpError(r.reason === 'bad-credentials' ? 401 : 429, r.reason, failBody(r));
-    return { body: { token: r.token, login: r.login } };
+    if (!r.ok) throw new HttpError(r.reason === 'bad-credentials' ? 401 : r.reason === 'invite-expired' ? 403 : 429, r.reason, failBody(r));
+    return { body: { token: r.token, login: r.login, role: r.role, mustChange: r.mustChange } };
   });
 
   route('GET', '/api/owner/me', async (req) => {
     const s = needOwner(req);
-    return { body: { login: s.login, fresh: s.fresh, expiresAt: s.expiresAt, categories: categoryNames(db) } };
+    return { body: { login: s.login, name: s.name, role: s.role, mustChange: s.mustChange, fresh: s.fresh, expiresAt: s.expiresAt, categories: categoryNames(db) } };
   });
 
   route('POST', '/api/owner/reauth', async (req, ctx) => {
@@ -826,6 +831,41 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const diff = Object.keys(L).filter(k => r.before[k] !== r.after[k]).map(k => `${L[k]} ${r.before[k]} → ${r.after[k]}`).join(', ');
     if (diff) audit(db, { now: now(), ownerId: s.ownerId, action: 'settings-save', detail: diff });
     return { body: { ok: true, ...r.after } };
+  });
+  // Пользователи и роли (SPEC 14.8г-д, часть 6д2): только владелец, всё со свежим паролем и записью в журнал
+  const users = (fn) => {
+    try { return fn(); } catch (e) {
+      const CODES = { 'bad-name': 400, 'bad-login': 400, 'bad-role': 400, 'bad-flag': 400, 'login-taken': 409, 'not-found': 404, 'bad-state': 409, 'last-owner': 409, self: 409 };
+      if (e.message in CODES) throw new HttpError(CODES[e.message], e.message);
+      throw e;
+    }
+  };
+  route('GET', '/api/owner/users', async (req) => {
+    const s = needOwner(req);
+    return { body: { users: listUsers(db, now()), me: s.ownerId } };
+  });
+  route('POST', '/api/owner/users', async (req) => {
+    const s = needOwner(req, { fresh: true });
+    const b = await readJson(req);
+    return { body: users(() => inviteUser(db, { name: b.name, login: b.login, ownerId: s.ownerId, now: now() })) };
+  });
+  route('POST', '/api/owner/users/:id/reinvite', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    return { body: users(() => reinviteUser(db, { id: idOf(ctx), ownerId: s.ownerId, now: now() })) };
+  });
+  route('POST', '/api/owner/users/:id/revoke', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    return { body: users(() => revokeUser(db, { id: idOf(ctx), ownerId: s.ownerId, now: now() })) };
+  });
+  route('POST', '/api/owner/users/:id/disabled', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    const b = await readJson(req);
+    return { body: users(() => setUserDisabled(db, { id: idOf(ctx), disabled: b.disabled, ownerId: s.ownerId, now: now() })) };
+  });
+  route('POST', '/api/owner/users/:id/role', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    const b = await readJson(req);
+    return { body: users(() => setUserRole(db, { id: idOf(ctx), role: b.role, ownerId: s.ownerId, now: now() })) };
   });
   route('POST', '/api/owner/settings/categories', async (req) => {
     const s = needOwner(req);
