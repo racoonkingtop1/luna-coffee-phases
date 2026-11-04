@@ -192,6 +192,8 @@ export function overview(db, now) {
     pending: pendingRequests(db, now).length,
     tag: { enabled: tagEnabled(db), touchesToday: n('SELECT COUNT(*) AS n FROM tag_links WHERE seen_at >= ?', dayStart), lastAt: last == null ? null : Number(last) },
     season: { state, id: season ? Number(season.id) : null },
+    // смены за игровой день (не отменённые) и порции в них: счётчик «Смены сегодня» на «Обзоре»
+    shifts: { today: n('SELECT COUNT(*) AS n FROM shifts WHERE reversed = 0 AND day = ?', today), portions: n('SELECT COALESCE(SUM(l.portions), 0) AS n FROM shift_lines l JOIN shifts s ON s.id = l.shift_id WHERE s.reversed = 0 AND s.day = ?', today) },
     events: auditList(db, 8),
   };
 }

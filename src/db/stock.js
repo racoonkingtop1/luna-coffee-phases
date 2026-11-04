@@ -210,7 +210,9 @@ export function listItems(db, now, { archived = false } = {}) {
 /** Счётчики для «Обзора»: позиции на исходе (критично по остатку и запасу) и позиции с истекающим сроком. */
 export function stockSummary(db, now) {
   const items = listItems(db, now);
-  return { low: items.filter(i => i.level === 'crit').length, expiring: items.filter(i => i.expiry && i.expiry.level !== 'ok').length, items: items.length };
+  // lastInventory — день последней не отменённой инвентаризации: поставка с более ранней датой помечается «задним числом» (SPEC 13.4, 14.8г-а)
+  const inv = db.prepare('SELECT MAX(day) AS d FROM inventories WHERE reversed = 0').get();
+  return { low: items.filter(i => i.level === 'crit').length, expiring: items.filter(i => i.expiry && i.expiry.level !== 'ok').length, items: items.length, lastInventory: inv?.d ?? null };
 }
 
 export function itemDetail(db, id, now) {

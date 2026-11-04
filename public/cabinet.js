@@ -351,7 +351,7 @@ async function pageOverview(body) {
   ].filter(Boolean);
   put(body, 
     !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
-    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем'), kpi('Позиции на исходе', String(o.stock.low), o.stock.expiring ? `истекает срок: ${o.stock.expiring}` : 'сроки в порядке')),
+    h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Смены сегодня', String(o.shifts?.today ?? 0), o.shifts?.today ? `порций ${o.shifts.portions}` : 'смен ещё не было'), kpi('Игроков всего', String(o.players), 'с профилем'), kpi('Позиции на исходе', String(o.stock.low), o.stock.expiring ? `истекает срок: ${o.stock.expiring}` : 'сроки в порядке')),
     attention.length > 0 && card('Требует внимания', h('div', { class: 'todo' }, attention)),
     h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
   return { title: 'Обзор' };

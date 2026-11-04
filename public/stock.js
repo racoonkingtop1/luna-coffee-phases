@@ -205,6 +205,9 @@ async function deliveryDialog() {
     const supplier = select('Поставщик', [['', 'Не выбран'], ...stockData.suppliers.filter(s => !s.archived).map(s => [s.id, s.name])], '');
     const invoice = h('input', { class: 'input', maxlength: '40', autocomplete: 'off', 'aria-label': 'Номер накладной', placeholder: 'необязательно' });
     const lines = h('div', { class: 'stackc' });
+    // Поставка раньше последней инвентаризации: цена пересчитается только для остатка, записанные смены не меняются
+    const late = h('div', {});
+    const lateCheck = () => { const li = stockData.summary?.lastInventory; put(late, li && date.value && date.value < li && banner('offline', 'clock', `Поставка задним числом: дата ${dayText(date.value)} раньше последней инвентаризации (${dayText(li)}). Цена пересчитается только для остатка, записанные смены не изменятся`)); };
     const total = h('b', {});
     const msg = h('div', { role: 'alert' });
     const rows = [];
@@ -223,6 +226,7 @@ async function deliveryDialog() {
       rows.push(r); lines.append(r.box);
     };
     addRow();
+    date.addEventListener('input', lateCheck); lateCheck();
     const send = btn('Принять поставку', async () => {
       put(msg);
       const body = { date: date.value, supplierId: supplier.value === '' ? null : Number(supplier.value), invoice: invoice.value, key,
@@ -236,7 +240,7 @@ async function deliveryDialog() {
     }, 'primary', 'check');
     add(c, h('h3', { class: 't-h3' }, icon('truck', 'ic--sm'), ' Принять поставку'),
       h('div', { class: 'fgrid' }, field('Дата поставки', date, 'Не позже сегодня'), field('Поставщик', supplier), field('Номер накладной', invoice)),
-      lines, btn('Добавить строку', addRow, 'secondary', 'plus'),
+      late, lines, btn('Добавить строку', addRow, 'secondary', 'plus'),
       h('div', { class: 'sp-between' }, h('span', {}, 'Итого по накладной'), total), msg, h('div', { class: 'actions' }, send, btn('Отмена', () => close(undefined), 'ghost')),
       h('p', { class: 't-small t-muted' }, 'Новая закупочная цена = (остаток × старая + приход × новая) ÷ (остаток + приход). Если остаток нуль или в минусе, берётся цена прихода.'));
   }).then(async (res) => {
