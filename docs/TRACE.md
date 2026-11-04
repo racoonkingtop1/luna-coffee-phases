@@ -22,6 +22,7 @@
 | Отчёты: маржа, расход, расхождения | 6г4 | `src/db/reports.js` | `public/reports.js` | `test/reports.test.js` |
 | «Пересчитать период» | 14.8г-е | `recalcPreview`, `recalcApply`, `recalcUndo`, `lastRecalc` в `src/db/recalc.js` | `public/reports.js` | `test/recalc.test.js` |
 | «Настройки»: параметры расчёта, подписи категорий | 6д | `src/db/calc-settings.js` | `public/settings.js` | `test/settings.test.js` |
+| Вкладка «Сезон» у управляющего (просмотр) | 6д3 | `src/db/users.js` (белый список без изменений) | `public/cabinet.js` (`MGR_GAME`, `tabSeason`) | `test/roles.test.js` |
 | Роль «управляющий», приглашения | 6д2, 14.9 | `src/db/users.js` | `public/settings.js`, `public/menu.js` | `test/roles.test.js` |
 | Меню кабинета | 13.2а | — | `public/menu.js`, `design/admin.js` | `test/nav.test.js` |
 | Раздача страниц и шрифтов, защитные заголовки (в том числе `import.js`) | 6, 9 | `src/api/static.js` | — | `test/static.test.js` |

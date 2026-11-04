@@ -359,8 +359,8 @@ async function pageOverview(body) {
 
 // ── Игра ──
 const GAME_TABS = [['params', 'Параметры'], ['prizes', 'Награды'], ['rewards', 'Журнал наград'], ['players', 'Игроки'], ['stand', 'Устройства и бариста'], ['season', 'Сезон'], ['post', 'Пост ВК'], ['stamps', 'Журнал штампов']];
-// Управляющему «Игра» только на просмотр: параметры, журнал наград, игроки без действий, журнал штампов
-const MGR_GAME = ['params', 'rewards', 'players', 'stamps'];
+// Управляющему «Игра» только на просмотр: параметры, журнал наград, игроки без действий, сезон без кнопок, журнал штампов
+const MGR_GAME = ['params', 'rewards', 'players', 'season', 'stamps'];
 async function pageGame(body, sub = 'players', alive) {
   const tabList = isMgr() ? GAME_TABS.filter(t => MGR_GAME.includes(t[0])) : GAME_TABS;
   const tab = tabList.some(t => t[0] === sub) ? sub : (isMgr() ? 'params' : 'players');
@@ -818,16 +818,17 @@ async function tabSeason(panel) {
     return h('div', { class: 'tbl__row' },
       h('span', { 'data-l': 'Сезон' }, `Сезон ${s.id}`, h('span', { class: 'muted' }, range(s), s.gapAfterDays ? ` · интервал ${s.gapAfterDays} дн.` : '', s.pausedDays ? ` · пауза ${s.pausedDays} дн.` : '')),
       h('span', { 'data-l': 'Статус' }, cur ? (s.paused ? h('span', { class: 'badge badge--danger' }, 'на паузе') : h('span', { class: 'badge badge--success' }, 'идёт')) : s.startsAt > now ? h('span', { class: 'badge badge--soft' }, 'скоро') : h('span', { class: 'badge badge--soft' }, s.closedAt ? 'закрыт' : 'закончился')),
-      h('span', { 'data-l': '', class: 'act' }, cur ? (s.paused ? btn('Продолжить', () => pause(s, false), 'primary') : btn('Пауза…', () => pause(s, true), 'secondary')) : s.closedAt ? btn('Итоги', () => openSummary(s), 'secondary') : s.startsAt > now && btn('Изменить', () => edit(s), 'secondary')));
+      h('span', { 'data-l': '', class: 'act' }, isMgr() ? (s.closedAt && btn('Итоги', () => openSummary(s), 'secondary')) : cur ? (s.paused ? btn('Продолжить', () => pause(s, false), 'primary') : btn('Пауза…', () => pause(s, true), 'secondary')) : s.closedAt ? btn('Итоги', () => openSummary(s), 'secondary') : s.startsAt > now && btn('Изменить', () => edit(s), 'secondary')));
   });
   put(panel,
     state === 'paused' && banner('offline', 'alert', `Сезон на паузе: заявки на штампы не создаются, визиты не засчитываются.${pausedNow?.pauseFrom ? ` Пауза с ${dt(pausedNow.pauseFrom)}.` : ''} Дни паузы сдвинут окончание и следующие сезоны`),
     card('Состояние', h('div', { class: 'sp-between' }, lvl(state === 'running' ? 'ok' : state === 'paused' ? 'crit' : 'few', label))),
-    seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:2fr 1fr 1.2fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', 'Запустите первый: укажите первый и последний день.'),
-    (state === 'running' || state === 'paused') && (() => { const cs = seasons.find(s => s.startsAt <= now && (s.endsAt > now || s.paused) && !s.closedAt); return cs && card(`Завершить сезон ${cs.id}`, h('div', { class: 'stackc' },
+    seasons.length ? card('Сезоны', h('div', { class: 'tbl', style: '--cols:2fr 1fr 1.2fr' }, h('div', { class: 'tbl__head' }, h('span', {}, 'Сезон'), h('span', {}, 'Статус'), h('span', {}, '')), rows)) : empty('moon', 'Сезонов ещё не было', isMgr() ? 'Первый сезон запускает владелец.' : 'Запустите первый: укажите первый и последний день.'),
+    isMgr() && h('div', { class: 'stackc' }, h('span', { class: 'tag' }, icon('lock', 'ic--sm'), 'Только владелец'), h('p', { class: 't-small t-muted' }, 'Запускать, приостанавливать, изменять и завершать сезон может только владелец.')),
+    !isMgr() && (state === 'running' || state === 'paused') && (() => { const cs = seasons.find(s => s.startsAt <= now && (s.endsAt > now || s.paused) && !s.closedAt); return cs && card(`Завершить сезон ${cs.id}`, h('div', { class: 'stackc' },
       h('p', { class: 't-small t-muted' }, `Сезон закончится сам ${fmtD.format(cs.endsAt - 1)}. Эта кнопка нужна для досрочного завершения: победители рейтинга получат значок и награду за место (30 дней). Нужны слово-подтверждение и пароль.`),
       btn('Завершить сезон…', () => endSeason(cs), 'danger', 'alert'))); })(),
-    card('Новый сезон', h('div', { class: 'stackc' }, form.el, msg, create)));
+    !isMgr() && card('Новый сезон', h('div', { class: 'stackc' }, form.el, msg, create)));
 }
 
 async function tabPost(panel) {

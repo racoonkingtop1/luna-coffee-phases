@@ -1,6 +1,7 @@
 // Часть 6д2: роль «управляющий» — приглашение, временный пароль, права по белому списку, отключение, смена роли (SPEC 14.8г-д).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { openDb } from '../src/db/store.js';
 import { createOwner, auditList } from '../src/db/owner.js';
 import { createApi } from '../src/api/server.js';
@@ -149,6 +150,28 @@ test('права управляющего: калькулятор и просм�
     assert.equal((await x.call('POST', '/api/owner/shifts', m, {})).status === 403, false);
     assert.equal((await x.call('POST', '/api/owner/purchase/ordered', m, {})).status === 403, false);
   } finally { x.close(); }
+});
+
+test('«Сезон» у управляющего: список и итог открыты на чтение, любая запись сезона закрыта; экран без кнопок записи', async () => {
+  const x = await boot();
+  try {
+    const { m } = await manager(x);
+    assert.equal((await x.call('GET', '/api/owner/seasons', m)).status, 200);
+    const sum = await x.call('GET', '/api/owner/seasons/9999/summary', m);
+    assert.deepEqual([sum.status === 403, sum.status === 401], [false, false], 'итог доходит до обработчика (нет такого сезона, а не «только владелец»)');
+    for (const path of ['/seasons', '/seasons/1', '/seasons/1/pause', '/seasons/1/close']) {
+      const r = await x.call('POST', '/api/owner' + path, m, {});
+      assert.deepEqual([r.status, r.json.error], [403, 'owner-only'], `POST ${path}`);
+    }
+  } finally { x.close(); }
+  assert.equal(managerMay('GET', '/api/owner/seasons/3/summary'), true);
+  assert.equal(managerMay('POST', '/api/owner/seasons/3/close'), false);
+  const src = readFileSync(new URL('../public/cabinet.js', import.meta.url), 'utf8');
+  assert.match(src, /MGR_GAME = \['params', 'rewards', 'players', 'season', 'stamps'\]/, 'вкладка «Сезон» у управляющего');
+  const tab = src.slice(src.indexOf('async function tabSeason'), src.indexOf('async function tabPost'));
+  assert.match(tab, /isMgr\(\) \? \(s\.closedAt && btn\('Итоги'/, 'у управляющего в строке сезона только «Итоги»');
+  assert.match(tab, /!isMgr\(\) && \(state === 'running'/, '«Завершить сезон» только у владельца');
+  assert.match(tab, /!isMgr\(\) && card\('Новый сезон'/, '«Новый сезон» только у владельца');
 });
 
 test('белый список: правила по методу и пути', () => {
