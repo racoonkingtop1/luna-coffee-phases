@@ -44,6 +44,7 @@ import {
 import { previewInventory, applyInventory, reverseInventory, listInventories } from '../db/inventory.js';
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
+import { plan as purchasePlan, setOrdered, markOrdered, setPurchaseParams } from '../db/purchase.js';
 import {
   SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
   createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi, shiftMenu,
@@ -371,7 +372,12 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     needOwner(req);
     const t = now();
     expireDue(db, t);
-    return { body: { ...overview(db, t), stock: stockSummary(db, t), rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t), noUsage: attentionCount(db) } } };
+    // «Требует внимания» (SPEC 14.8г-г, 6г3): позиции склада с уровнем «критично» и размеры меню с долей себестоимости выше критичной
+    const attention = {
+      buy: listItems(db, t).filter(i => i.level === 'crit').map(i => ({ id: i.id, name: i.name })),
+      price: listMenu(db).flatMap(m => m.sizes.filter(s => s.level === 'crit').map(s => ({ name: m.name, volume: s.volume, share: s.share }))),
+    };
+    return { body: { ...overview(db, t), stock: stockSummary(db, t), attention, rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t), noUsage: attentionCount(db) } } };
   });
   route('GET', '/api/owner/audit', async (req) => {
     needOwner(req);
@@ -607,7 +613,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     }
   };
   const idArg = (v) => { if (!Number.isInteger(v)) throw new HttpError(400, 'bad-item'); return v; };
-  const diffFields = (a, b) => ['name', 'category', 'unit', 'pack', 'packPrice', 'lossPct', 'min', 'supplierId', 'shelfDays', 'weekNorm'].filter(k => a[k] !== b[k]).join(', ');
+  const diffFields = (a, b) => ['name', 'category', 'unit', 'pack', 'packPrice', 'lossPct', 'min', 'supplierId', 'shelfDays', 'weekNorm', 'minOrder'].filter(k => a[k] !== b[k]).join(', ');
   route('GET', '/api/owner/stock', async (req) => {
     needOwner(req);
     const archived = new URL(req.url, 'http://x').searchParams.get('archived') === '1';
@@ -784,6 +790,32 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const r = stock(() => reverseShift(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
     audit(db, { now: now(), ownerId: s.ownerId, action: 'shift-reverse', target: String(idOf(ctx)), detail: `${r.day}, смена ${r.number}${String(why ?? '').trim() ? ', ' + String(why).trim() : ''}` });
     return { body: { ok: true } };
+  });
+  // Закупка (SPEC 14.8г-г, часть 6г3)
+  route('GET', '/api/owner/purchase', async (req) => {
+    needOwner(req);
+    return { body: purchasePlan(db, now()) };
+  });
+  route('POST', '/api/owner/purchase/ordered', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => setOrdered(db, { item: idArg(b.item), qty: b.qty }));
+    if (r.before !== r.after) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-ordered', target: String(b.item), detail: `${r.name}: ${r.before} → ${r.after}` });
+    return { body: { ok: true, ordered: r.after } };
+  });
+  route('POST', '/api/owner/purchase/mark', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => markOrdered(db, b, { now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-mark', detail: `позиций ${r.count}, ${r.total.toFixed(2)} ₽` });
+    return { body: r };
+  });
+  route('POST', '/api/owner/purchase/settings', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => setPurchaseParams(db, b));
+    if (r.before.cover !== r.after.cover || r.before.delivery !== r.after.delivery) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-settings', detail: `покрытие ${r.before.cover} → ${r.after.cover}, доставка ${r.before.delivery} → ${r.after.delivery}` });
+    return { body: { ok: true, ...r.after } };
   });
   // Напитки (SPEC 14.8г-б)
   const RECIPE_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'in-recipes': 409, 'size-exists': 409, 'has-archived': 409, cycle: 400, 'too-deep': 400, 'component-archived': 400 };

@@ -23,3 +23,9 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font-family: 
 .cab .overlay > .scrim { position: absolute; inset: 0; }
 .cab .overlay--center { justify-content: center; padding: var(--gutter); }
 .cab .overlay--center > .card { position: relative; }
+
+/* Печать «Закупки»: только список, без меню и кнопок (SPEC 14.8г-г, 6г3) */
+@media print {
+  .cab .adm__side, .cab .adm__tabs, .cab .adm-toast, .cab .actions, .cab .tabs, .cab .field, .cab .card:has(.fgrid), .cab .banner { display: none; }
+  .cab .adm { height: auto; overflow: visible; }
+}

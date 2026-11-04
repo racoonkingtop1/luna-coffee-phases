@@ -167,6 +167,7 @@ async function itemDialog(item) {
       loss: numInput('Потери, %', item?.lossPct ?? 0), min: numInput('Минимальный остаток', item?.min ?? 0),
       supplier: select('Поставщик', [['', 'Не выбран'], ...stockData.suppliers.filter(s => !s.archived || s.id === item?.supplierId).map(s => [s.id, s.name])], item?.supplierId ?? ''),
       shelf: numInput('Срок хранения, дней', item?.shelfDays ?? ''), week: numInput('Расход в неделю', item?.weekNorm ?? ''),
+      minOrder: numInput('Минимальный заказ, упаковок', item?.minOrder ?? 1, { inputmode: 'numeric' }),
     };
     const msg = h('div', { role: 'alert' });
     const save = btn('Сохранить', async () => {
@@ -174,7 +175,7 @@ async function itemDialog(item) {
       const loss = toNum(f.loss);
       const body = {
         name: f.name.value, category: f.category.value, unit: f.unit.value, pack: toNum(f.pack), packPrice: toNum(f.packPrice), lossPct: loss, min: toNum(f.min),
-        supplierId: f.supplier.value === '' ? null : Number(f.supplier.value), shelfDays: toNum(f.shelf), weekNorm: toNum(f.week), ...(isNew ? {} : { version }),
+        supplierId: f.supplier.value === '' ? null : Number(f.supplier.value), shelfDays: toNum(f.shelf), weekNorm: toNum(f.week), minOrder: toNum(f.minOrder), ...(isNew ? {} : { version }),
       };
       const r = await api('POST', isNew ? '/stock/items' : `/stock/items/${item.id}`, body);
       if (r.status === 200 || r.status === 201) { close(true); toast(isNew ? 'Позиция добавлена' : r.json.changed ? 'Сохранено' : 'Изменений нет'); route(); return; }
@@ -189,7 +190,7 @@ async function itemDialog(item) {
       h('div', { class: 'fgrid' }, field('Название', f.name), field('Категория', f.category, 'Жидкости, еда, бытовое, прочее'), field('Единица', f.unit, isNew ? 'После первого движения не меняется' : 'Менять можно, пока нет движений'),
         field(`Объём упаковки`, f.pack, 'В выбранной единице. Например, 1000 мл'), field('Цена упаковки, ₽', f.packPrice, 'Как в накладной'), field('Потери, %', f.loss, '0–90. Проливы, обрезь, усушка'),
         field('Минимальный остаток', f.min, 'Ниже — позиция «критично»'), field('Срок хранения, дней', f.shelf, 'Необязательно. По нему подставляется «годен до»'), field('Поставщик', f.supplier),
-        field('Расход в неделю', f.week, 'Для позиций без техкарт: по ней считается запас в днях')),
+        field('Расход в неделю', f.week, 'Для позиций без техкарт: по ней считается запас в днях'), field('Минимальный заказ, упаковок', f.minOrder, 'Целое число: ящик, коробка. Закупка не предложит меньше')),
       msg, h('div', { class: 'actions' }, save, archive, btn('Отмена', () => close(undefined), 'ghost')));
   });
 }

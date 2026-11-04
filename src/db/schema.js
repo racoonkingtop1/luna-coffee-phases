@@ -425,6 +425,12 @@ CREATE TABLE IF NOT EXISTS semi_moves (
 );
 CREATE INDEX IF NOT EXISTS semi_moves_semi ON semi_moves(semi_id, day, id);
 
+-- Закупка (SPEC 14.8г-г, 6г3): ключи повтора для «Отметить заказанным».
+CREATE TABLE IF NOT EXISTS purchase_marks (
+  key TEXT PRIMARY KEY,
+  at  INTEGER NOT NULL
+);
+
 -- Смена (SPEC 14.8г-г, 6г2): документ продаж за игровой день, строки со снимком цен и себестоимости, добавки счётчиком.
 CREATE TABLE IF NOT EXISTS shifts (
   id          INTEGER PRIMARY KEY,

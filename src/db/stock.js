@@ -69,6 +69,7 @@ const itemJson = (r) => ({
   min: Number(r.min_milli) / 1000, supplierId: r.supplier_id == null ? null : Number(r.supplier_id),
   shelfDays: r.shelf_days == null ? null : Number(r.shelf_days), weekNorm: r.week_milli == null ? null : Number(r.week_milli) / 1000,
   avgPrice: Number(r.avg_micro) / 1e8, version: Number(r.version), archived: !!r.archived,
+  ordered: Number(r.ordered_milli ?? 0) / 1000, minOrder: Number(r.min_order ?? 1),
 });
 
 /** Разбор полей позиции; возвращает значения для базы. Бросает 'bad-…'. */
@@ -94,13 +95,18 @@ function parseItem(db, b, exceptId = 0) {
     shelf = b.shelfDays;
   }
   const week = b.weekNorm === null || b.weekNorm === undefined ? null : milli(b.weekNorm, { code: 'bad-week' });
-  return { name, key, category: b.category, unit: b.unit, pack, price, loss: b.lossPct, min, supplier, shelf, week };
+  let minOrder = null;
+  if (b.minOrder !== undefined && b.minOrder !== null) {
+    if (!Number.isInteger(b.minOrder) || b.minOrder < 1 || b.minOrder > 999) throw err('bad-min-order');
+    minOrder = b.minOrder;
+  }
+  return { name, key, category: b.category, unit: b.unit, pack, price, loss: b.lossPct, min, supplier, shelf, week, minOrder };
 }
 
 export function createItem(db, b, now) {
   const p = parseItem(db, b);
-  return Number(db.prepare(`INSERT INTO stock_items (name, name_key, category, unit, pack_milli, pack_price, loss_pct, min_milli, supplier_id, shelf_days, week_milli, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(p.name, p.key, p.category, p.unit, p.pack, p.price, p.loss, p.min, p.supplier, p.shelf, p.week, now).lastInsertRowid);
+  return Number(db.prepare(`INSERT INTO stock_items (name, name_key, category, unit, pack_milli, pack_price, loss_pct, min_milli, supplier_id, shelf_days, week_milli, min_order, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(p.name, p.key, p.category, p.unit, p.pack, p.price, p.loss, p.min, p.supplier, p.shelf, p.week, p.minOrder ?? 1, now).lastInsertRowid);
 }
 
 export const hasMoves = (db, id) => !!db.prepare('SELECT 1 FROM stock_moves WHERE item_id = ?').get(id);
@@ -112,12 +118,13 @@ export function updateItem(db, id, version, b) {
   if (!row) throw err('not-found');
   if (Number(row.version) !== version) { const e = err('version-conflict'); e.current = itemJson(row); throw e; }
   const p = parseItem(db, b, id);
+  p.minOrder ??= Number(row.min_order ?? 1);
   if (row.unit !== p.unit && (hasMoves(db, id) || usedIn(db, 'item', id).length)) throw err('unit-locked');
   const same = row.name === p.name && row.category === p.category && row.unit === p.unit && Number(row.pack_milli) === p.pack && Number(row.pack_price) === p.price
-    && Number(row.loss_pct) === p.loss && Number(row.min_milli) === p.min && (row.supplier_id ?? null) === p.supplier && (row.shelf_days ?? null) === p.shelf && (row.week_milli ?? null) === p.week;
+    && Number(row.loss_pct) === p.loss && Number(row.min_milli) === p.min && (row.supplier_id ?? null) === p.supplier && (row.shelf_days ?? null) === p.shelf && (row.week_milli ?? null) === p.week && Number(row.min_order ?? 1) === p.minOrder;
   if (same) return null;
-  db.prepare(`UPDATE stock_items SET name = ?, name_key = ?, category = ?, unit = ?, pack_milli = ?, pack_price = ?, loss_pct = ?, min_milli = ?, supplier_id = ?, shelf_days = ?, week_milli = ?, version = version + 1 WHERE id = ?`)
-    .run(p.name, p.key, p.category, p.unit, p.pack, p.price, p.loss, p.min, p.supplier, p.shelf, p.week, id);
+  db.prepare(`UPDATE stock_items SET name = ?, name_key = ?, category = ?, unit = ?, pack_milli = ?, pack_price = ?, loss_pct = ?, min_milli = ?, supplier_id = ?, shelf_days = ?, week_milli = ?, min_order = ?, version = version + 1 WHERE id = ?`)
+    .run(p.name, p.key, p.category, p.unit, p.pack, p.price, p.loss, p.min, p.supplier, p.shelf, p.week, p.minOrder, id);
   return { before: itemJson(row), after: itemJson(db.prepare('SELECT * FROM stock_items WHERE id = ?').get(id)) };
 }
 
@@ -303,6 +310,7 @@ export function receiveDelivery(db, b, { ownerId = null, now }) {
       insertMove(db, { item: l.item.id, kind: 'receipt', day, qty, unit, cost: mulDiv(l.packs, l.price, 1000), batch, delivery: did, flag: jump ? 'price-jump' : null, owner: ownerId, at: now });
       const avgBefore = Number(l.item.avg_micro);
       refreshAvg(db, l.item.id);
+      db.prepare('UPDATE stock_items SET ordered_milli = MAX(0, ordered_milli - ?) WHERE id = ?').run(qty, l.item.id);   // принятая поставка гасит «Заказано» (6г3)
       out.push({ item: Number(l.item.id), qty: qty / 1000, jump, avgBefore: avgBefore / 1e8, avgAfter: Number(db.prepare('SELECT avg_micro FROM stock_items WHERE id = ?').get(l.item.id).avg_micro) / 1e8 });
     }
     return { id: did, total: total / 100, lines: out };

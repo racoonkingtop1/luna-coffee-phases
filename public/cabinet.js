@@ -193,7 +193,7 @@ function loginScreen(note) {
 // Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
-  ['Управление', [['menu', 'book', 'Меню и техкарты'], ['game', 'moon', 'Игра']]],
+  ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['game', 'moon', 'Игра']]],
   ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
@@ -250,7 +250,7 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, more: pageMore, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);
@@ -304,10 +304,19 @@ async function pageOverview(body) {
   const events = o.events.length
     ? h('div', { class: 'log' }, o.events.map(e => h('div', {}, h('time', {}, dt(e.at)), h('span', {}, ACTIONS[e.action] ?? e.action, e.target && [': ', h('b', {}, e.target)]))))
     : empty('log', 'Событий пока нет', 'Действия владельца появятся здесь.');
+  const att = o.attention ?? { buy: [], price: [] };
+  const attRow = (ic, text, label, run) => h('div', {}, icon(ic, 'ic--sm'), h('span', {}, text), btn(label, run, 'secondary'));
+  const attention = [
+    o.rewards.noUsage > 0 && attRow('alert', [h('b', {}, `Награды без списания: ${o.rewards.noUsage}`), ': позиция учёта в архиве, не задана или не выбран напиток'], 'Открыть журнал', () => { rewardFilter.nowo = true; go('game', 'rewards'); }),
+    ...att.buy.slice(0, 3).map(i => attRow('alert', [h('b', {}, i.name), ': критично, пора заказывать'], 'В закупку', () => go('buy'))),
+    att.buy.length > 3 && attRow('alert', `и ещё ${att.buy.length - 3} на исходе`, 'В закупку', () => go('buy')),
+    ...att.price.slice(0, 3).map(x => attRow('alert', [h('b', {}, x.volume ? `${x.name} ${x.volume} мл` : x.name), `: себестоимость ${fmtNum.format(x.share)} % цены`], 'Цена', () => go('menu', 'prices'))),
+    att.price.length > 3 && attRow('alert', `и ещё ${att.price.length - 3} с высокой себестоимостью`, 'Цена', () => go('menu', 'prices')),
+  ].filter(Boolean);
   put(body, 
     !o.tag.enabled && banner('offline', 'lock', 'Метка выключена. Гости видят «Метка сейчас недоступна»'),
     h('div', { class: 'kpis' }, kpi('Визиты сегодня', String(o.visitsToday), `за неделю ${o.visitsWeek}`), kpi('Активные игроки', String(o.activePlayers), 'был визит за 14 дней'), kpi('Ждут штамп', String(o.pending), 'на «Стойке»'), kpi('Награды сегодня', `${o.rewards.issuedToday} из ${o.rewards.k}`, o.rewards.waiting ? `${o.rewards.waiting} ждут выдачи` : 'никто не ждёт'), kpi('Игроков всего', String(o.players), 'с профилем'), kpi('Позиции на исходе', String(o.stock.low), o.stock.expiring ? `истекает срок: ${o.stock.expiring}` : 'сроки в порядке')),
-    o.rewards.noUsage > 0 && card('Требует внимания', h('div', { class: 'todo' }, h('div', {}, icon('alert', 'ic--sm'), h('span', {}, h('b', {}, `Награды без списания: ${o.rewards.noUsage}`), ': позиция учёта в архиве, не задана или не выбран напиток'), btn('Открыть журнал', () => { rewardFilter.nowo = true; go('game', 'rewards'); }, 'secondary')))),
+    attention.length > 0 && card('Требует внимания', h('div', { class: 'todo' }, attention)),
     h('div', { class: 'split2' }, todo, tagCard), card('Последние события', events));
   return { title: 'Обзор' };
 }
