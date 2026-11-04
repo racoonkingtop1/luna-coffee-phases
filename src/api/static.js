@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' };
+const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
 const typeOf = (name) => TYPES[name.split('.').pop()] ?? 'application/octet-stream';
 
 /** root — корень проекта. Иконки, стили и луна берутся из холста design/ (один источник). */
@@ -24,6 +24,8 @@ export function createStatic(root) {
     '/app.js': ['public/app.js'], '/app.css': ['public/app.css'],
     '/sw.js': ['public/sw.js'], '/manifest.webmanifest': ['public/manifest.webmanifest'],
     '/ds/tokens.css': ['design/tokens.css'], '/ds/system.css': ['design/system.css'], '/ds/moon.js': ['design/moon.js'], '/ds/teamart.js': ['design/teamart.js'],
+    // шрифты раздаёт наш сервер, внешних CDN нет (SPEC 6, 9); лицензия OFL лежит рядом
+    '/ds/fonts/Rubik-VF.ttf': ['design/fonts/Rubik-VF.ttf'], '/ds/fonts/MarckScript-Regular.ttf': ['design/fonts/MarckScript-Regular.ttf'], '/ds/fonts/OFL.txt': ['design/fonts/OFL.txt'],
   };
   const cache = new Map();
   return function serveStatic(req, res, path) {
@@ -34,7 +36,7 @@ export function createStatic(root) {
     else return false;
     res.writeHead(200, {
       'content-type': type, 'content-length': body.length,
-      'cache-control': 'no-cache',
+      'cache-control': path.startsWith('/ds/fonts/') ? 'public, max-age=86400' : 'no-cache',
       'x-content-type-options': 'nosniff',
       'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'", 'referrer-policy': 'no-referrer',
     });

@@ -1,0 +1,36 @@
+# Карта функций: логика → код → экран → тест
+
+Искать по ней инструментом поиска, целиком не читать. Составлена 2026-11-05 по файлам проекта; имена экспортов в таблице взяты из кода, остальное на уровне модулей. Раздел SPEC указан там, где он есть (подробный список разделов — в `docs/SPEC-etap1.md`).
+
+| Функция | SPEC | Код (сервер) | Экран | Тест |
+|---|---|---|---|---|
+| Игрок, ник, профиль, код восстановления | 1 | `src/db/store.js`, `src/game/nick.js`, `src/game/recovery.js` | `public/app.js` | `test/store.test.js`, `test/api.test.js` |
+| Визит, штамп, заявка, метка | 2 | `src/db/store.js`, `src/tag/sdm.js`, `src/game/day.js`, `src/game/rules.js` | `public/app.js`, `public/stand.js` | `test/api.test.js`, `test/sdm.test.js`, `test/rules.test.js` |
+| Созвездия, командный счёт, рисунок | 3 | `src/db/teams.js`, `src/db/team-art.js` | `public/app.js`, `design/teamart.js` | `test/teams.test.js`, `test/team-art.test.js` |
+| Награды-талоны | 4, 14.8а | `src/db/rewards.js` | `public/app.js`, `public/stand.js`, `public/cabinet.js` | `test/rewards.test.js` |
+| Списание со склада при выдаче награды | 14.8г-в | `src/db/reward-usage.js` | `public/stand.js`, `public/cabinet.js` | `test/reward-usage.test.js` |
+| Конец сезона, победители, значки | 14.8б | `src/db/season-end.js` | `public/cabinet.js`, `public/app.js` | `test/season-end.test.js` |
+| Вход владельца, пароль, свежий пароль, журнал | 13.1 | `src/db/owner.js`, `src/db/auth.js`, `src/api/ratelimit.js` | `public/cabinet.js` | `test/owner.test.js` |
+| Параметры игры, журнал штампов | 14.5 | `src/db/params.js`, `src/db/owner.js` | `public/cabinet.js` | `test/cabinet2.test.js` |
+| «Обзор»: показатели, смены сегодня | 13.3 | `overview()` в `src/db/owner.js` | `public/cabinet.js` | `test/overview-late.test.js` |
+| Склад: позиции, поставщики, поставки, списания | 6а, 13.4 | `src/db/stock.js` | `public/stock.js` | `test/stock.test.js`, `test/overview-late.test.js` |
+| Инвентаризация, производство | 14.8г-б | `src/db/inventory.js`, `src/db/production.js` | `public/stock.js` | `test/inventory.test.js` |
+| Меню, размеры, техкарты, полуфабрикаты | 6б | `src/db/recipes.js` | `public/menu.js` | `test/recipes.test.js` |
+| Смена вручную, снимок себестоимости | 6г2 | `recordShift`, `reverseShift`, `listShifts` в `src/db/shifts.js` | `public/shift.js` | `test/shifts.test.js` |
+| Закупка по формуле, «Заказано» | 6г3 | `src/db/purchase.js` | `public/purchase.js` | `test/purchase.test.js` |
+| Отчёты: маржа, расход, расхождения | 6г4 | `src/db/reports.js` | `public/reports.js` | `test/reports.test.js` |
+| «Пересчитать период» | 14.8г-е | `recalcPreview`, `recalcApply`, `recalcUndo`, `lastRecalc` в `src/db/recalc.js` | `public/reports.js` | `test/recalc.test.js` |
+| «Настройки»: параметры расчёта, подписи категорий | 6д | `src/db/calc-settings.js` | `public/settings.js` | `test/settings.test.js` |
+| Роль «управляющий», приглашения | 6д2, 14.9 | `src/db/users.js` | `public/settings.js`, `public/menu.js` | `test/roles.test.js` |
+| Меню кабинета | 13.2а | — | `public/menu.js`, `design/admin.js` | `test/nav.test.js` |
+| Раздача страниц и шрифтов, защитные заголовки | 6, 9 | `src/api/static.js` | — | `test/static.test.js` |
+| Офлайн-оболочка (кэш) | — | — | `public/sw.js` | — |
+| Токены, шрифты, холст | 7 | — | `design/tokens.css`, `design/system.css`, `design/admin.css`, `design/fonts`, `design/index.html` | `test/nav.test.js` (меню) |
+
+## Единые точки
+- Маршруты: `src/api/server.js` (перечень в шапке файла). Схема базы: `src/db/schema.js`. Транзакции: `src/db/tx.js`. Числа и единицы: `src/db/num.js`.
+- Запуск и окружение: `src/index.js`. Создание владельца: `src/cli/create-owner.js`.
+
+## Известные пробелы
+- Вкладка «Импорт продаж» есть на холсте и не реализована (формат выгрузки кассы неизвестен). Вкладка «Копии» отложена до выбора хостинга.
+- `public/sw.js` и `design/` тестами покрыты частично: оболочку проверял только браузер.

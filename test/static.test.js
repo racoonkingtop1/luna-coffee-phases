@@ -18,6 +18,20 @@ test('страница гостя открывается и по /, и по /t, 
   }
 });
 
+test('шрифты Rubik и Marck Script раздаются с нашего сервера и подключены в токенах', async () => {
+  for (const p of ['/ds/fonts/Rubik-VF.ttf', '/ds/fonts/MarckScript-Regular.ttf']) {
+    const r = await get(p);
+    assert.equal(r.status, 200, p);
+    assert.equal(r.headers.get('content-type'), 'font/ttf');
+    assert.ok((await r.arrayBuffer()).byteLength > 50_000, p);
+  }
+  assert.equal((await get('/ds/fonts/OFL.txt')).status, 200);
+  assert.equal((await get('/ds/fonts/../../package.json')).status, 404, 'путь не из белого списка');
+  const css = await (await get('/ds/tokens.css')).text();
+  assert.match(css, /font-family: "Rubik"[^}]*fonts\/Rubik-VF\.ttf/);
+  assert.match(css, /font-family: "Marck Script"[^}]*fonts\/MarckScript-Regular\.ttf/);
+});
+
 test('страница «Стойки» и её файлы раздаются', async () => {
   const page = await get('/stand');
   assert.equal(page.status, 200);
