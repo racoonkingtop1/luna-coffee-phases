@@ -375,7 +375,8 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     expireDue(db, t);
     // «Требует внимания» (SPEC 14.8г-г, 6г3): позиции склада с уровнем «критично» и размеры меню с долей себестоимости выше критичной
     const attention = {
-      buy: listItems(db, t).filter(i => i.level === 'crit').map(i => ({ id: i.id, name: i.name })),
+      // уже заказанное в нужном количестве строку не даёт: берутся позиции, которые есть в списке «Закупки»
+      buy: ((need) => listItems(db, t).filter(i => i.level === 'crit' && need.has(i.id)).map(i => ({ id: i.id, name: i.name })))(new Set(purchasePlan(db, t).lines.map(l => l.item))),
       price: listMenu(db).flatMap(m => m.sizes.filter(s => s.level === 'crit').map(s => ({ name: m.name, volume: s.volume, share: s.share }))),
     };
     return { body: { ...overview(db, t), stock: stockSummary(db, t), attention, rewards: { issuedToday: issuedToday(db, t), k: kLimit(db), waiting: waitingCount(db, t), noUsage: attentionCount(db) } } };

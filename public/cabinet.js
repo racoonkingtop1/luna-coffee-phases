@@ -191,6 +191,11 @@ function loginScreen(note) {
 // ── Каркас ──
 // Меню по SPEC 13.2а: в нём только пункты, у которых в приложении уже есть экран. Вкладки внутри пункта (у «Склада» и «Игры») лежат на самих экранах.
 // Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
+// Печать всегда на светлых токенах: бумага белая, а светлый текст тёмной темы на ней не виден (6г3 «Закупка», 6г4)
+let themeBeforePrint = null;
+addEventListener('beforeprint', () => { themeBeforePrint = document.documentElement.getAttribute('data-theme'); document.documentElement.setAttribute('data-theme', 'light'); });
+addEventListener('afterprint', () => { if (themeBeforePrint) document.documentElement.setAttribute('data-theme', themeBeforePrint); themeBeforePrint = null; });
+
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
   ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['rep', 'chart2', 'Отчёты', true], ['game', 'moon', 'Игра']]],

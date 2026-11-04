@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb } from '../src/db/store.js';
+import { createOwner } from '../src/db/owner.js';
+import { createApi } from '../src/api/server.js';
 import { createItem, updateItem, openingBalance, receiveDelivery, reverseDelivery, listItems } from '../src/db/stock.js';
 import { createMenuItem, setLines } from '../src/db/recipes.js';
 import { recordShift } from '../src/db/shifts.js';
@@ -119,4 +121,25 @@ test('расчёт одной позиции: ничего не нужно — n
   assert.equal(needOf(i, 8), null);
   assert.equal(needOf({ ...i, perDay: 1, qty: 8 }, 8), null, 'остаток равен цели');
   assert.equal(needOf({ ...i, perDay: 1, qty: 7.5 }, 8).packs, 1);
+});
+
+test('«Требует внимания»: строка «В закупку» пропадает, когда заказанного хватает, и возвращается при сбросе', async () => {
+  const { db, mk } = setup();
+  createOwner(db, { login: 'boss', password: 'test-password-12345', now: NOW });
+  const m = mk({ name: 'Сироп', min: 5000 }, 1000);                          // остаток ниже минимума: уровень «критично»
+  const server = createApi({ db, now: () => NOW, verifyTag: () => ({ ok: true, uid: 'U', counter: 1 }), pepper: 'test-pepper' });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const call = async (path, token, body) => (await fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined })).json();
+    const o = (await call('/api/owner/login', null, { login: 'boss', password: 'test-password-12345' })).token;
+    const buy = async () => (await call('/api/owner/overview', o)).attention.buy.map(x => x.name);
+    assert.deepEqual(await buy(), ['Сироп']);
+    setOrdered(db, { item: m, qty: 3000 });
+    assert.deepEqual(await buy(), ['Сироп'], 'заказано меньше нужного: строка остаётся');
+    setOrdered(db, { item: m, qty: 4000 });
+    assert.deepEqual(await buy(), [], 'заказано покрывает цель: строки нет');
+    setOrdered(db, { item: m, qty: 0 });
+    assert.deepEqual(await buy(), ['Сироп']);
+  } finally { server.close(); }
 });
