@@ -199,7 +199,7 @@ addEventListener('afterprint', () => { if (themeBeforePrint) document.documentEl
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
   ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['rep', 'chart2', 'Отчёты', true], ['game', 'moon', 'Игра']]],
-  ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
+  ['Система', [['sys', 'cog', 'Настройки'], ['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
 const PINNED = ['overview', 'stock', 'shift'];
@@ -255,7 +255,7 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, more: pageMore, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, sys: pageSettings, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);
@@ -267,6 +267,7 @@ async function start() {
   const r = await raw('GET', '/me');
   if (r.status !== 200) { store.del(); return loginScreen(r.status === 401 ? null : errText(r.json)); }
   me = r.json;
+  if (me.categories) Object.assign(CAT, me.categories);
   const st = await api('GET', '/stock');
   stockLow = st.status === 200 ? st.json.summary.low : 0;
   if (!location.hash) location.hash = '#/overview'; else route();

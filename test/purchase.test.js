@@ -7,7 +7,8 @@ import { createApi } from '../src/api/server.js';
 import { createItem, updateItem, openingBalance, receiveDelivery, reverseDelivery, listItems } from '../src/db/stock.js';
 import { createMenuItem, setLines } from '../src/db/recipes.js';
 import { recordShift } from '../src/db/shifts.js';
-import { plan, needOf, setOrdered, markOrdered, setPurchaseParams, purchaseParams } from '../src/db/purchase.js';
+import { plan, needOf, setOrdered, markOrdered, purchaseParams } from '../src/db/purchase.js';
+import { setCalcSettings } from '../src/db/calc-settings.js';
 
 const NOW = Date.parse('2026-11-10T10:00:00+05:00');
 const base = { category: 'liquid', unit: 'ml', pack: 1000, packPrice: 98, lossPct: 0, min: 0, supplierId: null, shelfDays: null, weekNorm: null };
@@ -104,10 +105,11 @@ test('проверки: «Заказано», параметры расчёта,
   assert.equal(codeOf(() => setOrdered(db, { item: a, qty: -1 })), 'bad-qty');
   assert.equal(codeOf(() => setOrdered(db, { item: a, qty: 2_000_000 })), 'bad-qty');
   assert.equal(codeOf(() => setOrdered(db, { item: 999, qty: 1 })), 'bad-item');
-  assert.equal(codeOf(() => setPurchaseParams(db, { cover: 0, delivery: 1 })), 'bad-range');
-  assert.equal(codeOf(() => setPurchaseParams(db, { cover: 7, delivery: 31 })), 'bad-range');
-  assert.equal(codeOf(() => setPurchaseParams(db, { cover: 7.5, delivery: 1 })), 'bad-range');
-  const r = setPurchaseParams(db, { cover: 14, delivery: 2 });
+  const all = { target: 30, crit: 45, cover: 7, delivery: 1 };
+  assert.equal(codeOf(() => setCalcSettings(db, { ...all, cover: 0 })), 'bad-value');
+  assert.equal(codeOf(() => setCalcSettings(db, { ...all, delivery: 31 })), 'bad-value');
+  assert.equal(codeOf(() => setCalcSettings(db, { ...all, cover: 7.5 })), 'bad-value');
+  const r = setCalcSettings(db, { ...all, cover: 14, delivery: 2 });
   assert.deepEqual([r.before.cover, r.after.cover, plan(db, NOW).horizon], [7, 14, 16]);
   assert.equal(codeOf(() => updateItem(db, a, 1, { ...base, name: 'Сахар', unit: 'g', minOrder: 0 })), 'bad-min-order');
   updateItem(db, a, 1, { ...base, name: 'Сахар', unit: 'g', minOrder: 12 });

@@ -2,7 +2,7 @@
 // Одна функция plan даёт числа для экрана, копирования, печати и «Требует внимания». Количества — в единицах позиции, деньги — копейки.
 
 import { transaction } from './tx.js';
-import { getSetting, setSetting } from './params.js';
+import { getSetting } from './params.js';
 import { milli } from './num.js';
 import { err, checkKey, liveItem, listItems, listSuppliers } from './stock.js';
 
@@ -13,16 +13,6 @@ export const purchaseParams = (db) => ({
   cover: intSetting(db, 'cover_days', PURCHASE.cover, 1, PURCHASE.coverMax),
   delivery: intSetting(db, 'delivery_days', PURCHASE.delivery, 0, PURCHASE.deliveryMax),
 });
-
-/** Параметры расчёта: срок покрытия 1–60 дней, доставка 0–30. Возвращает { before, after }. */
-export function setPurchaseParams(db, b) {
-  const before = purchaseParams(db);
-  if (!Number.isInteger(b?.cover) || b.cover < 1 || b.cover > PURCHASE.coverMax) throw err('bad-range');
-  if (!Number.isInteger(b?.delivery) || b.delivery < 0 || b.delivery > PURCHASE.deliveryMax) throw err('bad-range');
-  setSetting(db, 'cover_days', b.cover);
-  setSetting(db, 'delivery_days', b.delivery);
-  return { before, after: { cover: b.cover, delivery: b.delivery } };
-}
 
 const byName = (a, b) => a.localeCompare(b, 'ru');
 

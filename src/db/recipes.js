@@ -23,7 +23,7 @@ const kopSigned = (nano) => (nano < 0n ? -kopOf(-nano) : kopOf(nano));
 const r1 = (x) => Math.round(x * 10) / 10;
 
 export function shareSettings(db) {
-  const n = (key, d) => { const v = Number(getSetting(db, key, String(d))); return Number.isFinite(v) && v > 0 && v < 100 ? v : d; };
+  const n = (key, d) => { const v = Number(getSetting(db, key, String(d))); return Number.isFinite(v) && v >= 1 && v <= 100 ? v : d; };
   return { target: n('target_share', SHARE.target), crit: n('crit_share', SHARE.crit) };
 }
 

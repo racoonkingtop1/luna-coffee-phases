@@ -3,7 +3,7 @@
 
 Object.assign(ACTIONS, { 'purchase-ordered': 'Заказано изменено', 'purchase-mark': 'Список отмечен заказанным', 'purchase-settings': 'Параметры закупки' });
 const PURCHASE_ERR = {
-  'bad-qty': 'Число от 0 до 1 000 000, не больше трёх знаков после запятой', 'bad-range': 'Срок покрытия 1–60 дней, доставка 0–30', 'changed': 'Список изменился с момента показа. Мы пересчитали его, проверьте и отметьте ещё раз',
+  'bad-qty': 'Число от 0 до 1 000 000, не больше трёх знаков после запятой', 'changed': 'Список изменился с момента показа. Мы пересчитали его, проверьте и отметьте ещё раз',
   'no-lines': 'В списке нечего отмечать', 'bad-item': 'Позиция не найдена или в архиве', 'bad-min-order': 'Минимальный заказ: целое число упаковок от 1 до 999',
 };
 Object.assign(ERR, { 'bad-min-order': PURCHASE_ERR['bad-min-order'] });
@@ -79,15 +79,7 @@ async function pagePurchase(body, sub, alive) {
     return { title: 'Закупка' };
   }
   const intro = h('p', { class: 't-small t-muted' }, `К закупке = максимум из минимума и расхода за ${d.horizon} дн. (покрытие ${d.cover} + доставка ${d.delivery}), минус остаток, минус уже заказанное, вверх до целых упаковок, но не меньше минимального заказа позиции.`);
-  const params = narrow ? null : (() => {
-    const cover = numInput('Срок покрытия', d.cover, { inputmode: 'numeric' }), del = numInput('Срок доставки', d.delivery, { inputmode: 'numeric' }), msg = h('div', { role: 'alert' });
-    const save = btn('Сохранить', async () => {
-      put(msg);
-      const res = await api('POST', '/purchase/settings', { cover: toNum(cover), delivery: toNum(del) });
-      if (res.status === 200) { toast('Параметры сохранены, список пересчитан'); route(); } else if (res.json.error !== 'cancelled') put(msg, banner('error', 'alert', purchaseErr(res.json)));
-    }, 'secondary', 'check');
-    return card('Параметры расчёта', h('div', { class: 'stackc' }, h('div', { class: 'fgrid' }, field('Срок покрытия, дн.', cover, 'На сколько дней вперёд закупаем (1–60)'), field('Срок доставки, дн.', del, 'Сколько дней едет заказ (0–30)')), msg, h('div', { class: 'actions' }, save)));
-  })();
+  const params = h('div', { class: 'sp-between' }, h('span', { class: 't-small t-muted' }, `Покрытие ${d.cover} дн., доставка ${d.delivery} дн.`), btn('Изменить в «Настройках»', () => go('sys'), 'ghost'));
 
   if (!d.lines.length) {
     put(body, intro, params, d.noForecast.length > 0 && banner('info', 'info', `${d.noForecast.length} позиций без прогноза и без минимума: ${d.noForecast.join(', ')}. Задайте минимум или норму на «Складе».`),

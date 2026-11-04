@@ -44,7 +44,8 @@ import {
 import { previewInventory, applyInventory, reverseInventory, listInventories } from '../db/inventory.js';
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
-import { plan as purchasePlan, setOrdered, markOrdered, setPurchaseParams } from '../db/purchase.js';
+import { plan as purchasePlan, setOrdered, markOrdered } from '../db/purchase.js';
+import { calcSettings, setCalcSettings, categoryNames, categoryList, renameCategories } from '../db/calc-settings.js';
 import { resolvePeriod, seasonFrom, report as buildReport, csv as buildCsv } from '../db/reports.js';
 import {
   SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
@@ -344,7 +345,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
 
   route('GET', '/api/owner/me', async (req) => {
     const s = needOwner(req);
-    return { body: { login: s.login, fresh: s.fresh, expiresAt: s.expiresAt } };
+    return { body: { login: s.login, fresh: s.fresh, expiresAt: s.expiresAt, categories: categoryNames(db) } };
   });
 
   route('POST', '/api/owner/reauth', async (req, ctx) => {
@@ -812,12 +813,26 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-mark', detail: `позиций ${r.count}, ${r.total.toFixed(2)} ₽` });
     return { body: r };
   });
-  route('POST', '/api/owner/purchase/settings', async (req) => {
+  // «Настройки» (SPEC 14.8г-д, часть 6д1): параметры расчёта и подписи категорий склада; пишет только владелец
+  route('GET', '/api/owner/settings', async (req) => {
+    needOwner(req);
+    return { body: { calc: calcSettings(db), categories: categoryList(db) } };
+  });
+  route('POST', '/api/owner/settings/calc', async (req) => {
     const s = needOwner(req);
     const b = await readJson(req);
-    const r = stock(() => setPurchaseParams(db, b));
-    if (r.before.cover !== r.after.cover || r.before.delivery !== r.after.delivery) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-settings', detail: `покрытие ${r.before.cover} → ${r.after.cover}, доставка ${r.before.delivery} → ${r.after.delivery}` });
+    const r = stock(() => setCalcSettings(db, b));
+    const L = { target: 'целевая доля', crit: 'красная граница', cover: 'покрытие', delivery: 'доставка' };
+    const diff = Object.keys(L).filter(k => r.before[k] !== r.after[k]).map(k => `${L[k]} ${r.before[k]} → ${r.after[k]}`).join(', ');
+    if (diff) audit(db, { now: now(), ownerId: s.ownerId, action: 'settings-save', detail: diff });
     return { body: { ok: true, ...r.after } };
+  });
+  route('POST', '/api/owner/settings/categories', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => renameCategories(db, b?.names));
+    for (const c of r.changed) audit(db, { now: now(), ownerId: s.ownerId, action: 'category-rename', target: c.key, detail: `${c.from} → ${c.to}` });
+    return { body: { ok: true, categories: categoryList(db) } };
   });
   // Отчёты (SPEC 14.8г-г, часть 6г4): только чтение; выгрузка CSV — со свежим паролем и записью в журнал
   const reportQuery = (src) => ({ tab: src.tab ?? 'margin', period: { period: src.period ?? 'week', from: src.from, to: src.to } });
