@@ -193,7 +193,7 @@ function loginScreen(note) {
 // Нижняя панель: закреплённые пункты и «Ещё» со всем остальным.
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
-  ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['game', 'moon', 'Игра']]],
+  ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['rep', 'chart2', 'Отчёты', true], ['game', 'moon', 'Игра']]],
   ['Система', [['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
@@ -217,7 +217,7 @@ async function logoutDialog() {
 const lowBadge = () => stockLow > 0 && h('span', { class: 'badge badge--danger', 'aria-label': `Критично: ${stockLow}` }, stockLow > 9 ? '9+' : String(stockLow));
 const acctBlock = () => h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.login ?? ''), h('span', { class: 't-small t-muted' }, 'Владелец'))),
   h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'));
-const navLink = ([id, ic, t], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge());
+const navLink = ([id, ic, t, dsk], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null, 'data-dsk': dsk ? '' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge());
 
 function shell(active, title, actions, body) {
   const side = h('div', { class: 'adm__side' }, h('div', { class: 'adm__sidein' },
@@ -250,7 +250,7 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, more: pageMore, safe: pageSafe, log: pageLog };
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, more: pageMore, safe: pageSafe, log: pageLog };
   const page = pages[id] ?? pageOverview;
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);

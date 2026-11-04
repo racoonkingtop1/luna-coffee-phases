@@ -45,6 +45,7 @@ import { previewInventory, applyInventory, reverseInventory, listInventories } f
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import { plan as purchasePlan, setOrdered, markOrdered, setPurchaseParams } from '../db/purchase.js';
+import { resolvePeriod, seasonFrom, report as buildReport, csv as buildCsv } from '../db/reports.js';
 import {
   SECTIONS, ITEM_KINDS, VOLUMES, shareSettings, listMenu, listSemis, createMenuItem, updateMenuItem, archiveMenuItem, copyMenuItem, addSize, setLines, setPrice,
   createModifier, updateModifier, archiveModifier, createSemi, updateSemi, archiveSemi, shiftMenu,
@@ -816,6 +817,20 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const r = stock(() => setPurchaseParams(db, b));
     if (r.before.cover !== r.after.cover || r.before.delivery !== r.after.delivery) audit(db, { now: now(), ownerId: s.ownerId, action: 'purchase-settings', detail: `покрытие ${r.before.cover} → ${r.after.cover}, доставка ${r.before.delivery} → ${r.after.delivery}` });
     return { body: { ok: true, ...r.after } };
+  });
+  // Отчёты (SPEC 14.8г-г, часть 6г4): только чтение; выгрузка CSV — со свежим паролем и записью в журнал
+  const reportQuery = (src) => ({ tab: src.tab ?? 'margin', period: { period: src.period ?? 'week', from: src.from, to: src.to } });
+  route('GET', '/api/owner/reports', async (req) => {
+    needOwner(req);
+    const q = new URL(req.url, 'http://x').searchParams, r = reportQuery(Object.fromEntries(q));
+    return { body: stock(() => { const p = resolvePeriod(db, now(), r.period); return { tab: r.tab, period: p, seasonFrom: seasonFrom(db, now()), ...buildReport(db, r.tab, p) }; }) };
+  });
+  route('POST', '/api/owner/reports/csv', async (req) => {
+    const s = needOwner(req, { fresh: true });
+    const r = reportQuery(await readJson(req));
+    const out = stock(() => { const p = resolvePeriod(db, now(), r.period); return { p, ...buildCsv(db, r.tab, p) }; });
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'report-csv', target: r.tab, detail: `${out.p.from} — ${out.p.to}, строк ${out.rows}` });
+    return { body: { name: out.name, text: out.text, rows: out.rows } };
   });
   // Напитки (SPEC 14.8г-б)
   const RECIPE_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'in-recipes': 409, 'size-exists': 409, 'has-archived': 409, cycle: 400, 'too-deep': 400, 'component-archived': 400 };

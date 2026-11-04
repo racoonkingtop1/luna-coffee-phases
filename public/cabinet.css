@@ -29,3 +29,7 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font-family: 
   .cab .adm__side, .cab .adm__tabs, .cab .adm-toast, .cab .actions, .cab .tabs, .cab .field, .cab .card:has(.fgrid), .cab .banner { display: none; }
   .cab .adm { height: auto; overflow: visible; }
 }
+
+/* Отчёты: на 760–1040 px таблица прокручивается внутри карточки, а не страница */
+.cab .rep-scroll { overflow-x: auto; }
+.cab .rep-scroll > .tbl { min-width: 600px; }
