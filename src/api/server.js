@@ -46,6 +46,7 @@ import { produce, reverseProduction, writeOffSemi, listSemiStock, listProduction
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import { plan as purchasePlan, setOrdered, markOrdered } from '../db/purchase.js';
 import { previewJson, recalcApply, recalcUndo, lastRecalc } from '../db/recalc.js';
+import { previewSales, importSales, listCashNames, saveCashName, deleteCashName } from '../db/sales-import.js';
 import { listUsers, inviteUser, reinviteUser, revokeUser, setUserDisabled, setUserRole, managerMay, mustChangeMay } from '../db/users.js';
 import { calcSettings, setCalcSettings, categoryNames, categoryList, renameCategories } from '../db/calc-settings.js';
 import { resolvePeriod, seasonFrom, report as buildReport, csv as buildCsv } from '../db/reports.js';
@@ -612,8 +613,8 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
 
   // Склад (SPEC 14.8г-а)
-  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, 'use-shift': 409, changed: 409, nothing: 409, 'not-latest': 409, 'already-undone': 409, 'in-recipes': 409, 'already-reversed': 409, 'mod-bad': 400 };
-  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.items ? { items: e.items } : {}) });
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, 'use-shift': 409, changed: 409, nothing: 409, 'not-latest': 409, 'already-undone': 409, 'in-recipes': 409, 'already-reversed': 409, 'mod-bad': 400, 'dup-file': 409, 'too-big': 413, 'too-many-rows': 413, 'too-many-days': 400 };
+  const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.items ? { items: e.items } : {}), ...(e.dups ? { dups: e.dups } : {}), ...(e.headers ? { headers: e.headers, columns: e.columns } : {}) });
   const stock = (fn) => {
     try { return fn(); } catch (e) {
       if (e instanceof HttpError) throw e;
@@ -798,6 +799,36 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
     const { why } = await readJson(req);
     const r = stock(() => reverseShift(db, { id: idOf(ctx), why }, { ownerId: s.ownerId, now: now() }));
     audit(db, { now: now(), ownerId: s.ownerId, action: 'shift-reverse', target: String(idOf(ctx)), detail: `${r.day}, смена ${r.number}${String(why ?? '').trim() ? ', ' + String(why).trim() : ''}` });
+    return { body: { ok: true } };
+  });
+  // Импорт продаж из кассы (SPEC 14.8г-ж, часть 6ж): файл приходит текстом, тело до 12 МБ только у этих двух маршрутов
+  route('POST', '/api/owner/shifts/import/preview', async (req) => {
+    needOwner(req);
+    const b = await readJson(req, 12_000_000);
+    return { body: stock(() => previewSales(db, b, now())) };
+  });
+  route('POST', '/api/owner/shifts/import', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req, 12_000_000);
+    const r = stock(() => importSales(db, b, { ownerId: s.ownerId, now: now() }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'shift-import', target: r.shifts.map(x => x.id).join(','), detail: `${String(b.file ?? '').slice(0, 80)}: смен ${r.shifts.length} (${r.shifts.map(x => x.day).join(', ')}), порций ${r.portions}${r.skipped.length ? ', пропущено названий ' + r.skipped.length : ''}${b.force ? ', повторно' : ''}` });
+    return { status: r.repeat ? 200 : 201, body: r };
+  });
+  route('GET', '/api/owner/cash-names', async (req) => {
+    needOwner(req);
+    return { body: { items: listCashNames(db) } };
+  });
+  route('POST', '/api/owner/cash-names', async (req) => {
+    const s = needOwner(req);
+    const b = await readJson(req);
+    const r = stock(() => saveCashName(db, { name: b.name, size: b.size }, now()));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'cash-name-save', target: String(r.id), detail: `${r.name}: ${r.before ?? 'новое'} → ${r.after}` });
+    return { body: { ok: true, id: r.id } };
+  });
+  route('POST', '/api/owner/cash-names/:id/delete', async (req, ctx) => {
+    const s = needOwner(req);
+    const r = stock(() => deleteCashName(db, idOf(ctx)));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'cash-name-delete', target: String(idOf(ctx)), detail: r.name });
     return { body: { ok: true } };
   });
   // Закупка (SPEC 14.8г-г, часть 6г3)

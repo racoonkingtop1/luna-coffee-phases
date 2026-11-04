@@ -104,12 +104,14 @@ const READ = [
   /^\/api\/owner\/(me|overview|players|rewards|reward-options|params|seasons|top-week|stamp-log|purchase|reports|menu)$/,
   /^\/api\/owner\/seasons\/\d+\/summary$/,
   /^\/api\/owner\/(stock|shifts)(\/.*)?$/,
+  /^\/api\/owner\/cash-names$/,
 ];
 const WRITE = [
   /^\/api\/owner\/(password|logout-all|reauth)$/,
   /^\/api\/owner\/purchase\/(ordered|mark)$/,
   /^\/api\/owner\/reports\/csv$/,
   /^\/api\/owner\/(stock|shifts|menu|semis)(\/.*)?$/,
+  /^\/api\/owner\/cash-names(\/\d+\/delete)?$/,
 ];
 /** Может ли управляющий вызвать этот маршрут. «Игра» только на чтение; «Система» закрыта, кроме своего пароля. */
 export const managerMay = (method, path) => (method === 'GET' ? READ : method === 'POST' ? WRITE : []).some(re => re.test(path));

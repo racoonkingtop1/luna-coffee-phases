@@ -16,6 +16,7 @@
 | Склад: позиции, поставщики, поставки, списания | 6а, 13.4 | `src/db/stock.js` | `public/stock.js` | `test/stock.test.js`, `test/overview-late.test.js` |
 | Инвентаризация, производство | 14.8г-б | `src/db/inventory.js`, `src/db/production.js` | `public/stock.js` | `test/inventory.test.js` |
 | Меню, размеры, техкарты, полуфабрикаты | 6б | `src/db/recipes.js` | `public/menu.js` | `test/recipes.test.js` |
+| Импорт продаж из кассы, «Названия в кассе» | 14.8г-ж | `src/db/sales-import.js`, `writeShift` в `src/db/shifts.js`, маршруты `/shifts/import`, `/cash-names` в `src/api/server.js` | `public/import.js`, «Настройки → Справочники» в `public/settings.js` | `test/sales-import.test.js` |
 | Смена вручную, снимок себестоимости | 6г2 | `recordShift`, `reverseShift`, `listShifts` в `src/db/shifts.js` | `public/shift.js` | `test/shifts.test.js` |
 | Закупка по формуле, «Заказано» | 6г3 | `src/db/purchase.js` | `public/purchase.js` | `test/purchase.test.js` |
 | Отчёты: маржа, расход, расхождения | 6г4 | `src/db/reports.js` | `public/reports.js` | `test/reports.test.js` |
@@ -23,7 +24,7 @@
 | «Настройки»: параметры расчёта, подписи категорий | 6д | `src/db/calc-settings.js` | `public/settings.js` | `test/settings.test.js` |
 | Роль «управляющий», приглашения | 6д2, 14.9 | `src/db/users.js` | `public/settings.js`, `public/menu.js` | `test/roles.test.js` |
 | Меню кабинета | 13.2а | — | `public/menu.js`, `design/admin.js` | `test/nav.test.js` |
-| Раздача страниц и шрифтов, защитные заголовки | 6, 9 | `src/api/static.js` | — | `test/static.test.js` |
+| Раздача страниц и шрифтов, защитные заголовки (в том числе `import.js`) | 6, 9 | `src/api/static.js` | — | `test/static.test.js` |
 | Офлайн-оболочка (кэш) | — | — | `public/sw.js` | — |
 | Токены, шрифты, холст | 7 | — | `design/tokens.css`, `design/system.css`, `design/admin.css`, `design/fonts`, `design/index.html` | `test/nav.test.js` (меню) |
 
@@ -32,5 +33,5 @@
 - Запуск и окружение: `src/index.js`. Создание владельца: `src/cli/create-owner.js`.
 
 ## Известные пробелы
-- Вкладка «Импорт продаж» есть на холсте и не реализована (формат выгрузки кассы неизвестен). Вкладка «Копии» отложена до выбора хостинга.
+- Вкладка «Копии» отложена до выбора хостинга. «Импорт продаж» сделан без образца файла кассы: формат не зашит, допущения о столбцах и кодировке проверит настоящий файл.
 - `public/sw.js` и `design/` тестами покрыты частично: оболочку проверял только браузер.

@@ -81,7 +81,7 @@ function settingsGeneral(d, narrow) {
     h('div', { class: 'fgrid' }, rows.map(([k, t, u, hint]) => field(`${t}, ${u}`, inputs[k], hint))), msg, h('div', { class: 'actions' }, save))), note);
 }
 
-function settingsRefs(d, narrow) {
+function settingsCategories(d, narrow) {
   const list = d.categories;
   const inputs = Object.fromEntries(list.map(x => [x.key, h('input', { class: 'input', autocomplete: 'off', maxlength: '30', 'aria-label': `Название категории «${x.name}»`, value: x.name, disabled: narrow || null })]));
   const msg = h('div', { role: 'alert' });
@@ -98,6 +98,52 @@ function settingsRefs(d, narrow) {
     list.map(x => h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Категория' }, inputs[x.key]), h('span', { 'data-l': 'Позиций', class: 'r' }, String(x.count)))));
   return h('div', { class: 'stackc' }, card('Категории склада', h('div', { class: 'stackc' }, rows, msg, !narrow && h('div', { class: 'actions' }, save))),
     h('p', { class: 't-small t-muted' }, narrow ? 'Переименовывать категории можно на компьютере.' : 'Четыре встроенные категории переименовать можно, удалить нельзя: по ним работают фильтры склада и закупки. Позиции и отчёты не меняются, меняется только подпись.'));
+}
+
+// «Справочники»: две вкладки, как на холсте. «Названия в кассе» (SPEC 14.8г-ж): как позиция меню называется в выгрузке кассы.
+function settingsRefs(d, narrow) {
+  const wrap = h('div', { class: 'stackc' });
+  const show = (i) => {
+    const box = h('div', { class: 'stackc' });
+    put(wrap, h('div', { class: 'tabs', role: 'tablist' }, ['Категории', 'Названия в кассе'].map((t, k) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === i), onclick: () => show(k) }, t))), box);
+    if (i === 0) put(box, settingsCategories(d, narrow)); else settingsCash(box, narrow);
+  };
+  show(0);
+  return wrap;
+}
+
+const CASH_ERR = { 'bad-name': 'Название кассы: от 1 до 60 знаков', 'bad-size': 'Позиция недоступна: у неё нет цены или техкарты', 'not-found': 'Названия уже нет, список обновлён' };
+async function settingsCash(box, narrow) {
+  const [cr, mr] = await Promise.all([api('GET', '/cash-names'), api('GET', '/shifts/menu')]);
+  if (cr.status !== 200 || mr.status !== 200) { put(box, h('div', { class: 'state state--error' }, icon('alert', 'ic--lg'), h('h2', { class: 't-h2' }, 'Не удалось загрузить названия'), h('p', { class: 't-small' }, 'Данные не потеряны. Повторите.'), btn('Повторить', () => route(), 'primary', 'refresh'))); return; }
+  const sizes = mr.json.items.flatMap(m => m.sizes.filter(s => s.hasRecipe).map(s => ({ id: s.id, label: shiftSize(m.name, s.volume) })));
+  const items = cr.json.items;
+  const edit = async (cur) => {
+    const name = h('input', { class: 'input', maxlength: '60', autocomplete: 'off', 'aria-label': 'Название в кассе', value: cur?.name ?? '' });
+    const sel = h('select', { class: 'input', 'aria-label': 'Позиция и размер' }, sizes.map(s => h('option', { value: String(s.id), selected: cur?.size === s.id }, s.label)));
+    const msg = h('div', { role: 'alert' });
+    const saved = await modal((c, close) => {
+      const ok = btn('Сохранить', async () => {
+        put(msg); ok.disabled = true;
+        const r = await api('POST', '/cash-names', { name: name.value, size: Number(sel.value) });
+        ok.disabled = false;
+        if (r.status === 200) close(true); else if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', CASH_ERR[r.json.error] ?? errText(r.json)));
+      }, 'primary', 'check');
+      add(c, h('h3', { class: 't-h3' }, cur ? 'Изменить название' : 'Добавить название'), field('Название в кассе', name, 'Так позиция называется в выгрузке. Регистр и лишние пробелы не важны'), field('Позиция и размер', sel), msg, h('div', { class: 'actions' }, ok, btn('Отмена', () => close(false), 'ghost')));
+    });
+    if (saved) { toast('Название сохранено'); route(); }
+  };
+  const del = async (x) => {
+    if (!(await confirmDialog({ title: `Удалить «${x.name}»?`, text: 'Прошлые смены не изменятся. При следующем импорте это название придётся сопоставить заново.', ok: 'Удалить', danger: true }))) return;
+    const r = await api('POST', `/cash-names/${x.id}/delete`, {});
+    if (r.status === 200) { toast('Название удалено'); route(); } else if (r.json.error !== 'cancelled') { toast(CASH_ERR[r.json.error] ?? errText(r.json)); if (r.json.error === 'not-found') route(); }
+  };
+  if (!items.length) { put(box, empty('book', 'Запомненных названий пока нет', 'Они появятся при импорте продаж: на шаге «Сопоставление» отметьте «Запомнить».'), !narrow && h('div', { class: 'actions' }, btn('Добавить', () => edit(null), 'primary', 'plus'))); return; }
+  put(box, card('Названия в кассе', h('div', { class: 'stackc' }, h('div', { class: 'tbl', style: '--cols:1.4fr 1.4fr 1.2fr' }, h('div', { class: 'tbl__head' }, ['Название в кассе', 'Позиция и размер', ''].map(t => h('span', {}, t))),
+    items.map(x => h('div', { class: `tbl__row ${x.ok ? '' : 'is-warn'}` }, h('span', { 'data-l': 'В кассе' }, x.name), h('span', { 'data-l': 'Позиция' }, x.ok ? x.label : h('span', { class: 'badge badge--warn' }, 'позиция недоступна')),
+      h('span', { 'data-l': '' }, !narrow && h('span', { class: 'actions' }, btn('Изменить', () => edit(x), 'ghost', null, { class: 'btn btn--ghost btn--sm' }), btn('Удалить', () => del(x), 'ghost', null, { class: 'btn btn--ghost btn--sm' })))))),
+    !narrow && h('div', { class: 'actions' }, btn('Добавить', () => edit(null), 'primary', 'plus')))),
+    h('p', { class: 't-small t-muted' }, narrow ? 'Править названия можно на компьютере.' : 'Одно название кассы — один размер меню. Изменение не трогает прошлые смены.'));
 }
 
 // ── Пользователи и роли (SPEC 14.8г-д, 6д2): только владелец; всё со свежим паролем, на телефоне только просмотр ──

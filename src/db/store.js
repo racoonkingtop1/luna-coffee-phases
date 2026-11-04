@@ -29,6 +29,7 @@ export function openDb(path = ':memory:') {
     ['rewards', 'code', 'TEXT'], ['rewards', 'text', 'TEXT'], ['rewards', 'expires_at', 'INTEGER'],
     ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
     ['menu_items', 'kind', "TEXT NOT NULL DEFAULT 'drink'"], ['stock_moves', 'reward_usage_id', 'INTEGER'], ['stock_moves', 'production_id', 'INTEGER'], ['stock_moves', 'shift_id', 'INTEGER'], ['semi_moves', 'shift_id', 'INTEGER'], ['stock_items', 'ordered_milli', 'INTEGER NOT NULL DEFAULT 0'], ['stock_items', 'min_order', 'INTEGER NOT NULL DEFAULT 1'],
+    ['shifts', 'source', "TEXT NOT NULL DEFAULT 'manual'"], ['shifts', 'file_hash', 'TEXT'],
     ['owners', 'role', "TEXT NOT NULL DEFAULT 'owner'"], ['owners', 'name', 'TEXT'], ['owners', 'must_change', 'INTEGER NOT NULL DEFAULT 0'], ['owners', 'invite_until', 'INTEGER'], ['owners', 'disabled_at', 'INTEGER'], ['owners', 'last_login', 'INTEGER'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);

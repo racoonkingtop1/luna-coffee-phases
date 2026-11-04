@@ -46,17 +46,25 @@ function parseLines(db, raw) {
  * Запись смены. b: { date, comment, revenue (₽ | null), lines: [{ size, qty, mods: [{ id, count }] }], key }.
  * Возвращает { id, number, day, portions, list, fact, cost (₽ | null), missing, negative, repeat? }.
  */
-export function recordShift(db, b, { ownerId = null, now }) {
+export function recordShift(db, b, ctx) {
+  return transaction(db, () => writeShift(db, { ...b, source: 'manual', fileHash: null }, ctx));
+}
+
+/**
+ * Запись смены внутри уже открытой транзакции (так несколько смен импорта пишутся разом, SPEC 14.8г-ж).
+ * Дополнительно b.source ('manual' | 'import') и b.fileHash; из запроса клиента они не берутся.
+ */
+export function writeShift(db, b, { ownerId = null, now }) {
   checkKey(b.key);
   const t = today(db, now), day = b.date ?? t;
   if (!isDay(day) || dayNum(day) > dayNum(t)) throw err('future-date');
   const comment = text(b.comment, LIMITS.comment, 'bad-comment') || null;
   const fact = revenueKop(b.revenue);
-  return transaction(db, () => {
+  {
     if (b.key) { const prev = db.prepare('SELECT * FROM shifts WHERE key = ?').get(b.key); if (prev) return { ...brief(db, prev), repeat: true }; }
     const lines = parseLines(db, b.lines);
     const number = Number(db.prepare('SELECT COALESCE(MAX(number), 0) AS n FROM shifts WHERE day = ?').get(day).n) + 1;
-    const sid = Number(db.prepare('INSERT INTO shifts (day, number, comment, fact_kop, owner_id, at, key) VALUES (?, ?, ?, ?, ?, ?, ?)').run(day, number, comment, fact, ownerId, now, b.key ?? null).lastInsertRowid);
+    const sid = Number(db.prepare('INSERT INTO shifts (day, number, comment, fact_kop, owner_id, at, key, source, file_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(day, number, comment, fact, ownerId, now, b.key ?? null, b.source ?? 'manual', b.fileHash ?? null).lastInsertRowid);
     let list = 0, portions = 0;
     const touched = new Set(), semiTouched = new Set(), missingAll = new Set();
     for (const l of lines) {
@@ -87,10 +95,11 @@ export function recordShift(db, b, { ownerId = null, now }) {
     const negative = [...[...touched].filter(i => balance(db, i) < 0).map(i => db.prepare('SELECT name FROM stock_items WHERE id = ?').get(i).name),
       ...[...semiTouched].filter(i => semiBalance(db, i) < 0).map(i => db.prepare('SELECT name FROM semis WHERE id = ?').get(i).name)];
     return { ...brief(db, db.prepare('SELECT * FROM shifts WHERE id = ?').get(sid)), portions, missing: [...missingAll], negative };
-  });
+  }
 }
 
 /** Итоги смены для ответа и журнала. */
+export { brief as shiftBrief };
 function brief(db, s) {
   const L = db.prepare('SELECT portions, cost_kop FROM shift_lines WHERE shift_id = ?').all(s.id);
   const missing = L.some(l => l.cost_kop == null);
@@ -134,7 +143,7 @@ export function listShifts(db, { from, to }, now) {
     return {
       id: Number(s.id), day: s.day, number: Number(s.number), comment: s.comment, list: Number(s.list_kop) / 100, fact: s.fact_kop == null ? null : Number(s.fact_kop) / 100,
       portions: L.reduce((a, l) => a + l.portions, 0), lines: L, cost, share: cost !== null && rev > 0 ? Math.round(cost / rev * 1000) / 10 : null,
-      missing: [...new Set(L.flatMap(l => l.missing))], reversed: !!s.reversed, at: Number(s.at), login: s.login ?? null,
+      missing: [...new Set(L.flatMap(l => l.missing))], reversed: !!s.reversed, at: Number(s.at), login: s.login ?? null, source: s.source ?? 'manual',
     };
   });
 }

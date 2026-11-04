@@ -1,8 +1,8 @@
 // Кабинет: «Смена» (SPEC 14.8г-г, часть 6г2). Скрипт грузится после cabinet.js и stock.js и пользуется их кирпичиками (h, btn, card, modal, api, toast, fmtRub, newKey…).
 'use strict';
 
-// Вкладки «Смены» в порядке холста (вкладки «Импорт продаж» в приложении нет, пока нет образца файла кассы)
-const SHIFT_TABS = [['now', 'Смена'], ['log', 'Журнал смен']];
+// Вкладки «Смены» в порядке холста; «Импорт продаж» живёт в import.js (SPEC 14.8г-ж)
+const SHIFT_TABS = [['now', 'Смена'], ['log', 'Журнал смен'], ['imp', 'Импорт продаж']];
 const SHIFT_DRAFT = 'luna.shift.draft';
 const SHIFT_MAX = 999;
 
@@ -25,7 +25,7 @@ async function pageShift(body, sub = 'now', alive) {
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, SHIFT_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('shift', id) }, t)));
   const panel = h('div', { class: 'stackc' });
   put(body, tabs, panel);
-  await (tab === 'log' ? tabShiftLog : tabShiftNow)(panel, alive);
+  await (tab === 'log' ? tabShiftLog : tab === 'imp' ? tabShiftImport : tabShiftNow)(panel, alive);
   return { title: 'Смена' };
 }
 
@@ -185,7 +185,7 @@ async function tabShiftLog(panel) {
           s.lines.map(l => h('span', {}, `${shiftSize(l.name, l.volume)}: ${l.portions} × ${fmtRub.format(l.price)}`, l.mods.map(m => ` · ${m.name} ${m.count}`).join(''), l.cost === null ? ` · не хватает цен: ${l.missing.join(', ')}` : ` · себестоимость ${fmtRub.format(l.cost)}`)),
           s.login && h('span', { class: 't-muted' }, `${dt(s.at)} · ${s.login}`));
         const row = h('div', { class: `tbl__row is-click ${s.reversed ? 'is-off' : ''}`, role: 'button', tabindex: '0', 'aria-expanded': 'false', onclick: (e) => { if (e.target.closest('button')) return; det.hidden = !det.hidden; row.setAttribute('aria-expanded', String(!det.hidden)); }, onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === row) { e.preventDefault(); row.click(); } } },
-          h('span', { 'data-l': 'День' }, dayText(s.day)), h('span', { 'data-l': 'Смена' }, `Смена ${s.number}`, s.number > 1 && h('span', { class: 'muted' }, 'дополнение')),
+          h('span', { 'data-l': 'День' }, dayText(s.day)), h('span', { 'data-l': 'Смена' }, `Смена ${s.number}`, s.number > 1 && h('span', { class: 'muted' }, 'дополнение'), s.source === 'import' && h('span', { class: 'muted' }, 'импорт')),
           h('span', { 'data-l': 'Строк' }, String(s.lines.length)), h('span', { 'data-l': 'Порций' }, String(s.portions)),
           h('span', { 'data-l': 'Выручка' }, fmtRub.format(s.fact ?? s.list), s.fact !== null && s.fact !== s.list && h('span', { class: 'muted' }, `прейскурант ${fmtRub.format(s.list)}`)),
           h('span', { 'data-l': 'Себестоимость' }, s.cost === null ? h('span', { class: 'muted' }, `не хватает цен: ${s.missing.join(', ')}`) : fmtRub.format(s.cost)),

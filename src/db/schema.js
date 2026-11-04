@@ -445,6 +445,14 @@ CREATE TABLE IF NOT EXISTS shifts (
   key         TEXT UNIQUE
 );
 CREATE INDEX IF NOT EXISTS shifts_day ON shifts(day, id);
+-- «Названия в кассе» (SPEC 14.8г-ж, 6ж): как называется позиция меню в выгрузке кассы (название без регистра и лишних пробелов → размер меню).
+CREATE TABLE IF NOT EXISTS pos_names (
+  id        INTEGER PRIMARY KEY,
+  name_key  TEXT NOT NULL UNIQUE,
+  name      TEXT NOT NULL,
+  size_id   INTEGER NOT NULL REFERENCES menu_sizes(id),
+  at        INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS shift_lines (
   id          INTEGER PRIMARY KEY,
   shift_id    INTEGER NOT NULL REFERENCES shifts(id),
