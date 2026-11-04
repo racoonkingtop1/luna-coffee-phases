@@ -464,4 +464,26 @@ CREATE TABLE IF NOT EXISTS shift_line_mods (
   count       INTEGER NOT NULL,
   plus_kop    INTEGER NOT NULL DEFAULT 0
 );
+
+-- «Пересчитать период» (SPEC 14.8г-е): строки смен без себестоимости получили её по нынешним ценам; прежнее хранится для отмены.
+CREATE TABLE IF NOT EXISTS cost_recalcs (
+  id          INTEGER PRIMARY KEY,
+  at          INTEGER NOT NULL,
+  owner_id    INTEGER,
+  from_day    TEXT NOT NULL,
+  to_day      TEXT NOT NULL,
+  lines       INTEGER NOT NULL,
+  shifts      INTEGER NOT NULL,
+  before_kop  INTEGER NOT NULL,                         -- маржа периода до пересчёта
+  after_kop   INTEGER NOT NULL,                         -- и после
+  undone      INTEGER NOT NULL DEFAULT 0,
+  key         TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS cost_recalc_lines (
+  recalc_id   INTEGER NOT NULL REFERENCES cost_recalcs(id),
+  line_id     INTEGER NOT NULL,
+  old_missing TEXT,                                     -- список «не хватало цен» до пересчёта
+  new_cost    INTEGER NOT NULL,
+  PRIMARY KEY (recalc_id, line_id)
+);
 `;

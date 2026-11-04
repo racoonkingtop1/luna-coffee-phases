@@ -2,12 +2,14 @@
 // Отчёты только читают данные; на телефоне (уже 760 px) их нет.
 'use strict';
 
-Object.assign(ACTIONS, { 'report-csv': 'Выгружен отчёт' });
+Object.assign(ACTIONS, { 'report-csv': 'Выгружен отчёт', 'cost-recalc': 'Пересчитан период', 'cost-recalc-undo': 'Пересчёт отменён' });
 const REP_TABS = [['margin', 'Маржа'], ['usage', 'Расход'], ['inv', 'Расхождения']];
 const REP_PERIODS = [['week', 'Неделя'], ['month', 'Месяц'], ['season', 'Сезон'], ['custom', 'Период…']];
 const REP_ERR = {
   'bad-period': 'Выберите даты по порядку: «С» не позже «По», «По» не позже сегодняшнего дня, не больше 366 дней', 'no-season': 'Сейчас нет текущего сезона', 'no-data': 'Во вкладке нет данных, выгружать нечего',
-  'bad-tab': 'Такой вкладки нет',
+  'bad-tab': 'Такой вкладки нет', 'nothing': 'Пересчитывать нечего: во всех строках периода себестоимость есть или цен всё ещё нет',
+  'changed': 'Данные изменились, расчёт обновлён. Проверьте и нажмите ещё раз', 'not-latest': 'Отменить нельзя: строки изменились позже', 'already-undone': 'Этот пересчёт уже отменён',
+  'owner-only': 'Пересчёт доступен только владельцу',
 };
 const repErr = (j) => (j?.error === 'offline' ? 'Нет связи. Данные не потеряны, повторите' : REP_ERR[j?.error] ?? errText(j));
 const repPeriod = { kind: 'week', from: '', to: '' };
@@ -43,6 +45,8 @@ function repMargin(d, p) {
   const t = d.total, L = d.loyalty;
   return [
     d.noCostLines > 0 && banner('warning', 'alert', `Не хватает цен в ${d.noCostLines} ${repPlural(d.noCostLines, 'строке', 'строках')} смен (${d.missing.join(', ')}). Маржа по ним не посчитана.`),
+    d.noCostLines > 0 && !isMgr() && h('div', { class: 'actions' }, btn('Пересчитать период', () => repRecalcDialog(), 'secondary', 'refresh')),
+    d.lastRecalc && !isMgr() && h('div', { class: 'sp-between' }, h('span', { class: 't-small t-muted' }, `Последний пересчёт ${dt(d.lastRecalc.at)}: ${d.lastRecalc.lines} ${repPlural(d.lastRecalc.lines, 'строка', 'строки', 'строк')}, маржа ${repSigned((d.lastRecalc.afterKop - d.lastRecalc.beforeKop) / 100)}.`), btn('Отменить пересчёт', () => repRecalcUndo(d.lastRecalc.id), 'ghost')),
     repTable('1.6fr .7fr 1fr 1fr 1fr .8fr', ['Позиция', 'Порций', 'Выручка', 'Себестоимость', 'Маржа', 'Доля себест.'],
       d.rows.map(r => [h('span', {}, r.name, r.partial && h('span', { class: 'muted' }, 'часть строк без цен')), String(r.portions), repMoney(r.revenue), repMoney(r.cost), repMoney(r.margin), repPct(r.share)]),
       [`Итого${d.noCostLines ? ' (без строк без цен)' : ''}`, repMoney(t.margin)], [1, 2, 3, 4, 5]),
@@ -177,4 +181,63 @@ async function repCsvDialog(tab, p) {
       passField, msg, h('div', { class: 'actions' }, run, btn('Отмена', () => close(false), 'ghost')));
     sync();
   });
+}
+
+// ── Пересчёт периода (SPEC 14.8г-е) ──
+// Сначала расчёт до записи, потом запись со свежим паролем; прежнее хранится, пересчёт можно отменить.
+async function repRecalcUndo(id) {
+  if (!(await confirmDialog({ title: 'Отменить пересчёт?', text: 'Пересчитанные строки снова останутся без себестоимости, маржа по ним не посчитана. Запись попадёт в журнал.', ok: 'Отменить пересчёт' }))) return;
+  const r = await api('POST', `/reports/recalc/${id}/undo`, {});
+  if (r.status === 200) { toast('Пересчёт отменён'); route(); } else if (r.json.error !== 'cancelled') { toast(repErr(r.json)); if (r.json.error === 'not-latest' || r.json.error === 'already-undone') route(); }
+}
+async function repRecalcDialog() {
+  const pv = await api('POST', '/reports/recalc/preview', repBody('margin'));
+  if (pv.status !== 200) { if (pv.json.error !== 'cancelled') toast(repErr(pv.json)); return; }
+  const d = pv.json;
+  if (!d.lines) {
+    await modal((c, close) => add(c, h('h3', { class: 't-h3' }, icon('check', 'ic--sm'), ' Пересчитывать нечего'),
+      h('p', { class: 't-small t-muted' }, d.stillMissing.length ? `Цены у позиций ещё нет: ${d.stillMissing.join(', ')}. Добавьте поставку с ценой и повторите.` : `За ${repRange(d.period)} во всех строках смен себестоимость уже есть. Цены и техкарты прошлое не меняют.`),
+      h('div', { class: 'actions' }, btn('Понятно', () => close(true), 'primary'))));
+    return;
+  }
+  const me_ = await raw('GET', '/me');
+  let needPass = me_.status === 200 ? !me_.json.fresh : true;
+  const key = crypto.randomUUID();
+  const msg = h('div', { role: 'alert' }), pass = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', 'aria-label': 'Пароль' });
+  const passField = h('div', {}, field('Пароль', pass, 'Нужен, если последний ввод был больше 5 минут назад'));
+  passField.hidden = !needPass;
+  const done = await modal((c, close) => {
+    const run = btn('Пересчитать', async () => {
+      put(msg); run.disabled = true;
+      if (needPass && !passField.hidden) {
+        const a = await raw('POST', '/reauth', { password: pass.value });
+        if (a.status !== 200) {
+          put(msg, banner('error', 'alert', a.json.error === 'locked' ? `Слишком много попыток. Через ${mmss(a.json.waitMs)}` : a.json.error === 'bad-credentials' ? `Пароль не подошёл. Осталось попыток: ${a.json.left}` : repErr(a.json)));
+          pass.value = ''; sync(); pass.focus(); return;
+        }
+      }
+      const r = await raw('POST', '/reports/recalc', { ...repBody('margin'), key, expect: { lines: d.lines, afterKop: d.afterKop } });
+      if (r.status === 200) { close(r.json); return; }
+      if (r.status === 401) { close(null); onExpired(); return; }
+      if (r.status === 403 && r.json.error === 'reauth') { needPass = true; passField.hidden = false; put(msg, banner('info', 'info', 'Прошло больше 5 минут: введите пароль, пересчёт продолжится')); pass.value = ''; sync(); pass.focus(); return; }
+      if (r.json.error === 'changed') { close('again'); return; }
+      put(msg, banner('error', 'alert', r.json.error === 'offline' ? 'Не удалось пересчитать. Данные не потеряны, повторите' : repErr(r.json)));
+      sync();
+    }, 'primary', 'refresh');
+    const sync = () => { run.disabled = needPass && !passField.hidden && !pass.value; };
+    pass.addEventListener('input', sync);
+    pass.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !run.disabled) run.click(); });
+    const row = (l, v) => h('div', {}, h('span', {}, l), h('b', {}, v));
+    add(c, h('h3', { class: 't-h3' }, icon('refresh', 'ic--sm'), ' Пересчитать период'),
+      h('p', { class: 't-small t-muted' }, `${repRange(d.period)}. Пересчитаются только строки без себестоимости по нынешним ценам. Строки, у которых она уже была, не меняются.`),
+      h('div', { class: 'calc' }, row('Строк без себестоимости', `${d.noCostLines} ${repPlural(d.noCostLines, 'строка', 'строки', 'строк')}`), row('Получат цену', `${d.lines} в ${d.shifts} ${repPlural(d.shifts, 'смене', 'сменах')}`),
+        row('Останутся без цены', d.stuckLines ? `${d.stuckLines}: ${d.stillMissing.join(', ')}` : '0'), row('Маржа за период', `${repMoney(d.beforeKop / 100)} → ${repMoney(d.afterKop / 100)}`)),
+      banner('info', 'info', 'Остатки и расход склада не меняются: во вкладке «Расход» эти строки останутся без стоимости'),
+      passField, msg, h('div', { class: 'actions' }, run, btn('Отмена', () => close(null), 'ghost')));
+    sync();
+  });
+  if (done === 'again') { toast(repErr({ error: 'changed' })); return repRecalcDialog(); }
+  if (!done) return;
+  await route();
+  toast(`Пересчитано: ${done.lines} ${repPlural(done.lines, 'строка', 'строки', 'строк')} в ${done.shifts} ${repPlural(done.shifts, 'смене', 'сменах')}, маржа ${repSigned((done.afterKop - done.beforeKop) / 100)}`, { label: 'Отменить', run: () => repRecalcUndo(done.id) });
 }

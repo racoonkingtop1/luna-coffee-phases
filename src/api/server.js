@@ -45,6 +45,7 @@ import { previewInventory, applyInventory, reverseInventory, listInventories } f
 import { produce, reverseProduction, writeOffSemi, listSemiStock, listProductions } from '../db/production.js';
 import { recordShift, reverseShift, listShifts, shiftDay } from '../db/shifts.js';
 import { plan as purchasePlan, setOrdered, markOrdered } from '../db/purchase.js';
+import { previewJson, recalcApply, recalcUndo, lastRecalc } from '../db/recalc.js';
 import { listUsers, inviteUser, reinviteUser, revokeUser, setUserDisabled, setUserRole, managerMay, mustChangeMay } from '../db/users.js';
 import { calcSettings, setCalcSettings, categoryNames, categoryList, renameCategories } from '../db/calc-settings.js';
 import { resolvePeriod, seasonFrom, report as buildReport, csv as buildCsv } from '../db/reports.js';
@@ -611,7 +612,7 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   });
 
   // Склад (SPEC 14.8г-а)
-  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, 'use-shift': 409, changed: 409, 'in-recipes': 409, 'already-reversed': 409, 'mod-bad': 400 };
+  const STOCK_STATUS = { 'not-found': 404, 'name-taken': 409, 'version-conflict': 409, 'not-empty': 409, 'has-moves': 409, 'unit-locked': 409, 'not-reversible': 409, 'use-delivery': 409, 'use-inventory': 409, 'use-production': 409, 'use-shift': 409, changed: 409, nothing: 409, 'not-latest': 409, 'already-undone': 409, 'in-recipes': 409, 'already-reversed': 409, 'mod-bad': 400 };
   const extras = (e) => ({ ...(e.current ? { current: e.current } : {}), ...(e.used ? { used: e.used } : {}), ...(e.preview ? { preview: e.preview } : {}), ...(e.items ? { items: e.items } : {}) });
   const stock = (fn) => {
     try { return fn(); } catch (e) {
@@ -879,7 +880,26 @@ export function createApi({ db, now = Date.now, verifyTag = null, requestLimit =
   route('GET', '/api/owner/reports', async (req) => {
     needOwner(req);
     const q = new URL(req.url, 'http://x').searchParams, r = reportQuery(Object.fromEntries(q));
-    return { body: stock(() => { const p = resolvePeriod(db, now(), r.period); return { tab: r.tab, period: p, seasonFrom: seasonFrom(db, now()), ...buildReport(db, r.tab, p) }; }) };
+    return { body: stock(() => { const p = resolvePeriod(db, now(), r.period); return { tab: r.tab, period: p, seasonFrom: seasonFrom(db, now()), ...buildReport(db, r.tab, p), ...(r.tab === 'margin' ? { lastRecalc: lastRecalc(db) } : {}) }; }) };
+  });
+  // Пересчёт периода (SPEC 14.8г-е): расчёт до записи, запись со свежим паролем, отмена; только владелец (в белом списке управляющего маршрутов нет)
+  route('POST', '/api/owner/reports/recalc/preview', async (req) => {
+    needOwner(req);
+    const b = await readJson(req);
+    return { body: stock(() => previewJson(db, now(), reportQuery(b).period)) };
+  });
+  route('POST', '/api/owner/reports/recalc', async (req) => {
+    const s = needOwner(req, { fresh: true });
+    const b = await readJson(req);
+    const r = stock(() => recalcApply(db, now(), { ...reportQuery(b).period, key: b.key, expect: b.expect }, { ownerId: s.ownerId }));
+    if (!r.repeat) audit(db, { now: now(), ownerId: s.ownerId, action: 'cost-recalc', target: `${r.period.from} — ${r.period.to}`, detail: `${r.lines} строк, маржа ${(r.beforeKop / 100).toFixed(2)} → ${(r.afterKop / 100).toFixed(2)} ₽` });
+    return { body: r };
+  });
+  route('POST', '/api/owner/reports/recalc/:id/undo', async (req, ctx) => {
+    const s = needOwner(req, { fresh: true });
+    const r = stock(() => recalcUndo(db, now(), { id: idOf(ctx) }));
+    audit(db, { now: now(), ownerId: s.ownerId, action: 'cost-recalc-undo', target: `${r.from} — ${r.to}`, detail: `${r.lines} строк вернулись без себестоимости` });
+    return { body: { ok: true, ...r } };
   });
   route('POST', '/api/owner/reports/csv', async (req) => {
     const s = needOwner(req, { fresh: true });

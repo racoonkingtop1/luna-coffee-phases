@@ -11,7 +11,7 @@ export const BATCH_MAX = 10;   // партия не больше 10 выходо
 
 export const semiBalance = (db, id) => Number(db.prepare('SELECT COALESCE(SUM(qty_milli), 0) AS q FROM semi_moves WHERE semi_id = ?').get(id).q);
 /** Цена единицы по последней неотменённой партии; 0 — цены нет. */
-const semiUnit = (db, id) => Number(db.prepare("SELECT unit_micro FROM semi_moves WHERE semi_id = ? AND kind = 'produce' AND reversed_by IS NULL AND unit_micro > 0 ORDER BY id DESC LIMIT 1").get(id)?.unit_micro ?? 0);
+export const semiUnit = (db, id) => Number(db.prepare("SELECT unit_micro FROM semi_moves WHERE semi_id = ? AND kind = 'produce' AND reversed_by IS NULL AND unit_micro > 0 ORDER BY id DESC LIMIT 1").get(id)?.unit_micro ?? 0);
 const itemName = (db, id) => db.prepare('SELECT name FROM stock_items WHERE id = ?').get(id).name;
 
 export const insertSemi = (db, m) => Number(db.prepare(`INSERT INTO semi_moves (semi_id, kind, day, qty_milli, unit_micro, cost_kop, production_id, reward_usage_id, reason, comment, reverses_id, owner_id, at, key)
