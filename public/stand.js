@@ -88,7 +88,7 @@ const fmtDate = (ms) => new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric
 const minutesAgo = (ms) => { const m = Math.floor(ms / 60_000); return m < 1 ? 'только что' : `${m} мин назад`; };
 
 // ── Привязка устройства ──
-function unbound(text = 'Это устройство не подключено. Попроси у владельца код привязки.') {
+function unbound(text = 'Попроси у владельца код привязки и введи его здесь.') {
   centered('Привязка', 'error', 'Это устройство не подключено', text, btn('Ввести код привязки', () => bind()));
 }
 

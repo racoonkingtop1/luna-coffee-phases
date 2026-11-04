@@ -131,7 +131,7 @@
 @container (min-width: 900px) { .split2 { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } .split2--even { grid-template-columns: 1fr 1fr; } }
 .cardh { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
 .cardh h3 { font: 700 var(--fs-16)/1.2 var(--font-body); }
-.stackc { display: grid; gap: var(--sp-3); }
+.stackc { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } /* minmax(0,…): вложенные вкладки-фильтры не растягивают колонку шире экрана */
 
 /* Таблица → карточки на узком экране */
 .tbl { display: grid; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: clip; }
@@ -147,10 +147,12 @@
 .tbl__foot { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border-strong); background: var(--surface-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 @container (max-width: 759px) {
   .tbl__head { display: none; }
-  .tbl__row { grid-template-columns: 1fr 1fr; row-gap: var(--sp-2); padding: var(--sp-4); }
-  .tbl__row > span:first-child { grid-column: 1 / -1; font-weight: 700; font-size: var(--fs-16); }
-  .tbl__row > span:not(:first-child)::before { content: attr(data-l); display: block; font-size: var(--fs-12); color: var(--text-faint); font-weight: 600; }
-  .tbl__row > span.act { grid-column: 1 / -1; }
+  /* Плотная карточка: подпись и значение в одной строке, две колонки; кнопка строки рядом с заголовком */
+  .tbl__row { grid-template-columns: 1fr 1fr; gap: var(--sp-1) var(--sp-3); align-items: baseline; padding: var(--sp-3) var(--sp-4); min-height: 0; }
+  .tbl__row > span:first-child { grid-column: 1 / -1; padding-bottom: var(--sp-1); font-weight: 700; font-size: var(--fs-16); }
+  .tbl__row:has(> :is(.act, .btn)) > span:first-child { grid-row: 1; padding-inline-end: calc(var(--sp-10) + var(--sp-4)); } /* место под кнопку строки, она лежит справа на той же строке */
+  .tbl__row > :is(.act, .btn) { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; }
+  .tbl__row > span:not(:first-child)::before { content: attr(data-l); display: inline; margin-right: var(--sp-2); font-size: var(--fs-12); color: var(--text-faint); font-weight: 600; }
   .tbl__row > span.act::before { display: none; }
   .tbl .r { text-align: left; }
 }

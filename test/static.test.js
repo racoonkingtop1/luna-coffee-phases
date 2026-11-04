@@ -57,3 +57,19 @@ test('чужие файлы и выход из папки не раздаютс�
   for (const p of ['/package.json', '/src/index.js', '/ds/../package.json', '/%2e%2e/package.json', '/design/index.html']) assert.equal((await get(p)).status, 404, p);
   assert.notEqual((await get('/', { method: 'POST' })).status, 200);
 });
+
+test('«Стойка» без привязки: текст под заголовком не повторяет заголовок', async () => {
+  const js = await (await get('/stand.js')).text();
+  assert.match(js, /function unbound\(text = 'Попроси у владельца код привязки и введи его здесь\.'\)/);
+  assert.match(js, /'Это устройство не подключено', text,/);
+});
+
+test('таблицы кабинета на телефоне: плотная карточка, колонка списка не шире экрана', async () => {
+  const css = await (await get('/ds/admin.css')).text();
+  assert.match(css, /\.stackc \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  const m = css.match(/@container \(max-width: 759px\) \{([\s\S]*?)\n\}/);
+  assert.ok(m, 'блок узких таблиц есть');
+  assert.match(m[1], /\.tbl__head \{ display: none; \}/);
+  assert.match(m[1], /content: attr\(data-l\); display: inline;/);
+  assert.match(m[1], /\.tbl__row > :is\(\.act, \.btn\) \{ grid-column: 2; grid-row: 1;/);
+});
