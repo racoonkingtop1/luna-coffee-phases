@@ -8,18 +8,29 @@
 <link rel="stylesheet" href="/ds/tokens.css">
 <link rel="stylesheet" href="/phone.css">
 <script src="/phone.js" defer></script>
+<script src="/phone-dev.js" defer></script>
 </head>
 <body>
 <main class="stage">
-  <div class="device" id="device" role="group" aria-label="Рамка iPhone 16, 393 на 852">
-    <span class="btn btn-action"></span><span class="btn btn-up"></span><span class="btn btn-down"></span><span class="btn btn-power"></span>
-    <div class="screen">
-      <iframe id="app" title="Луна Кофе" src="/" width="393" height="852"></iframe>
-      <span class="island" aria-hidden="true"></span>
-      <span class="home" aria-hidden="true"></span>
+  <aside class="dev dev--left" aria-label="Переход на экран">
+    <h2 class="dev__t">Экраны</h2>
+    <div id="dev-left"></div>
+  </aside>
+  <div class="center">
+    <div class="device" id="device" role="group" aria-label="Рамка iPhone 16, 393 на 852">
+      <span class="btn btn-action"></span><span class="btn btn-up"></span><span class="btn btn-down"></span><span class="btn btn-power"></span>
+      <div class="screen">
+        <iframe id="app" title="Луна Кофе" src="/?frame=1" width="393" height="852"></iframe>
+        <span class="island" aria-hidden="true"></span>
+        <span class="home" aria-hidden="true"></span>
+      </div>
     </div>
+    <p class="hint">Просмотр только на localhost · 393 × 852 · <a href="/stand">Стойка</a> · <a href="/cabinet">Кабинет</a> · <button class="dev-toggle" id="dev-toggle" type="button" aria-pressed="true">Панели</button></p>
   </div>
-  <p class="hint">Просмотр только на localhost · 393 × 852 · <a href="/stand">Стойка</a> · <a href="/cabinet">Кабинет</a></p>
+  <aside class="dev dev--right" aria-label="Состояния">
+    <h2 class="dev__t">Состояния</h2>
+    <div id="dev-right"></div>
+  </aside>
 </main>
 </body>
 </html>

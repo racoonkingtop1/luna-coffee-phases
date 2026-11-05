@@ -17,7 +17,7 @@ export function createStatic(root) {
   const files = {
     '/': ['public/index.html', 'text/html; charset=utf-8'],
     '/t': ['public/index.html', 'text/html; charset=utf-8'],
-    '/phone': ['public/phone.html', 'text/html; charset=utf-8'], '/phone.css': ['public/phone.css'], '/phone.js': ['public/phone.js'],
+    '/phone': ['public/phone.html', 'text/html; charset=utf-8'], '/phone.css': ['public/phone.css'], '/phone.js': ['public/phone.js'], '/phone-dev.js': ['public/phone-dev.js'],
     '/stand': ['public/stand.html', 'text/html; charset=utf-8'],
     '/stand.js': ['public/stand.js'], '/stand.css': ['public/stand.css'],
     '/cabinet': ['public/cabinet.html', 'text/html; charset=utf-8'],
@@ -35,14 +35,15 @@ export function createStatic(root) {
     // Только для локальной разработки: браузер, открывший «/» на localhost, попадает в рамку iPhone 16 (/phone).
     // Запросы без заголовков Sec-Fetch (тесты, curl, метка) и любые не локальные адреса идут как обычно.
     const local = isLocalHost(req.headers.host);
-    if (local && path === '/' && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME) {
+    const inFrame = new URL(req.url, 'http://x').searchParams.get('frame') === '1'; // метка от самой рамки: заголовок Sec-Fetch не везде доходит (service worker)
+    if (local && path === '/' && !inFrame && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME) {
       res.writeHead(302, { location: '/phone', 'cache-control': 'no-store' }); res.end(); return true;
     }
     let body, type;
     if (path === '/ds/icons.svg') { body = cache.get(path) ?? sprite(); type = TYPES.svg; }
     else if (files[path]) { const [f, t] = files[path]; body = read(...f.split('/')); type = t ?? typeOf(f); }
     else return false;
-    const framed = local && (path === '/' || path === '/phone') && req.headers['sec-fetch-dest'] === 'iframe';
+    const framed = local && (path === '/' || path === '/phone') && (inFrame || req.headers['sec-fetch-dest'] === 'iframe');
     res.writeHead(200, {
       'content-type': type, 'content-length': body.length,
       'cache-control': path.startsWith('/ds/fonts/') ? 'public, max-age=86400' : 'no-cache',

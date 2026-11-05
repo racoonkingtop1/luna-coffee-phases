@@ -41,17 +41,94 @@ const moon = (p, size = 120) => {
 };
 const loader = () => { const d = h('div'); d.innerHTML = window.Luna ? window.Luna.loaderSVG(72) : ''; return d; };
 let timers = [];
-function render(cls, nodes) { timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
+let routed = true; // на экране сейчас экран с адресом (а не сообщение «Время вышло», «Не получилось» и т. п.)
+function render(cls, nodes) { routed = true; timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
 function show(...nodes) { render('col center', nodes); }
-// Нижняя панель: Луна, Рейтинг, Созвездия, Награда, Профиль.
-const TABS = [['home', 'i-moon', 'Луна', () => home()], ['rating', 'i-trophy', 'Рейтинг', () => rating()], ['teams', 'i-const', 'Созвездия', () => teams()], ['reward', 'i-gift', 'Награда', () => rewardTab()], ['profile', 'i-user', 'Профиль', () => profile()]];
+// Нижняя панель: Луна, Рейтинг, Созвездия, Награда, Профиль (id, значок, подпись, адрес).
+const TABS = [['home', 'i-moon', 'Луна', '/home'], ['rating', 'i-trophy', 'Рейтинг', '/rating'], ['teams', 'i-const', 'Созвездия', '/teams'], ['reward', 'i-gift', 'Награда', '/reward'], ['profile', 'i-user', 'Профиль', '/profile']];
 let rewardsWaiting = 0; // сколько наград ждёт: значок на вкладке «Награда»
 const tabs = h('nav', { class: 'tabbar tabbar--app', 'aria-label': 'Разделы игры', hidden: true });
 document.body.append(tabs);
+
+// ── Маршруты ──
+// У каждого экрана есть адрес после «#». Кнопки переходят только через nav(адрес): так «Назад» браузера, перезагрузка и журнал переходов (панели рамки)
+// работают одинаково. kind: tab — вкладка нижней панели и gate — обязательный шаг (заменяют запись истории); page — обычный экран (новая запись).
+// auth — нужен профиль; guest — только без профиля; keep — после перезагрузки страницы открывается тот же экран. Карта «кнопка → адрес»: docs/ROUTES.md.
+const ROUTES = [
+  { path: '/welcome', kind: 'gate', guest: true, group: 'Вход', title: 'Приветствие', open: () => welcome() },
+  { path: '/nick', kind: 'page', guest: true, group: 'Вход', title: 'Ник и созвездие', open: () => nick() },
+  { path: '/recover', kind: 'page', guest: true, group: 'Вход', title: 'Вход по коду', open: () => recover() },
+  { path: '/rules', kind: 'page', group: 'Вход', title: 'Правила (после создания профиля)', open: () => rules() },
+  { path: '/code', kind: 'gate', auth: true, group: 'Вход', title: 'Код восстановления (после входа)', open: () => codeScreen() },
+  { path: '/team', kind: 'gate', auth: true, group: 'Вход', title: 'Обязательное созвездие', open: () => teamRequired() },
+  { path: '/stamp/wait', kind: 'page', auth: true, group: 'Штамп', title: 'Жду бариста', open: () => waiting(true) },
+  { path: '/stamp/done', kind: 'page', auth: true, group: 'Штамп', title: 'Штамп поставлен', open: () => stamped() },
+  { path: '/home', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Луна (главная)', open: () => home() },
+  { path: '/rating', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Рейтинг: сезон', open: () => rating('season') },
+  { path: '/rating/week', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Рейтинг: неделя', open: () => rating('week') },
+  { path: '/teams', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Созвездия', open: () => teams() },
+  { path: '/reward', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Награда', open: () => rewardTab() },
+  { path: '/profile', kind: 'tab', auth: true, keep: true, group: 'Вкладки', title: 'Профиль', open: () => profile() },
+  { path: '/reward/rules', kind: 'page', auth: true, keep: true, group: 'Награда', title: 'Правила (из «Награды»)', open: () => rules(goto('/reward')) },
+  { path: '/reward/:id', kind: 'page', auth: true, keep: true, group: 'Награда', title: 'Показать код бариста', open: (id) => rewardShow(/^\d+$/.test(id) ? Number(id) : id) },
+  { path: '/season', kind: 'page', auth: true, keep: true, group: 'Сезон', title: 'Итоги сезона', open: () => seasonResult() },
+  { path: '/profile/edit', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'Изменить профиль', open: () => editProfile() },
+  { path: '/profile/badges', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'Значки и зал славы', open: () => badgesScreen() },
+  { path: '/profile/rules', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'Правила (из «Профиля»)', open: () => rules(goto('/profile')) },
+  { path: '/profile/about', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'О данных', open: () => about() },
+  { path: '/profile/code', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'Выпустить новый код?', open: () => newCode() },
+  { path: '/profile/code/show', kind: 'page', auth: true, group: 'Профиль', title: 'Новый код', open: () => codeScreen(undefined, goto('/profile')) },
+  { path: '/profile/delete', kind: 'page', auth: true, keep: true, group: 'Профиль', title: 'Удалить профиль?', open: () => confirmDelete() },
+];
+let current = null; // адрес открытого экрана
+const navLog = []; // последние переходы: { by — что нажали, from, to, how } (смотрят панели рамки)
+function match(path) {
+  const b = String(path).split('/');
+  for (const r of ROUTES) {
+    const a = r.path.split('/');
+    if (a.length !== b.length) continue;
+    const args = [];
+    try { if (a.every((s, i) => (s[0] === ':' ? b[i] !== '' && args.push(decodeURIComponent(b[i])) : s === b[i]))) return { r, args }; } catch { /* плохой адрес */ }
+  }
+  return null;
+}
+/** Показать экран по адресу, историю браузера не трогает. false — такого адреса нет. */
+function open(path, force = false) {
+  const m = match(path);
+  if (!m) return false;
+  const has = !!store.get(TOKEN_KEY);
+  if (!force && m.r.auth && !has) { nav('/welcome', { replace: true }); return true; }
+  if (!force && m.r.guest && has) { nav('/home', { replace: true }); return true; }
+  current = path; m.r.open(...m.args);
+  return true;
+}
+/** Перейти на экран: новая запись истории (page) или замена текущей (tab, gate, replace). Возврат на экран, с которого пришли, — это «Назад» браузера. */
+function nav(path, { replace = false, force = false, silent = false } = {}) { // force — без проверок профиля, silent — только адрес, без показа (для панелей рамки)
+  const m = match(path);
+  if (!m) return nav('/home', { replace: true });
+  let by = ''; try { by = (window.event?.target?.closest?.('button, a')?.textContent ?? '').trim().slice(0, 40); } catch { /* журнал не обязателен */ }
+  const st = history.state || {};
+  const back = path !== current && !replace && !force && st.prev === path;
+  navLog.push({ by, from: current, to: path, how: back ? 'назад' : replace || m.r.kind !== 'page' ? 'замена' : 'вперёд' });
+  if (navLog.length > 30) navLog.shift();
+  if (back) return history.back(); // popstate покажет экран заново
+  if (path !== current) {
+    try {
+      if (replace || m.r.kind !== 'page') history.replaceState({ prev: st.prev ?? null }, '', '#' + path);
+      else history.pushState({ prev: current }, '', '#' + path);
+    } catch { /* без истории экран всё равно открывается */ }
+  }
+  if (silent) { current = path; return true; }
+  return open(path, force);
+}
+const goto = (path, opts) => () => nav(path, opts); // для onclick
+const goBack = (fallback) => nav(history.state?.prev || fallback); // «Назад»: на экран, откуда пришли
+const retry = () => open(current); // «Повторить»: тот же экран ещё раз
+window.addEventListener('popstate', () => { if (!open(location.hash.slice(1))) start(); });
 function showTab(active, cls, ...nodes) {
   render(cls, nodes);
-  tabs.replaceChildren(...TABS.map(([id, ic, label, go]) =>
-    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) go(); } }, icon(ic), label,
+  tabs.replaceChildren(...TABS.map(([id, ic, label, path]) =>
+    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) nav(path); } }, icon(ic), label,
       id === 'reward' && rewardsWaiting > 0 && h('span', { class: 'badge', 'aria-label': `Наград ждёт: ${rewardsWaiting}` }, String(rewardsWaiting)))));
   tabs.hidden = false; document.body.classList.add('has-tabs');
 }
@@ -132,7 +209,7 @@ function takeTagFromUrl() {
   } else {
     try { tag = JSON.parse(store.get(TAG_KEY, sessionStorage) ?? 'null'); } catch { tag = null; }
   }
-  if (location.pathname === '/t' || location.search) history.replaceState(null, '', '/'); // ссылка не остаётся в адресе
+  if (location.pathname === '/t' || location.search) history.replaceState(null, '', '/' + location.hash); // ссылка не остаётся в адресе (экран после «#» остаётся)
 }
 const dropTag = () => { tag = null; store.del(TAG_KEY, sessionStorage); };
 
@@ -143,6 +220,7 @@ const fmtTime = (ms) => new Date(ms).toLocaleTimeString('ru-RU', { hour: '2-digi
 function screenMessage(title, text, ...actions) {
   show(moon(0.25, 96), h('h1', { class: 't-h1' }, title), h('p', { class: 't-body t-muted t-balance' }, text),
     h('div', { class: 'stack' }, actions));
+  routed = false; // сообщение без своего адреса: адрес остаётся от экрана, из которого оно пришло
 }
 const btn = (label, onclick, cls = 'btn btn--primary btn--lg btn--block') => h('button', { class: cls, type: 'button', onclick }, label);
 
@@ -154,8 +232,8 @@ function welcome() {
     h('p', { class: 't-script' }, 'твоя любимая кофейня в городе'),
     h('p', { class: 't-body t-muted t-balance' }, 'Приходи, собирай фазы Луны и звёзды. Без телефона и почты: достаточно ника.'),
     hasTag && h('div', { class: 'banner banner--info', role: 'status' }, 'Метка прочитана. Создай профиль, и штамп запросим сразу.'),
-    btn('Начать', () => nick()),
-    h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
+    btn('Начать', goto('/nick')),
+    h('button', { class: 'link', type: 'button', onclick: goto('/recover') }, 'Уже играл? Введи код'),
   );
 }
 
@@ -171,21 +249,21 @@ function nick(error = '') {
     if (r.status !== 201) return nick(errText(r));
     store.set(TOKEN_KEY, r.json.token);
     if (r.json.recoveryCode) store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
-    rules();
+    nav('/rules', { replace: true });
   });
   show(
     h('h1', { class: 't-h1' }, 'Как тебя зовут в игре?'),
     h('p', { class: 't-small t-muted t-balance' }, 'Ник видят другие игроки. Настоящее имя лучше не использовать. Мы храним ник, дни визитов и счёт.'),
     h('div', { class: 'stack' }, field,
       h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, 'Обязательно: без созвездия профиль не создаётся. Сменить потом можно раз в сезон и только в первой половине.')), go),
-    h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
+    h('button', { class: 'link', type: 'button', onclick: goto('/recover') }, 'Уже играл? Введи код'),
   );
   go.disabled = true;
   input.focus();
 }
 
 // Правила одним экраном и заметка про ник (SPEC 1, шаг 3).
-function rules(after = () => (store.get(CODE_KEY, sessionStorage) ? codeScreen() : start())) {
+function rules(after = () => (store.get(CODE_KEY, sessionStorage) ? nav('/code', { replace: true }) : start())) {
   show(
     h('h1', { class: 't-h1' }, 'Как играть'),
     h('ul', { class: 'rules t-body t-balance' },
@@ -226,13 +304,13 @@ function recover(error = '') {
     if (r.status !== 200) return recover(errText(r));
     store.set(TOKEN_KEY, r.json.token);
     store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
-    codeScreen(r.json.recoveryCode, start);
+    nav('/code', { replace: true });
   });
   show(
     h('h1', { class: 't-h1' }, 'Уже играл?'),
     h('p', { class: 't-small t-muted t-balance' }, 'Введи код восстановления, и прогресс вернётся на этот телефон. После входа выдадим новый код, а старый перестанет работать.'),
     h('div', { class: 'stack' }, h('div', { class: 'field' + (error ? ' is-error' : '') }, h('label', { class: 'field__label', for: 'code' }, 'Код'), input, hint), go,
-      btn('Назад', welcome, 'btn btn--ghost btn--lg btn--block')),
+      btn('Назад', goto('/welcome'), 'btn btn--ghost btn--lg btn--block')),
   );
   input.focus();
 }
@@ -244,11 +322,11 @@ function newCode() {
     h('div', { class: 'stack' },
       btn('Выпустить', async () => {
         const r = await api('POST', '/recovery-code');
-        if (r.status !== 200) return screenMessage('Не получилось', errText(r), btn('Назад', profile));
+        if (r.status !== 200) return screenMessage('Не получилось', errText(r), btn('Назад', goto('/profile')));
         store.set(CODE_KEY, r.json.recoveryCode, sessionStorage);
-        codeScreen(r.json.recoveryCode, profile);
+        nav('/profile/code/show', { replace: true });
       }),
-      btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block')),
+      btn('Отмена', goto('/profile'), 'btn btn--ghost btn--lg btn--block')),
   );
 }
 
@@ -259,7 +337,7 @@ function about() {
       h('p', {}, 'Игра не просит имя, телефон и почту. Мы храним твой ник, дни визитов и счёт.'),
       h('p', {}, 'Ник виден другим игрокам. В пост группы ВК он попадёт, только если ты сам это включишь. Не используй настоящее имя.'),
       h('p', {}, 'Код восстановления нужен, чтобы перенести прогресс на другой телефон. Без него прогресс при очистке браузера потеряется.')),
-    btn('Назад', profile, 'btn btn--ghost btn--lg btn--block'),
+    btn('Назад', goto('/profile'), 'btn btn--ghost btn--lg btn--block'),
   );
 }
 
@@ -269,34 +347,37 @@ async function touch() {
   const r = await api('POST', '/stamp-request', tag);
   if (r.status !== 200 && r.status !== 201) {
     if (r.json.error !== 'offline') dropTag(); // ссылка сгорела или негодна; без сети её можно повторить
-    if (r.status === 401) return welcome();
-    return screenMessage('Не получилось', errText(r), btn('Понятно', home));
+    if (r.status === 401) return nav('/welcome', { replace: true });
+    return screenMessage('Не получилось', errText(r), btn('Понятно', goto('/home', { replace: true })));
   }
   dropTag();
-  waiting();
+  nav('/stamp/wait', { replace: true });
 }
 
-function waiting() {
+// strict: экран открыт по адресу (перезагрузка, «Назад»), заявки уже может не быть: тогда на главную.
+function waiting(strict = false) {
   const left = h('span', { class: 'timer' });
+  let first = strict;
   show(
     moon(0.25, 120),
     h('h1', { class: 't-h1' }, 'Жду бариста'),
     h('p', { class: 't-body t-muted t-balance' }, 'Бариста увидит твой ник и подтвердит штамп. Покажи, что ты на месте.'),
     h('p', { class: 't-small t-muted' }, 'Заявка действует ещё ', left),
-    btn('Назад', home, 'btn btn--ghost btn--lg btn--block'),
-    btn('Отменить заявку', async () => { await api('DELETE', '/request'); home(); }, 'btn btn--ghost btn--lg btn--block'),
+    btn('Назад', goto('/home'), 'btn btn--ghost btn--lg btn--block'),
+    btn('Отменить заявку', async () => { await api('DELETE', '/request'); nav('/home'); }, 'btn btn--ghost btn--lg btn--block'),
   );
   every(async () => {
     const r = await api('GET', '/request');
-    if (r.status === 401) return welcome();
+    if (r.status === 401) return nav('/welcome', { replace: true });
     const q = r.json.request;
-    if (!q) return;
+    const wasFirst = first; first = false;
+    if (!q) return wasFirst && r.status === 200 ? nav('/home', { replace: true }) : undefined;
     left.textContent = fmtLeft(q.expiresAt - Date.now());
-    if (q.status === 'confirmed') return stamped();
-    if (q.status === 'rejected') return screenMessage('Бариста не подтвердил штамп', 'Если это ошибка, подойди к бариста.', btn('Понятно', home));
-    if (q.status === 'cancelled') return home();
+    if (q.status === 'confirmed') return nav('/stamp/done', { replace: true });
+    if (q.status === 'rejected') return screenMessage('Бариста не подтвердил штамп', 'Если это ошибка, подойди к бариста.', btn('Понятно', goto('/home', { replace: true })));
+    if (q.status === 'cancelled') return nav('/home', { replace: true });
     if (q.status === 'expired') {
-      return screenMessage('Время вышло', 'Приложи телефон к метке снова.', btn('Понятно', home));
+      return screenMessage('Время вышло', 'Приложи телефон к метке снова.', btn('Понятно', goto('/home', { replace: true })));
     }
   }, POLL_MS);
 }
@@ -307,7 +388,7 @@ async function stamped() {
     moon(phaseP(r.json.phase), 140),
     h('h1', { class: 't-h1' }, 'Штамп поставлен!'),
     h('p', { class: 't-script' }, 'до встречи в Луне Кофе'),
-    btn('Отлично', home),
+    btn('Отлично', goto('/home')),
   );
   if (window.Luna?.burst) window.Luna.burst(root, 22, {});
 }
@@ -343,14 +424,14 @@ const cardStamps = (n) => h('div', { class: 'stamps', role: 'img', 'aria-label':
 const validUntil = (w) => `Действует до ${fmtDate(w.expiresAt)} · осталось ${daysLeft(w.expiresAt)} дн.`;
 const rewardHowto = () => h('div', { class: 'card stack' },
   h('p', { class: 't-small' }, 'Награду выдаёт бариста вместе с покупкой, приходить можно в любой день до конца срока. Если сегодня награды закончились, бариста попросит прийти завтра: код сохранится. Штампы не сгорают при смене сезона.'),
-  h('button', { class: 'link', type: 'button', onclick: () => rules(rewardTab) }, 'Как это работает'));
+  h('button', { class: 'link', type: 'button', onclick: goto('/reward/rules') }, 'Как это работает'));
 
 async function rewardTab() {
   showTab('reward', 'col', loader());
   const [r, m] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
-  if (r.status === 401 || m.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status === 401 || m.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
   const bad = r.status !== 200 ? r : m.status !== 200 ? m : null;
-  if (bad) return showTab('reward', 'col', h('h1', { class: 't-h2' }, 'Награда'), h('p', { class: 't-body t-muted' }, errText(bad)), btn('Повторить', rewardTab));
+  if (bad) return showTab('reward', 'col', h('h1', { class: 't-h2' }, 'Награда'), h('p', { class: 't-body t-muted' }, errText(bad)), btn('Повторить', retry));
   const me = m.json, { waiting, closed } = r.json;
   rewardsWaiting = waiting.length;
   const left = 8 - me.cardStamps;
@@ -363,7 +444,7 @@ async function rewardTab() {
       h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, w.code),
       h('h2', { class: 't-h2' }, w.text),
       h('p', { class: 't-small' }, validUntil(w)),
-      btn('Показать код бариста', () => rewardShow(w.id)))),
+      btn('Показать код бариста', goto(`/reward/${w.id}`)))),
     waiting.length === 0 && h('div', { class: 'card' }, h('p', { class: 't-small t-muted' }, 'Наград, которые ждут, пока нет.')),
     h('div', { class: 'card stack' }, h('p', { class: 't-cap' }, 'Карта штампов'), cardStamps(me.cardStamps),
       h('p', { class: 't-small' }, left === 1 ? '7 из 8 штампов. Ещё один, и награда появится сама' : `${me.cardStamps} из 8 штампов`),
@@ -375,20 +456,20 @@ async function rewardTab() {
   const snap = JSON.stringify([waiting, closed, me.cardStamps, me.blocked]);
   timers.push(setInterval(async () => {
     const [a, b] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
-    if (a.status === 200 && b.status === 200 && JSON.stringify([a.json.waiting, a.json.closed, b.json.cardStamps, b.json.blocked]) !== snap) rewardTab();
+    if (a.status === 200 && b.status === 200 && JSON.stringify([a.json.waiting, a.json.closed, b.json.cardStamps, b.json.blocked]) !== snap) open('/reward');
   }, REWARD_POLL_MS));
 }
 
 // Экран «покажи бариста»: ник, код, срок. Итог (выдана, срок вышел, отменена) гость видит сам, список обновляется раз в 5 секунд.
 async function rewardShow(id) {
   const [r, m] = await Promise.all([api('GET', '/rewards'), api('GET', '/me')]);
-  if (r.status !== 200 || m.status !== 200) return rewardTab();
+  if (r.status !== 200 || m.status !== 200) return nav('/reward', { replace: true });
   const w = r.json.waiting.find(x => x.id === id);
-  if (!w) { const c = r.json.closed.find(x => x.id === id); return c ? rewardOutcome(c.status) : rewardTab(); }
+  if (!w) { const c = r.json.closed.find(x => x.id === id); return c ? rewardOutcome(c.status) : nav('/reward', { replace: true }); }
   const me = m.json;
   const offline = h('div', { class: 'banner banner--offline', role: 'status', style: 'display:none' }, icon('i-wifi-off'), 'Нет связи. Показываю последние данные');
   render('col', [
-    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: rewardTab }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Награда')),
+    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: goto('/reward') }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Награда')),
     offline,
     h('div', { class: 'card card--glow reward' }, avatar(me.avatar, 'lg'), h('strong', { class: 't-h3 nick-big' }, me.nick),
       h('p', { class: 't-cap' }, 'Покажи бариста'),
@@ -401,16 +482,16 @@ async function rewardShow(id) {
   timers.push(setInterval(async () => {
     const a = await api('GET', '/rewards');
     offline.style.display = a.status === 0 ? '' : 'none';
-    if (a.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+    if (a.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
     if (a.status !== 200 || a.json.waiting.some(x => x.id === id)) return;
     const c = a.json.closed.find(x => x.id === id);
-    c ? rewardOutcome(c.status) : rewardTab();
+    c ? rewardOutcome(c.status) : nav('/reward', { replace: true });
   }, REWARD_POLL_MS));
 }
 
 function rewardOutcome(status) {
   const [title, text] = REWARD_OUTCOME[status] ?? REWARD_OUTCOME.cancelled;
-  screenMessage(title, text, btn('К моей Луне', home));
+  screenMessage(title, text, btn('К моей Луне', goto('/home')));
 }
 const NICK_RESET = 'Твой ник не подошёл. Выбери новый.';
 
@@ -420,11 +501,12 @@ const badgeText = (b) => (b.kind === 'winner' ? `Победитель · ${b.pla
 const badgeIcon = (b) => (b.kind === 'winner' ? 'i-trophy' : b.kind === 'team' ? 'i-const' : 'i-moon');
 const starsText = (n) => { const a = n % 100, b = n % 10; return `${n} ${a > 10 && a < 20 ? 'звёзд' : b === 1 ? 'звезда' : b > 1 && b < 5 ? 'звезды' : 'звёзд'}`; };
 
-async function seasonResult(back = home) {
+async function seasonResult() {
+  const back = () => goBack('/home'); // на экран, откуда пришли (главная или рейтинг)
   show(loader());
   const r = await api('GET', '/season-result');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
-  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', () => seasonResult(back)), btn('Назад', back, 'btn btn--ghost btn--lg btn--block'));
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', retry), btn('Назад', back, 'btn btn--ghost btn--lg btn--block'));
   const d = r.json;
   const head = (title) => h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: back }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, title));
   if (!d.season) return render('col', [head('Итоги сезона'), h('div', { class: 'card' }, h('p', { class: 't-small t-muted' }, 'Закрытых сезонов пока нет. Итоги появятся, когда закончится первый сезон.'))]);
@@ -444,21 +526,21 @@ async function seasonResult(back = home) {
     d.reward && h('div', { class: 'card card--glow stack' },
       h('strong', {}, REWARD_CAP_PLACE),
       h('p', { class: 't-small' }, `${d.reward.text} · ${validUntil(d.reward)}`),
-      h('button', { class: 'btn btn--primary btn--block', type: 'button', onclick: rewardTab }, icon('i-gift'), 'Награда за место: показать код')),
+      h('button', { class: 'btn btn--primary btn--block', type: 'button', onclick: goto('/reward') }, icon('i-gift'), 'Награда за место: показать код')),
     h('div', { class: 'card' }, h('strong', {}, 'Победители рейтинга'),
       d.winners.length ? h('div', { class: 'rating' }, d.winners.map(w => ratingRow({ ...w, me: false }))) : h('p', { class: 't-small t-muted' }, 'Победителей нет')),
-    btn('К моей Луне', home),
+    btn('К моей Луне', goto('/home')),
   ]);
 }
 
 async function badgesScreen() {
   show(loader());
   const r = await api('GET', '/season-result');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
-  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', badgesScreen), btn('Назад', profile, 'btn btn--ghost btn--lg btn--block'));
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', retry), btn('Назад', goto('/profile'), 'btn btn--ghost btn--lg btn--block'));
   const { badges, hall } = r.json;
   render('col', [
-    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: profile }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Значки и зал славы')),
+    h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: goto('/profile') }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Значки и зал славы')),
     h('div', { class: 'card' }, h('strong', {}, 'Значки'),
       badges.length ? h('div', { class: 'demo', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(badgeIcon(b), 'ic--sm'), badgeText(b))))
         : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Значков пока нет. Они приходят за полнолуние, за победу в рейтинге и за победу твоего созвездия (нужно 3 визита в нём).')),
@@ -471,8 +553,8 @@ async function badgesScreen() {
 async function home() {
   show(loader());
   const r = await api('GET', '/me');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
-  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', home));
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+  if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', retry));
   const me = r.json;
   rewardsWaiting = me.rewardsWaiting ?? 0;
   const stamps = cardStamps(me.cardStamps);
@@ -484,15 +566,15 @@ async function home() {
     h('h1', { class: 't-h1 nick-big' }, me.nick),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
     me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
-    me.nickReset && h('div', { class: 'banner banner--info', role: 'status' }, NICK_RESET, ' ', h('a', { href: '#profile', onclick: (e) => { e.preventDefault(); profile(); } }, 'Выбрать')),
+    me.nickReset && h('div', { class: 'banner banner--info', role: 'status' }, NICK_RESET, ' ', h('a', { href: '#/profile', onclick: (e) => { e.preventDefault(); nav('/profile'); } }, 'Выбрать')),
     last && h('div', { class: 'card stack' }, h('p', { class: 't-small' }, `Сезон ${last.id} закончился. Звёзды и визиты начнутся заново в новом сезоне.`),
-      h('button', { class: 'link', type: 'button', onclick: () => seasonResult(home) }, `Итоги сезона ${last.id}`)),
+      h('button', { class: 'link', type: 'button', onclick: goto('/season') }, `Итоги сезона ${last.id}`)),
     h('div', { class: 'stats' },
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
     h('div', { class: 'card stack' }, h('p', { class: 't-small t-muted' }, `Карта: ${me.cardStamps} из 8 штампов`), stamps),
     rewardsWaiting > 0 && !me.blocked && h('div', { class: 'stack' },
-      h('button', { class: 'btn btn--primary btn--lg btn--block', type: 'button', onclick: rewardTab }, icon('i-gift'), 'Награда ждёт: показать код'),
+      h('button', { class: 'btn btn--primary btn--lg btn--block', type: 'button', onclick: goto('/reward') }, icon('i-gift'), 'Награда ждёт: показать код'),
       h('p', { class: 't-small t-muted t-balance' }, 'Награду выдаёт бариста вместе с покупкой. Действует 30 дней')),
     h('p', { class: 't-body t-muted t-balance' }, me.nextStampAt
       ? `Следующий штамп через ${Math.max(1, Math.ceil((me.nextStampAt - Date.now()) / 60_000))} мин`
@@ -505,8 +587,8 @@ async function profile() {
   showTab('profile', 'col center', loader());
   await loadTeamNames();
   const r = await api('GET', '/me');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
-  if (r.status !== 200) return showTab('profile', 'col center', h('h1', { class: 't-h2' }, 'Профиль'), h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', profile));
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+  if (r.status !== 200) return showTab('profile', 'col center', h('h1', { class: 't-h2' }, 'Профиль'), h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', retry));
   const me = r.json;
   const flagText = (on) => (on ? 'Включено: ник может попасть в пост. Выключить можно в любой момент' : 'Выключено: твоего ника в постах не будет');
   const flag = h('input', { type: 'checkbox', checked: me.showInPosts, 'aria-describedby': 'flag-hint' });
@@ -522,14 +604,14 @@ async function profile() {
   const link = (label, sub, go) => h('button', { class: 'linkrow', type: 'button', onclick: go }, h('span', {}, label, sub && h('small', {}, sub)), icon('i-chev'));
   showTab('profile', 'col',
     h('div', { class: 'card who' }, avatar(me.avatar, 'lg'), h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, me.nick), h('span', { class: 't-small t-muted' }, `Визитов в сезоне: ${me.visits}`)),
-      h('button', { class: 'btn btn--secondary btn--sm', type: 'button', onclick: () => editProfile(me) }, 'Изменить')),
+      h('button', { class: 'btn btn--secondary btn--sm', type: 'button', onclick: goto('/profile/edit') }, 'Изменить')),
     h('div', { class: 'card' }, h('label', { class: 'switch' }, flag, h('span', { class: 'switch__track' }), h('span', {}, 'Показывать меня в постах ВК', h('br'), flagHint))),
     h('div', { class: 'card stack' }, h('div', {}, h('strong', {}, 'Код восстановления'), h('div', { class: 't-small t-muted' }, 'Нужен для переноса на другой телефон')),
-      h('button', { class: 'btn btn--secondary', type: 'button', onclick: newCode }, icon('i-refresh'), 'Выпустить новый код')),
-    link('Значки и зал славы', 'Победы в рейтинге и полнолуния', badgesScreen),
-    link('Правила игры', '', () => rules(profile)),
-    link('О данных', 'Что мы храним', about),
-    h('button', { class: 'btn btn--danger btn--block', type: 'button', onclick: confirmDelete }, icon('i-trash'), 'Удалить мой профиль'),
+      h('button', { class: 'btn btn--secondary', type: 'button', onclick: goto('/profile/code') }, icon('i-refresh'), 'Выпустить новый код')),
+    link('Значки и зал славы', 'Победы в рейтинге и полнолуния', goto('/profile/badges')),
+    link('Правила игры', '', goto('/profile/rules')),
+    link('О данных', 'Что мы храним', goto('/profile/about')),
+    h('button', { class: 'btn btn--danger btn--block', type: 'button', onclick: goto('/profile/delete') }, icon('i-trash'), 'Удалить мой профиль'),
   );
 }
 
@@ -538,8 +620,8 @@ async function teams() {
   showTab('teams', 'col', loader());
   await loadTeamNames();
   const r = await api('GET', '/teams');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
-  if (r.status !== 200) return showTab('teams', 'col', h('div', { class: 'banner banner--warning', role: 'alert' }, errText(r)), btn('Повторить', teams));
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+  if (r.status !== 200) return showTab('teams', 'col', h('div', { class: 'banner banner--warning', role: 'alert' }, errText(r)), btn('Повторить', retry));
   const d = r.json;
   const best = Math.max(...d.teams.map(t => t.score), 0);
   const card = (t) => h('div', { class: 'card team-card' + (t.mine ? ' is-mine' : ''), style: `--chip-c:${TEAM_COLOR[t.id]}` },
@@ -553,12 +635,18 @@ async function teams() {
     d.state === 'none' || d.state === 'between' ? h('div', { class: 'banner banner--info', role: 'status' }, 'Сезона сейчас нет. Счёт начнётся вместе с новым сезоном.') : null,
     h('div', { class: 'stack' }, d.teams.map(card)),
     h('p', { class: 't-small t-muted t-balance' }, 'Счёт = звёзды / число активных игроков, поэтому большая команда не выигрывает только числом. Победившее созвездие получает значок, а его участники с 3 визитами ещё и бонус звёзд в следующем сезоне.'),
-    h('button', { class: 'link', type: 'button', onclick: async () => { const m = await api('GET', '/me'); if (m.status === 200) editProfile(m.json); } },
+    h('button', { class: 'link', type: 'button', onclick: goto('/profile/edit') },
       d.mine == null ? 'Выбрать созвездие' : 'Сменить созвездие'));
 }
 
-// Правка профиля: аватар свободно, ник и созвездие раз в сезон.
+// Правка профиля: аватар свободно, ник и созвездие раз в сезон. Открывается по адресу /profile/edit и сама берёт профиль.
 async function editProfile(me) {
+  if (!me) {
+    const m = await api('GET', '/me');
+    if (m.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
+    if (m.status !== 200) return screenMessage('Нет связи', errText(m), btn('Повторить', retry), btn('Назад', () => goBack('/profile'), 'btn btn--ghost btn--lg btn--block'));
+    me = m.json;
+  }
   const tv = await api('GET', '/teams');
   const tinfo = tv.status === 200 ? tv.json : { change: 'open', day: null, lastDay: null };
   const locked = tinfo.change === 'limit' || tinfo.change === 'locked';
@@ -581,19 +669,19 @@ async function editProfile(me) {
     if (chosen !== me.avatar) body.avatar = chosen;
     if ((!me.nickLocked || me.nickReset) && input.value.trim() !== me.nick) body.nick = input.value;
     if (!locked && pickTeam.get() && pickTeam.get() !== me.team) body.team = pickTeam.get();
-    if (!Object.keys(body).length) return profile();
+    if (!Object.keys(body).length) return nav('/profile');
     go.setAttribute('aria-busy', 'true');
     const r = await api('PATCH', '/profile', body);
     go.removeAttribute('aria-busy');
     if (r.status !== 200) { field.classList.add('is-error'); hint.replaceChildren(icon('i-alert', 'ic--sm'), errText(r)); return; }
-    profile();
+    nav('/profile');
   });
   showTab('profile', 'col',
     h('h1', { class: 't-h2' }, 'Изменить профиль'),
     h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Аватар'), pick, h('span', { class: 'field__hint' }, 'Аватар можно менять свободно.')),
     field,
     h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Созвездие'), pickTeam.node, h('span', { class: 'field__hint' }, icon(locked ? 'i-lock' : 'i-info', 'ic--sm'), teamHint)),
-    go, btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'));
+    go, btn('Отмена', () => goBack('/profile'), 'btn btn--ghost btn--lg btn--block'));
 }
 
 // Рейтинг сезона: топ-20, строка «это ты» подсвечена; без сети — последний сохранённый.
@@ -610,18 +698,18 @@ async function rating(scope = 'season') {
   showTab('rating', 'col center', loader());
   const key = RATING_KEY + '.' + scope;
   const r = await api('GET', scope === 'week' ? '/rating?scope=week' : '/rating');
-  if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+  if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
   let data = null, savedAt = null;
   if (r.status === 200) { data = r.json; store.set(key, JSON.stringify({ at: Date.now(), data })); }
   else { try { const c = JSON.parse(store.get(key)); data = c.data; savedAt = c.at; } catch { /* сохранённого нет */ } }
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период рейтинга' },
-    ...[['season', 'Сезон'], ['week', 'Неделя']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === scope), onclick: () => k !== scope && rating(k) }, t)));
+    ...[['season', 'Сезон'], ['week', 'Неделя']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(k === scope), onclick: k === scope ? null : k === 'week' ? goto('/rating/week') : goto('/rating') }, t)));
   const title = h('div', { class: 'rating-head' }, h('h1', { class: 't-h2' }, 'Рейтинг'), seg);
-  if (!data) return showTab('rating', 'col center', title, h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', () => rating(scope)));
+  if (!data) return showTab('rating', 'col center', title, h('p', { class: 't-body t-muted' }, errText(r)), btn('Повторить', retry));
   const empty = (head, text) => h('div', { class: 'state' }, h('div', { class: 'state__art' }, icon('i-trophy', 'ic--lg')), h('h2', { class: 't-h2' }, head), h('p', { class: 't-small t-balance' }, text));
   let body;
   if (data.state === 'none') body = empty('Сезон ещё не начался', 'Рейтинг появится вместе с сезоном.');
-  else if (data.state === 'between') body = h('div', { class: 'stack' }, empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.'), btn('Итоги сезона', () => seasonResult(rating)));
+  else if (data.state === 'between') body = h('div', { class: 'stack' }, empty('Сезон закончился', 'Новый рейтинг появится, когда начнётся новый сезон.'), btn('Итоги сезона', goto('/season')));
   else if (!data.top.length) body = scope === 'week' ? empty('На этой неделе пока никого нет', 'Звёзды недели появятся после первых визитов.') : empty('Пока никого нет', 'Сезон только начался. Будь первым, кто зажжёт звезду.');
   else {
     const rows = data.top.map(ratingRow);
@@ -641,12 +729,12 @@ function confirmDelete() {
     h('h1', { class: 't-h1' }, 'Удалить профиль?'),
     h('p', { class: 't-body t-muted t-balance' }, 'Ник, визиты, штампы и звёзды сотрутся без возврата. Заявка, которая ждёт бариста, отменится.'),
     h('div', { class: 'stack' },
-      btn('Отмена', profile, 'btn btn--ghost btn--lg btn--block'),
+      btn('Отмена', goto('/profile'), 'btn btn--ghost btn--lg btn--block'),
       btn('Удалить', async () => {
         const r = await api('DELETE', '/me');
-        if (r.status !== 200 && r.status !== 401) return screenMessage('Не получилось', errText(r), btn('Назад', profile));
+        if (r.status !== 200 && r.status !== 401) return screenMessage('Не получилось', errText(r), btn('Назад', goto('/profile')));
         store.del(TOKEN_KEY); dropTag();
-        screenMessage('Профиль удалён', 'Если захочешь сыграть снова, начнёшь с нуля.', btn('Хорошо', welcome));
+        screenMessage('Профиль удалён', 'Если захочешь сыграть снова, начнёшь с нуля.', btn('Хорошо', goto('/welcome', { replace: true })));
       }, 'btn btn--danger btn--lg btn--block')),
   );
 }
@@ -658,7 +746,7 @@ function teamRequired(error = '') {
     go.setAttribute('aria-busy', 'true');
     const r = await api('PATCH', '/profile', { team: pick.get() });
     go.removeAttribute('aria-busy');
-    if (r.status === 401) { store.del(TOKEN_KEY); return welcome(); }
+    if (r.status === 401) { store.del(TOKEN_KEY); return nav('/welcome', { replace: true }); }
     if (r.status !== 200) return teamRequired(errText(r));
     start();
   });
@@ -676,21 +764,25 @@ function teamRequired(error = '') {
 async function start() {
   const hasProfile = !!store.get(TOKEN_KEY);
   await loadTeamNames();
-  if (hasProfile && store.get(CODE_KEY, sessionStorage)) return codeScreen();
+  if (hasProfile && store.get(CODE_KEY, sessionStorage)) return nav('/code', { replace: true });
   if (hasProfile) {
     const me = await api('GET', '/me');
-    if (me.status === 200 && me.json.team == null) return teamRequired();
+    if (me.status === 200 && me.json.team == null) return nav('/team', { replace: true });
   }
   if (tag) {
     const peek = await api('POST', '/tag-peek', tag); // запоминаем время первого открытия: от него идёт окно 10 минут
-    if (peek.status !== 200) { dropTag(); return screenMessage('Не получилось', errText(peek), btn('Понятно', hasProfile ? home : welcome)); }
+    if (peek.status !== 200) { dropTag(); return screenMessage('Не получилось', errText(peek), btn('Понятно', goto(hasProfile ? '/home' : '/welcome', { replace: true }))); }
     if (hasProfile) return touch();
-    return welcome();
+    return nav('/welcome', { replace: true });
   }
-  return hasProfile ? home() : welcome();
+  if (!hasProfile) return nav('/welcome', { replace: true });
+  const want = match(location.hash.slice(1)); // после перезагрузки возвращаем тот же экран, если он для этого годится
+  return nav(want?.r.keep ? location.hash.slice(1) : '/home', { replace: true });
 }
 
+// В рамке iPhone 16 (localhost, /phone) системных отступов нет: оставляем место под Dynamic Island (59 px сверху) и полосу «домой» (34 px снизу).
+if (/[?&]frame=1(&|$)/.test(location.search)) { document.documentElement.style.setProperty('--inset-top', '59px'); document.documentElement.style.setProperty('--inset-bottom', '34px'); window.__lunaDev = { store, loader, btn, ROUTES, nav, open, navLog, state: () => ({ path: current, routed, prev: history.state?.prev ?? null }) }; } // __lunaDev: панели переключателей рамки (phone-dev.js) берут отсюда то, что не видно через window
 takeTagFromUrl();
-document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get(TOKEN_KEY) && !tag && document.querySelector('.stamps')) home(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && store.get(TOKEN_KEY) && !tag && routed && current === '/home') open('/home'); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 window.addEventListener('DOMContentLoaded', () => { if (window.Luna) start(); else window.addEventListener('load', start); });

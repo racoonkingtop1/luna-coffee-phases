@@ -25,9 +25,51 @@ iframe { display: block; width: 393px; height: 852px; border: 0; background: var
 .hint a:hover { color: var(--accent-hover); }
 .hint a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+/* три колонки: экраны · телефон · состояния; на узком окне панели уходят под телефон */
+.stage { grid-template-columns: minmax(200px, 260px) auto minmax(220px, 300px); place-content: center; align-items: start; gap: var(--sp-6); }
+.center { display: grid; justify-items: center; gap: var(--sp-4); }
+.device.no-island .island { display: none; }
+.dev { width: 100%; max-height: calc(100dvh - 2 * var(--sp-4)); overflow: auto; display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-3); box-sizing: border-box;
+  background: var(--surface-1, var(--night-900)); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); font-size: 13px; }
+.dev__t { margin: 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); font-weight: 600; }
+.dev-group { border-top: 1px solid var(--border); padding-top: var(--sp-2); }
+.dev-group__t { cursor: pointer; font-weight: 600; color: var(--text-muted); padding: var(--sp-1) 0; }
+.dev-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); padding: var(--sp-2) 0; }
+.dev-btn { min-height: 32px; padding: var(--sp-1) var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2, var(--night-800)); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dev-btn:hover { border-color: var(--accent); }
+.dev-list--1 { grid-template-columns: 1fr; }
+.dev-btn__p { display: block; margin-top: 2px; font-size: 12px; color: var(--text-faint); font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.dev-live { display: grid; gap: var(--sp-1); padding: var(--sp-2) 0; }
+.dev-live__p { font-size: 14px; color: var(--accent); font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+.dev-live__t { font-weight: 600; }
+.dev-log { margin: 0; padding: 0 0 0 var(--sp-4); display: grid; gap: 2px; font-size: 12px; color: var(--text-muted); }
+.dev-log code { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
+.dev-log__by { color: var(--text); }
+.dev-log__how { color: var(--text-faint); }
+.dev-btn--act { border-style: dashed; }
+.dev-btn:focus-visible, .dev-seg button:focus-visible, .dev-step button:focus-visible, .dev-flag:focus-visible, .dev-toggle:focus-visible, .dev-group__t:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dev-fields { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.dev-row { display: grid; gap: var(--sp-1); }
+.dev-row__l { color: var(--text-muted); font-size: 12px; }
+.dev-seg { display: flex; flex-wrap: wrap; gap: 2px; }
+.dev-seg button, .dev-step button, .dev-flag { min-height: 32px; padding: 0 var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2, var(--night-800)); color: var(--text-muted); font: inherit; cursor: pointer; }
+.dev-seg button[aria-pressed="true"], .dev-flag[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #000); }
+.dev-step { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.dev-step output { min-width: 32px; text-align: center; font-variant-numeric: tabular-nums; }
+.dev-note { margin: 0; font-size: 12px; color: var(--text-faint); }
+.dev-toggle { background: none; border: 0; padding: 0; color: var(--text-muted); font: inherit; text-decoration: underline; cursor: pointer; }
+body.dev-hidden .dev { display: none; }
+body.dev-hidden .stage { grid-template-columns: auto; }
+@media (max-width: 1000px) {
+  .stage { grid-template-columns: minmax(0, 520px); justify-content: center; }
+  .center { order: -1; }
+  .dev { max-height: none; }
+}
+@media (max-width: 460px) { .dev, .dev-toggle { display: none; } }
+
 /* на телефоне рамка не нужна: приложение занимает весь экран */
 @media (max-width: 460px) {
-  .stage { padding: 0; gap: 0; }
+  .stage { padding: 0; gap: 0; grid-template-columns: auto; }
   .device { width: 100vw; height: 100dvh; padding: 0; border: 0; border-radius: 0; box-shadow: none; transform: none; margin: 0; background: none; }
   .screen, iframe { width: 100vw; height: 100dvh; border-radius: 0; }
   .btn, .island, .home, .hint { display: none; }

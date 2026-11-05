@@ -6,6 +6,7 @@
 |---|---|---|---|---|
 | Игрок, ник, профиль, код восстановления | 1 | `src/db/store.js`, `src/game/nick.js`, `src/game/recovery.js` | `public/app.js` | `test/store.test.js`, `test/api.test.js` |
 | Визит, штамп, заявка, метка | 2 | `src/db/store.js`, `src/tag/sdm.js`, `src/game/day.js`, `src/game/rules.js` | `public/app.js`, `public/stand.js` | `test/api.test.js`, `test/sdm.test.js`, `test/rules.test.js` |
+| Адреса экранов гостя, «Назад», возврат на экран после перезагрузки | [ROUTES.md](ROUTES.md) | — | `public/app.js` (`ROUTES`, `nav`) | `test/static.test.js` |
 | Созвездия, командный счёт, рисунок | 3 | `src/db/teams.js`, `src/db/team-art.js` | `public/app.js`, `design/teamart.js` | `test/teams.test.js`, `test/team-art.test.js` |
 | Награды-талоны | 4, 14.8а | `src/db/rewards.js` | `public/app.js`, `public/stand.js`, `public/cabinet.js` | `test/rewards.test.js` |
 | Списание со склада при выдаче награды | 14.8г-в | `src/db/reward-usage.js` | `public/stand.js`, `public/cabinet.js` | `test/reward-usage.test.js` |

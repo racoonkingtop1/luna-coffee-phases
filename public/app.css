@@ -1,6 +1,7 @@
 /* Раскладка приложения гостя. Цвета, отступы, размеры — только из токенов (design/tokens.css). */
 html, body { margin: 0; background: var(--night-950); color: var(--text); font-family: var(--font-body); min-height: 100%; }
-.app-root { min-height: 100dvh; display: grid; align-content: center; padding: calc(var(--sp-6) + env(safe-area-inset-top, 0px)) var(--gutter) var(--sp-6); padding-bottom: calc(var(--sp-6) + env(safe-area-inset-bottom, 0px)); }
+.app-root { min-height: 100dvh; display: grid; align-content: center; padding: calc(var(--sp-6) + max(env(safe-area-inset-top, 0px), var(--inset-top, 0px))) var(--gutter) var(--sp-6); padding-bottom: calc(var(--sp-6) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); }
+/* --inset-top и --inset-bottom ставит app.js в рамке iPhone 16 (там env() равен нулю): место под Dynamic Island и полосу «домой» */
 .col { width: 100%; max-width: var(--col-max); margin: 0 auto; display: grid; gap: var(--sp-5); }
 .center { justify-items: center; text-align: center; }
 .logo-ring { width: 120px; height: 120px; border-radius: 50%; background: var(--night-950); border: 2px solid var(--moon-500); display: grid; place-items: center; box-shadow: var(--glow-md); }
@@ -22,10 +23,10 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .code-in { font: 800 var(--fs-22)/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; text-align: center; min-height: 64px; }
 .link { background: none; border: 0; color: var(--text-muted); text-decoration: underline; min-height: var(--tap); cursor: pointer; font: inherit; }
 /* Нижняя панель гостя: Луна, Рейтинг, Награда, Профиль (Созвездия добавятся вместе с функцией) */
-.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(5, 1fr); }
+.tabbar--app { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; grid-template-columns: repeat(5, 1fr); padding-bottom: calc(var(--sp-2) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); }
 .tabbar--app[hidden] { display: none; }
 .tab[aria-current="page"] { color: var(--accent-text); }
-body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + env(safe-area-inset-bottom, 0px)); }
+body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); }
 .col:not(.center) { justify-items: stretch; }
 .who { display: flex; align-items: center; gap: var(--sp-4); }
 .rating { padding: var(--sp-2); }
