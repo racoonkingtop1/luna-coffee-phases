@@ -356,10 +356,10 @@ function rewardCard(w, notice = '') {
       h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...w.nick][0] ?? ''),
         h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, w.nick), h('span', { class: 't-small' }, `${w.kindName} · код ${w.code}`))),
       h('div', { class: 'divider' }),
-      h('div', { class: 'demo' }, icon('gift'), h('strong', {}, `Награда: ${w.text}`)),
+      h('div', { class: 'chips' }, icon('gift'), h('strong', {}, `Награда: ${w.text}`)),
       needDrink && drinkBox, preset,
       !cancelled && h('p', { class: 't-small' }, `Действует до ${fmtDate(w.expiresAt)} · выдавай вместе с покупкой`)),
-    h('div', { class: 'demo', style: 'width:100%' }, issue, btn('Закрыть', () => rewardCode(), 'btn btn--secondary btn--lg')),
+    h('div', { class: 'chips', style: 'width:100%' }, issue, btn('Закрыть', () => rewardCode(), 'btn btn--secondary btn--lg')),
     needDrink && free);
   sync();
   if (needDrink) loadPick();

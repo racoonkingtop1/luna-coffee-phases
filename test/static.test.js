@@ -113,3 +113,13 @@ test('локальная рамка iPhone 16: браузерный заход �
   assert.match(page, /id="dev-left"/);
   assert.match(page, /id="dev-right"/);
 });
+
+test('однотипные плитки в ряд разделены зазором, победившее созвездие показано рисунком с подписью', async () => {
+  const css = await (await get('/ds/system.css')).text();
+  assert.match(css, /\.chips \{[^}]*gap: var\(--sp-2\)/);
+  assert.match(css, /\.team-art--lg \{ width: var\(--art-lg\)/);
+  assert.match(css, /\.winner \{[^}]*padding: var\(--sp-4\) var\(--sp-3\)/);
+  for (const f of ['/app.js', '/stand.js']) assert.doesNotMatch(await (await get(f)).text(), /class: 'demo'/, `${f}: ряд без зазора`);
+  const js = await (await get('/app.js')).text();
+  assert.match(js, /class: 'winner'[\s\S]{0,200}team-art--lg/);
+});

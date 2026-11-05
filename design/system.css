@@ -39,6 +39,7 @@ a.is-visited { color: var(--text-muted); }
 /* Рисунок созвездия: линии одного цвета без фона, как значки; толщина 6 из 96 — та же, что проверяет сервер (SPEC 14.8в, правка 5б) */
 .team-art { width: var(--art-md); height: var(--art-md); fill: none; stroke: currentColor; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .team-art--sm { width: var(--art-sm); height: var(--art-sm); }
+.team-art--lg { width: var(--art-lg); height: var(--art-lg); }
 .ic--fill { fill: currentColor; stroke: none; }
 
 /* ── Кнопки ── */
@@ -140,6 +141,10 @@ a.is-visited { color: var(--text-muted); }
 .chip--select:active { transform: scale(.96); }
 .chip--select[aria-pressed="true"] { border-color: var(--chip-c, var(--accent)); background: color-mix(in srgb, var(--chip-c, var(--accent)) 18%, var(--surface)); box-shadow: 0 0 14px color-mix(in srgb, var(--chip-c, var(--accent)) 35%, transparent); }
 .chip__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--chip-c, var(--accent)); }
+/* ряд однотипных плиток: между соседними всегда зазор */
+.chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.winner { display: grid; justify-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--sp-3); text-align: center; color: var(--chip-c); }
+.winner .t-small { color: var(--text); }
 .badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font: 800 var(--fs-12)/1 var(--font-body); font-variant-numeric: tabular-nums; }
 .badge--soft { background: var(--surface-3); color: var(--text); }
 .badge--success { background: var(--success-bg); color: var(--success); }

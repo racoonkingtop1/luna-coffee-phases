@@ -189,7 +189,7 @@ async function loadTeamNames() {
 /** Ряд кнопок выбора созвездия; get() — выбранное (или null), `locked` — все кнопки недоступны, onPick — после выбора. */
 function teamPicker(current, locked = false, onPick = () => {}) {
   let chosen = current ?? null;
-  const row = h('div', { class: 'demo', role: 'group', 'aria-label': 'Созвездие' });
+  const row = h('div', { class: 'chips', role: 'group', 'aria-label': 'Созвездие' });
   for (const id of [1, 2, 3, 4]) {
     row.append(h('button', { class: 'chip chip--select', type: 'button', style: `--chip-c:${TEAM_COLOR[id]}`, 'aria-pressed': String(id === chosen), disabled: locked,
       onclick: () => { chosen = id; row.querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k + 1 === chosen))); onPick(chosen); } },
@@ -516,10 +516,12 @@ async function seasonResult() {
       moon(0.5, 96),
       d.me ? h('p', { class: 't-script' }, `ты на ${d.me.place} месте из ${d.total}`) : h('p', { class: 't-script' }, 'В этом сезоне у тебя не было звёзд'),
       d.me
-        ? h('div', { class: 'demo' }, h('span', { class: 'chip' }, icon('i-star', 'ic--sm'), starsText(d.me.stars)), h('span', { class: 'chip' }, icon('i-moon', 'ic--sm'), `${d.me.visits} визитов`))
+        ? h('div', { class: 'chips' }, h('span', { class: 'chip' }, icon('i-star', 'ic--sm'), starsText(d.me.stars)), h('span', { class: 'chip' }, icon('i-moon', 'ic--sm'), `${d.me.visits} визитов`))
         : h('p', { class: 't-small t-muted t-balance' }, 'Новый сезон скоро начнётся. Штампы на карте сохранились')),
     d.team && h('div', { class: 'card stack' }, h('strong', {}, 'Созвездие-победитель'),
-      h('div', { class: 'row__main' }, h('span', { class: 'chip', style: `--chip-c:${TEAM_COLOR[d.team.winner.id]}` }, h('span', { class: 'chip__dot' }), d.team.winner.name),
+      h('div', { class: 'winner', style: `--chip-c:${TEAM_COLOR[d.team.winner.id]}` },
+        TEAM_ART[d.team.winner.id] ? TeamArt.node(TEAM_ART[d.team.winner.id], 'team-art--lg') : icon('i-const'),
+        h('strong', { class: 't-h3' }, d.team.winner.name),
         d.team.mine && h('span', { class: 't-small' }, d.team.mine.id === d.team.winner.id ? `Твоё созвездие ${d.team.mine.name} победило` : `Твоё созвездие ${d.team.mine.name} заняло ${d.team.mine.place} место`)),
       d.team.bonus > 0 && h('p', { class: 't-small' }, icon('i-star', 'ic--sm'), ` Бонус созвездия: +${d.team.bonus} ★ в следующем сезоне. Значок «Победившее созвездие» уже в профиле`),
       d.team.needVisits > 0 && h('p', { class: 't-small t-muted' }, `Нужно ${d.team.needVisits} визита в созвездии, чтобы получить значок и бонус`)),
@@ -542,7 +544,7 @@ async function badgesScreen() {
   render('col', [
     h('div', { class: 'who' }, h('button', { class: 'btn btn--ghost btn--icon', type: 'button', 'aria-label': 'Назад', onclick: goto('/profile') }, icon('i-chev', 'ic--flip')), h('h1', { class: 't-h3' }, 'Значки и зал славы')),
     h('div', { class: 'card' }, h('strong', {}, 'Значки'),
-      badges.length ? h('div', { class: 'demo', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(badgeIcon(b), 'ic--sm'), badgeText(b))))
+      badges.length ? h('div', { class: 'chips', style: 'margin-top:var(--sp-3)' }, badges.map(b => h('span', { class: 'chip' }, icon(badgeIcon(b), 'ic--sm'), badgeText(b))))
         : h('p', { class: 't-small t-muted', style: 'margin-top:var(--sp-2)' }, 'Значков пока нет. Они приходят за полнолуние, за победу в рейтинге и за победу твоего созвездия (нужно 3 визита в нём).')),
     h('div', { class: 'card' }, h('strong', {}, 'Зал славы'),
       hall.length ? h('div', { class: 'stack', style: 'margin-top:var(--sp-2)' }, hall.map(x => h('div', { class: 't-small' }, `Сезон ${x.seasonId}: ${x.place} место из ${x.total}, ${starsText(x.stars)}`)))
