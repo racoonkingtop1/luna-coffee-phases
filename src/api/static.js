@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', ttf: 'font/ttf', txt: 'text/plain; charset=utf-8' };
+const isLocalHost = (h = '') => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(h);
 const typeOf = (name) => TYPES[name.split('.').pop()] ?? 'application/octet-stream';
 
 /** root — корень проекта. Иконки, стили и луна берутся из холста design/ (один источник). */
@@ -16,6 +17,7 @@ export function createStatic(root) {
   const files = {
     '/': ['public/index.html', 'text/html; charset=utf-8'],
     '/t': ['public/index.html', 'text/html; charset=utf-8'],
+    '/phone': ['public/phone.html', 'text/html; charset=utf-8'], '/phone.css': ['public/phone.css'], '/phone.js': ['public/phone.js'],
     '/stand': ['public/stand.html', 'text/html; charset=utf-8'],
     '/stand.js': ['public/stand.js'], '/stand.css': ['public/stand.css'],
     '/cabinet': ['public/cabinet.html', 'text/html; charset=utf-8'],
@@ -30,15 +32,22 @@ export function createStatic(root) {
   const cache = new Map();
   return function serveStatic(req, res, path) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+    // Только для локальной разработки: браузер, открывший «/» на localhost, попадает в рамку iPhone 16 (/phone).
+    // Запросы без заголовков Sec-Fetch (тесты, curl, метка) и любые не локальные адреса идут как обычно.
+    const local = isLocalHost(req.headers.host);
+    if (local && path === '/' && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME) {
+      res.writeHead(302, { location: '/phone', 'cache-control': 'no-store' }); res.end(); return true;
+    }
     let body, type;
     if (path === '/ds/icons.svg') { body = cache.get(path) ?? sprite(); type = TYPES.svg; }
     else if (files[path]) { const [f, t] = files[path]; body = read(...f.split('/')); type = t ?? typeOf(f); }
     else return false;
+    const framed = local && (path === '/' || path === '/phone') && req.headers['sec-fetch-dest'] === 'iframe';
     res.writeHead(200, {
       'content-type': type, 'content-length': body.length,
       'cache-control': path.startsWith('/ds/fonts/') ? 'public, max-age=86400' : 'no-cache',
       'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'", 'referrer-policy': 'no-referrer',
+      'content-security-policy': `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors ${framed ? "'self'" : "'none'"}; base-uri 'none'`, 'referrer-policy': 'no-referrer',
     });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;

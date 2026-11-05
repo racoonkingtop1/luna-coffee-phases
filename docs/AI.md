@@ -6,7 +6,7 @@
 `RESHENIYA.md` (владелец) > `SPEC-etap1.md` (логика) > `FACTS.md` (данные) > код. Карта `TRACE.md` и `ADMIN-opis.md` — искать grep-ом, целиком не читать. SPEC очень большой (~325 КБ): читать только нужный раздел по заголовку (`grep -n '^#' docs/SPEC-etap1.md`). Числа: `METRICS.md`.
 
 ## Команды
-- Тесты: `node --no-warnings --test` (ожидаем 230 из 230).
+- Тесты: `node --no-warnings --test` (ожидаем 231 из 231).
 - Сервер: `node --no-warnings src/index.js`. Холст: `design-canvas`, порт 5173.
 
 ## Карта кода

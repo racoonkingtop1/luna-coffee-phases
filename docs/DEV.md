@@ -18,7 +18,7 @@ node --no-warnings --test
 Холст дизайн-системы: конфигурация `design-canvas` в `.claude/launch.json` (статический сервер, порт 5173). Создать владельца: `src/cli/create-owner.js`.
 
 ## Окружение
-`PORT` (3000), `DB_PATH` (по умолчанию `luna.db` в корне), `OWNER_KEY`, `TAG_META_KEY` (hex, 16 байт), `TAG_FILE_KEY` (необязательно), `RECOVERY_PEPPER`. Без `OWNER_KEY` владельческие запросы закрыты; без `TAG_META_KEY` касание метки отвечает 501; без `RECOVERY_PEPPER` код восстановления не выдаётся. Файлы `*.db` и `.env` в git не попадают.
+`PORT` (3000), `DB_PATH` (по умолчанию `luna.db` в корне), `OWNER_KEY`, `TAG_META_KEY` (hex, 16 байт), `TAG_FILE_KEY` (необязательно), `RECOVERY_PEPPER`. Без `OWNER_KEY` владельческие запросы закрыты; без `TAG_META_KEY` касание метки отвечает 501; без `RECOVERY_PEPPER` код восстановления не выдаётся. Файлы `*.db` и `.env` в git не попадают. Только для разработки: на localhost открытие `/` в браузере переносит на `/phone` (гостевая часть в рамке iPhone 16, 393×852); отключается переменной `NO_PHONE_FRAME=1`; для меток, curl и тестов страница `/` отдаётся как обычно.
 
 ## Структура
 - `src/index.js` — запуск. `src/api/server.js` — маршруты, права, лимиты; `static.js` — раздача страниц, шрифтов и защитных заголовков; `ratelimit.js`.

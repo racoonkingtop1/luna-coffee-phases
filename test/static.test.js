@@ -73,3 +73,17 @@ test('таблицы кабинета на телефоне: плотная ка
   assert.match(m[1], /content: attr\(data-l\); display: inline;/);
   assert.match(m[1], /\.tbl__row > :is\(\.act, \.btn\) \{ grid-column: 2; grid-row: 1;/);
 });
+
+test('локальная рамка iPhone 16: браузерный заход на / перенаправляет на /phone, iframe разрешён только на localhost', async () => {
+  const nav = await get('/', { redirect: 'manual', headers: { 'sec-fetch-dest': 'document' } });
+  assert.equal(nav.status, 302);
+  assert.equal(nav.headers.get('location'), '/phone');
+  const plain = await get('/'); // без заголовков браузера (метка, curl, тесты) страница отдаётся как раньше
+  assert.equal(plain.status, 200);
+  assert.match(plain.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  const framed = await get('/', { headers: { 'sec-fetch-dest': 'iframe' } });
+  assert.match(framed.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+  const stand = await get('/stand', { headers: { 'sec-fetch-dest': 'iframe' } });
+  assert.doesNotMatch(stand.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+  for (const p of ['/phone', '/phone.css', '/phone.js']) assert.equal((await get(p)).status, 200, p);
+});

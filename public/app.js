@@ -154,7 +154,7 @@ function welcome() {
     h('p', { class: 't-script' }, 'твоя любимая кофейня в городе'),
     h('p', { class: 't-body t-muted t-balance' }, 'Приходи, собирай фазы Луны и звёзды. Без телефона и почты: достаточно ника.'),
     hasTag && h('div', { class: 'banner banner--info', role: 'status' }, 'Метка прочитана. Создай профиль, и штамп запросим сразу.'),
-    btn('Начать', nick),
+    btn('Начать', () => nick()),
     h('button', { class: 'link', type: 'button', onclick: () => recover() }, 'Уже играл? Введи код'),
   );
 }
