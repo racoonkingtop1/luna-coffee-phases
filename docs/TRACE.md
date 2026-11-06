@@ -27,6 +27,7 @@
 | «Стойка» без привязки: текст не повторяет заголовок | 13.2б | — | `public/stand.js` (`unbound`) | `test/static.test.js` |
 | Вкладка «Сезон» у управляющего (просмотр) | 6д3 | `src/db/users.js` (белый список без изменений) | `public/cabinet.js` (`MGR_GAME`, `tabSeason`) | `test/roles.test.js` |
 | Роль «управляющий», приглашения | 6д2, 14.9 | `src/db/users.js` | `public/settings.js`, `public/menu.js` | `test/roles.test.js` |
+| Демо кабинета с тестовыми данными (localhost:3005) | — | `src/cli/seed-demo.js`, `src/cli/demo.js` | `public/cabinet.js` | `test/seed-demo.test.js` |
 | Меню кабинета | 13.2а | — | `public/menu.js`, `design/admin.js` | `test/nav.test.js` |
 | Раздача страниц и шрифтов, защитные заголовки (в том числе `import.js`) | 6, 9 | `src/api/static.js` | — | `test/static.test.js` |
 | Офлайн-оболочка (кэш) | — | — | `public/sw.js` | — |

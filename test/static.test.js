@@ -123,3 +123,13 @@ test('однотипные плитки в ряд разделены зазор�
   const js = await (await get('/app.js')).text();
   assert.match(js, /class: 'winner'[\s\S]{0,200}team-art--lg/);
 });
+
+test('демо кабинета: при ROOT_PAGE=/cabinet корень ведёт в кабинет, а не в рамку телефона', async () => {
+  process.env.ROOT_PAGE = '/cabinet';
+  try {
+    const nav = await get('/', { redirect: 'manual', headers: { 'sec-fetch-dest': 'document' } });
+    assert.equal(nav.status, 302);
+    assert.equal(nav.headers.get('location'), '/cabinet');
+    assert.equal((await get('/')).status, 200, 'запрос без заголовков браузера отдаётся как обычно');
+  } finally { delete process.env.ROOT_PAGE; }
+});

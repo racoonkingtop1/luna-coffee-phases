@@ -36,8 +36,12 @@ export function createStatic(root) {
     // Запросы без заголовков Sec-Fetch (тесты, curl, метка) и любые не локальные адреса идут как обычно.
     const local = isLocalHost(req.headers.host);
     const inFrame = new URL(req.url, 'http://x').searchParams.get('frame') === '1'; // метка от самой рамки: заголовок Sec-Fetch не везде доходит (service worker)
-    if (local && path === '/' && !inFrame && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME) {
+    if (local && path === '/' && !inFrame && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME && process.env.ROOT_PAGE !== '/cabinet') {
       res.writeHead(302, { location: '/phone', 'cache-control': 'no-store' }); res.end(); return true;
+    }
+    // Демо кабинета (порт 3005): ROOT_PAGE=/cabinet ведёт открытие корня сразу в кабинет, без рамки телефона.
+    if (local && path === '/' && process.env.ROOT_PAGE === '/cabinet' && req.headers['sec-fetch-dest'] === 'document') {
+      res.writeHead(302, { location: '/cabinet', 'cache-control': 'no-store' }); res.end(); return true;
     }
     let body, type;
     if (path === '/ds/icons.svg') { body = cache.get(path) ?? sprite(); type = TYPES.svg; }

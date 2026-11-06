@@ -6,6 +6,20 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "5173", "--bind", "127.0.0.1", "--directory", "design"],
       "port": 5173
+    },
+    {
+      "name": "guest-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--no-warnings", "src/cli/demo.js", "--guest"],
+      "port": 3000,
+      "url": "http://localhost:3000"
+    },
+    {
+      "name": "cabinet-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--no-warnings", "src/cli/demo.js"],
+      "port": 3005,
+      "url": "http://localhost:3005"
     }
   ]
 }
