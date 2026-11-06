@@ -256,6 +256,13 @@
 .adm--fill .adm__main { display: flex; flex-direction: column; gap: var(--sp-5); }
 .adm--fill .adm__main > * { flex: none; min-width: 0; }
 .field > .seg { display: grid; width: 100%; }
+/* Переключатель периода («Неделя / Месяц / Сезон / Период…») — компактный блок по содержимому, а не на всю ширину */
+.seg--fit { justify-self: start; width: fit-content; max-width: 100%; }
+/* «Смена»: позиции меню в 2 столбца от 700 px ширины окна кабинета, в 3 — от 1100 px */
+.shift-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5) var(--sp-6); align-items: start; }
+.shift-grid > * { min-width: 0; }
+@container (min-width: 700px) { .shift-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 1100px) { .shift-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .seg > button { white-space: nowrap; }
 
 /* ── Слой переходов прототипа: куда привела кнопка, мигает рамка экрана ── */

@@ -200,13 +200,13 @@ addEventListener('afterprint', () => { if (themeBeforePrint) document.documentEl
 const NAV = [
   ['Каждый день', [['overview', 'home', 'Обзор'], ['shift', 'cup', 'Смена'], ['stock', 'box', 'Склад']]],
   ['Управление', [['menu', 'book', 'Меню и техкарты'], ['buy', 'cart', 'Закупка'], ['rep', 'chart2', 'Отчёты', true], ['game', 'moon', 'Игра']]],
-  ['Система', [['sys', 'cog', 'Настройки'], ['safe', 'lock', 'Безопасность'], ['log', 'log', 'Журнал']]],
+  ['Система', [['sys', 'cog', 'Настройки'], ['log', 'log', 'Журнал']]],
 ];
 const ITEMS = NAV.flatMap(([, items]) => items);
 const PINNED = ['overview', 'stock', 'shift'];
 const TABS = [...PINNED.map(id => ITEMS.find(x => x[0] === id)), ['more', 'menu', 'Ещё']];
 // Прежние адреса экранов, ставших вкладками, ведут на новые (SPEC 13.2а)
-const ALIAS = { deliv: ['stock', 'deliv'], wo: ['stock', 'wo'], inv: ['stock', 'inv'], ing: ['stock', 'items'], prod: ['stock', 'prod'], rec: ['menu', 'rec'], imp: ['shift', 'imp'], refs: ['sys', 'refs'] };
+const ALIAS = { deliv: ['stock', 'deliv'], wo: ['stock', 'wo'], inv: ['stock', 'inv'], ing: ['stock', 'items'], prod: ['stock', 'prod'], rec: ['menu', 'rec'], imp: ['shift', 'imp'], refs: ['sys', 'refs'], safe: ['sys', 'safe'] };
 const OLD_SUB = { stock: { deliveries: 'deliv', suppliers: 'sup' } };
 // Число позиций склада «Критично»: бейдж у «Склада»; обновляют «Обзор», «Склад» и вход
 let stockLow = 0;
@@ -222,7 +222,7 @@ async function logoutDialog() {
 
 // Роль из ответа сервера (SPEC 14.8г-д): у управляющего меню короче, «Игра» только на просмотр, из «Настроек» только «Мой пароль»
 const isMgr = () => me?.role === 'manager';
-const MGR_HIDDEN = ['safe', 'log'];
+const MGR_HIDDEN = ['log'];
 const navGroups = () => (isMgr() ? NAV.map(([g, items]) => [g, items.filter(([id]) => !MGR_HIDDEN.includes(id))]).filter(([, items]) => items.length) : NAV);
 const navLabel = (id, t) => (isMgr() && id === 'sys' ? 'Мой пароль' : t);
 
@@ -262,8 +262,8 @@ async function route() {
   const moved = ALIAS[id] ?? (OLD_SUB[id]?.[sub] && [id, OLD_SUB[id][sub]]);
   if (moved) { location.replace(location.pathname + '#/' + moved.join('/')); return; }
   const mine = ++renderToken;
-  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, sys: pageSettings, more: pageMore, safe: pageSafe, log: pageLog };
-  const page = isMgr() && MGR_HIDDEN.includes(id) ? async (b) => { put(b, empty('lock', 'Только владелец', 'Этот раздел доступен владельцу. Свой пароль можно сменить в разделе «Мой пароль».')); return { title: id === 'log' ? 'Журнал' : 'Безопасность' }; } : (pages[id] ?? pageOverview);
+  const pages = { overview: pageOverview, game: pageGame, stock: pageStock, shift: pageShift, menu: pageMenu, buy: pagePurchase, rep: pageReports, sys: pageSettings, more: pageMore, log: pageLog };
+  const page = isMgr() && MGR_HIDDEN.includes(id) ? async (b) => { put(b, empty('lock', 'Только владелец', 'Этот раздел доступен владельцу. Свой пароль можно сменить в разделе «Мой пароль».')); return { title: 'Журнал' }; } : (pages[id] ?? pageOverview);
   const body = h('div', { class: 'stackc' });
   const info = await page(body, sub, () => mine === renderToken);
   if (mine !== renderToken) return;
@@ -633,7 +633,7 @@ async function skipAckDialog(w, u) {
 async function tabRewards(panel) {
   const list = h('div', {});
   const PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя'], ['all', 'Всё время']];
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, x]) => h('button', { type: 'button', 'aria-pressed': String(rewardFilter.period === id), onclick: () => { rewardFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, x)));
+  const seg = h('div', { class: 'seg seg--fit', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, x]) => h('button', { type: 'button', 'aria-pressed': String(rewardFilter.period === id), onclick: () => { rewardFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, x)));
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Состояние' }, Object.entries(REWARD_STATUS).map(([id, [x]]) => h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(rewardFilter.statuses.has(id)), onclick: (e) => { const b = e.currentTarget; if (rewardFilter.statuses.has(id)) rewardFilter.statuses.delete(id); else rewardFilter.statuses.add(id); b.setAttribute('aria-pressed', String(rewardFilter.statuses.has(id))); load(0); } }, x[0].toUpperCase() + x.slice(1))));
   const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Ник или код', placeholder: 'Ник или код', value: rewardFilter.q, maxlength: '40' });
   let timer = null;
@@ -679,7 +679,7 @@ const stampFilter = { period: 'today', kinds: new Set(), q: '' };
 async function tabStamps(panel) {
   const list = h('div', {});
   const PERIODS = [['today', 'Сегодня'], ['yesterday', 'Вчера'], ['week', 'Неделя']];
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, t]) => h('button', { type: 'button', 'aria-pressed': String(stampFilter.period === id), onclick: () => { stampFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, t)));
+  const seg = h('div', { class: 'seg seg--fit', role: 'group', 'aria-label': 'Период' }, PERIODS.map(([id, t]) => h('button', { type: 'button', 'aria-pressed': String(stampFilter.period === id), onclick: () => { stampFilter.period = id; seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(PERIODS[i][0] === id))); load(0); } }, t)));
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Тип' }, [['confirmed', 'Подтверждение'], ['rejected', 'Отклонение']].map(([id, t]) => h('button', { type: 'button', class: 'chip chip--select', 'aria-pressed': String(stampFilter.kinds.has(id)), onclick: (e) => { const b = e.currentTarget; if (stampFilter.kinds.has(id)) stampFilter.kinds.delete(id); else stampFilter.kinds.add(id); b.setAttribute('aria-pressed', String(stampFilter.kinds.has(id))); load(0); } }, t)));
   const q = h('input', { class: 'input', type: 'search', inputmode: 'search', 'aria-label': 'Поиск по нику', placeholder: 'Ник', value: stampFilter.q, maxlength: '40' });
   let t = null;

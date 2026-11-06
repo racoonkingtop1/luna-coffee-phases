@@ -160,7 +160,7 @@ async function tabShiftNow(panel) {
   put(panel,
     h('div', { class: 'fgrid' }, field('Игровой день', date, 'Не в будущем'), field('Номер', numberBox), field('Комментарий', comment, 'Необязательно, до 120 знаков')),
     rewardBox,
-    card('Продано', h('div', { class: 'stackc' }, field('Поиск', find), blocks.map(b => b.el),
+    card('Продано', h('div', { class: 'stackc' }, field('Поиск', find), h('div', { class: 'shift-grid' }, blocks.map(b => b.el)),
       field('Фактическая выручка, ₽', h('span', { class: 'inunit' }, revenue, h('span', {}, '₽')), 'Необязательно. Если были скидки; иначе по прейскуранту'), totals, msg, h('div', { class: 'actions' }, send))),
     h('p', { class: 't-small t-muted' }, 'Сырьё списывается по техкартам с самых старых партий. Если чего-то не хватает, остаток уйдёт в минус с предупреждением. Ошибку в смене гасит «Отменить» (обратная запись).'));
   repaint();

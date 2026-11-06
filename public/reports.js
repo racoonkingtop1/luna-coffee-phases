@@ -31,7 +31,7 @@ const repTable = (cols, head, rows, foot, right = []) => h('div', { class: 'rep-
 
 function repHead(tab, p) {
   const seasonOff = repSeasonFrom === null;
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Период' }, REP_PERIODS.map(([id, t]) => h('button', {
+  const seg = h('div', { class: 'seg seg--fit', role: 'group', 'aria-label': 'Период' }, REP_PERIODS.map(([id, t]) => h('button', {
     type: 'button', 'aria-pressed': String(repPeriod.kind === id), disabled: id === 'season' && seasonOff, title: id === 'season' && seasonOff ? 'Нет текущего сезона' : null,
     onclick: () => { if (id === 'custom') return repPeriodDialog(); repPeriod.kind = id; route(); },
   }, t)));

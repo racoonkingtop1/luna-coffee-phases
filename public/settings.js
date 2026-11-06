@@ -11,7 +11,7 @@ const SET_ERR = {
   'bad-category': 'Такой категории нет',
 };
 const setErr = (j) => (j?.error === 'offline' ? 'Нет связи. Значения в полях остались, повторите' : SET_ERR[j?.error] ?? errText(j));
-const SET_TABS = [['general', 'Общие'], ['refs', 'Справочники']];
+const SET_TABS = [['general', 'Общие'], ['refs', 'Справочники'], ['safe', 'Безопасность']];
 
 Object.assign(ACTIONS, { 'user-invite': 'Приглашён пользователь', 'user-revoke': 'Приглашение отозвано', 'user-off': 'Пользователь отключён', 'user-on': 'Пользователь включён', 'role-change': 'Роль изменена' });
 Object.assign(ERR, { 'owner-only': 'Это действие доступно только владельцу', 'must-change': 'Сначала задайте свой пароль' });
@@ -49,6 +49,7 @@ async function pageSettings(body, sub = 'general', alive) {
   const tabs = h('div', { class: 'tabs', role: 'tablist' }, SET_TABS.map(([id, t]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => go('sys', id) }, t)));
   let panel;
   if (tab === 'refs') panel = settingsRefs(d, narrow);
+  else if (tab === 'safe') { panel = h('div', { class: 'stackc' }); await pageSafe(panel); }
   else {
     const u = await api('GET', '/users');
     panel = h('div', { class: 'stackc' }, settingsGeneral(d, narrow), u.status === 200 ? usersCard(u.json, narrow) : banner('warning', 'alert', `Не удалось загрузить пользователей: ${userErr(u.json)}`));
