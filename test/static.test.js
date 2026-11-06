@@ -108,10 +108,28 @@ test('локальная рамка iPhone 16: браузерный заход �
   assert.match(marked.headers.get('content-security-policy'), /frame-ancestors 'self'/);
   const stand = await get('/stand', { headers: { 'sec-fetch-dest': 'iframe' } });
   assert.doesNotMatch(stand.headers.get('content-security-policy'), /frame-ancestors 'self'/);
-  for (const p of ['/phone', '/phone.css', '/phone.js', '/phone-dev.js']) assert.equal((await get(p)).status, 200, p);
+  for (const p of ['/phone', '/phone.css', '/phone.js', '/phone-dev.js', '/phone-live.js']) assert.equal((await get(p)).status, 200, p);
   const page = await (await get('/phone')).text();
   assert.match(page, /id="dev-left"/);
   assert.match(page, /id="dev-right"/);
+});
+
+test('«Стойка» в рамке iPhone 16: /stand-phone кладёт /stand?frame=1 в корпус; рамку разрешает только метка frame=1', async () => {
+  const shell = await get('/stand-phone');
+  assert.equal(shell.status, 200);
+  assert.match(await shell.text(), /src="\/stand\?frame=1"/);
+  const inFrame = await get('/stand?frame=1');
+  assert.match(inFrame.headers.get('content-security-policy'), /frame-ancestors 'self'/);
+  assert.match(await (await get('/stand.js')).text(), /--inset-top/, 'отступ под вырез в рамке');
+});
+
+test('общий прототип /all: три рамки, кабинет и ссылка метки разрешены в рамке только с frame=1, на телефоне полоса прокрутки скрыта', async () => {
+  const page = await (await get('/all')).text();
+  for (const src of ['/?frame=1', '/stand?frame=1', '/cabinet?frame=1']) assert.ok(page.includes(`src="${src}"`), src);
+  for (const p of ['/all.js', '/all.css']) assert.equal((await get(p)).status, 200, p);
+  for (const p of ['/cabinet?frame=1', '/t?frame=1']) assert.match((await get(p)).headers.get('content-security-policy'), /frame-ancestors 'self'/, p);
+  assert.match((await get('/cabinet', { headers: { 'sec-fetch-dest': 'iframe' } })).headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  for (const f of ['/app.css', '/stand.css', '/cabinet.css']) assert.match(await (await get(f)).text(), /@media \(max-width: 1040px\), \(pointer: coarse\) \{ \* \{ scrollbar-width: none; \} \*::-webkit-scrollbar \{ display: none; \} \}/, f);
 });
 
 test('однотипные плитки в ряд разделены зазором, победившее созвездие показано рисунком с подписью', async () => {
@@ -132,4 +150,16 @@ test('демо кабинета: при ROOT_PAGE=/cabinet корень ведё
     assert.equal(nav.headers.get('location'), '/cabinet');
     assert.equal((await get('/')).status, 200, 'запрос без заголовков браузера отдаётся как обычно');
   } finally { delete process.env.ROOT_PAGE; }
+});
+
+test('движение приложения: токен сдвига есть, переходы и нижняя панель на месте, холст описывает переходы', async () => {
+  const tokens = await (await get('/ds/tokens.css')).text();
+  assert.match(tokens, /--slide: 32px/);
+  const js = await (await get('/app.js')).text();
+  for (const s of ['function paint(', 'function kindFor(', "tokenVar('--ease-out')", "tokenPx('--slide'", 'function paintTabs(', 'function moonTween(', 'function countNum(']) assert.ok(js.includes(s), `в app.js нет: ${s}`);
+  assert.match(js, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/, 'уменьшенное движение учитывается');
+  const css = await (await get('/app.css')).text();
+  for (const s of ['.screen-out', '.tabbar__ind', '.tabbar--app.is-off', '.app-sky']) assert.ok(css.includes(s), `в app.css нет: ${s}`);
+  const canvas = await (await import('node:fs/promises')).readFile('design/index.html', 'utf8');
+  assert.match(canvas, /id="vt-demo"/);
 });

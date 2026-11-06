@@ -1,0 +1,35 @@
+/* Общий прототип: три рамки iPhone 16 рядом. Цвета, отступы, размеры — из design/tokens.css. */
+html, body { margin: 0; }
+body { background: var(--bg-sunken); color: var(--text-muted); font-family: var(--font-body); min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); box-sizing: border-box; }
+.top { text-align: center; }
+.top h1 { margin: 0; font-size: 18px; color: var(--text); font-weight: 600; }
+.top p { margin: var(--sp-1) 0 0; font-size: 12px; color: var(--text-faint); }
+.row { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: var(--sp-6); }
+.col { display: grid; justify-items: center; gap: var(--sp-3); }
+.col h2 { margin: 0; font-size: 14px; color: var(--text); font-weight: 600; letter-spacing: .04em; }
+
+/* рамка: размер ячейки .slot задаёт all.js (масштаб), сам корпус 393 × 852 + рамка 12 */
+.slot { position: relative; width: calc(var(--scale, 1) * 421px); height: calc(var(--scale, 1) * 880px); }
+.device { --bezel: 12px; position: absolute; top: 0; left: 0; box-sizing: content-box; width: 393px; height: 852px; padding: var(--bezel);
+  border-radius: 67px; background: var(--night-800); border: 2px solid var(--night-500);
+  box-shadow: 0 0 0 2px var(--night-950), var(--shadow-3), var(--glow-sm); transform: scale(var(--scale, 1)); transform-origin: top left; }
+.screen { position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: var(--bg-sunken); isolation: isolate; }
+iframe { display: block; width: 393px; height: 852px; border: 0; background: var(--bg-sunken); }
+.island { position: absolute; top: 11px; left: 50%; width: 126px; height: 37px; margin-left: -63px; border-radius: var(--r-pill); background: #000; pointer-events: none; z-index: var(--z-toast); }
+.home { position: absolute; bottom: 8px; left: 50%; width: 140px; height: 5px; margin-left: -70px; border-radius: var(--r-pill); background: var(--text); opacity: .55; pointer-events: none; z-index: var(--z-toast); }
+.btn { position: absolute; width: 3px; border-radius: 2px; background: var(--night-500); }
+.btn-action { left: -5px; top: 120px; height: 32px; }
+.btn-up { left: -5px; top: 176px; height: 60px; }
+.btn-down { left: -5px; top: 252px; height: 60px; }
+.btn-power { right: -5px; top: 210px; height: 96px; }
+
+/* кнопки эмуляции под рамкой */
+.emu { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); max-width: 421px; }
+.emu__b { min-height: 36px; padding: var(--sp-1) var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--r-pill); background: var(--surface-2, var(--night-800)); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.emu__b:hover { border-color: var(--accent); }
+.emu__b:active { transform: scale(.97); }
+.emu__b--main { border-style: solid; border-color: var(--accent); }
+.emu__b:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.emu__b:disabled { opacity: .5; cursor: default; }
+.note { margin: 0; text-align: center; font-size: 12px; color: var(--text-faint); min-height: 1.4em; }
+.note a { color: var(--text-muted); }

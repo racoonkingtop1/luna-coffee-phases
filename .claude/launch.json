@@ -20,6 +20,13 @@
       "runtimeArgs": ["--no-warnings", "src/cli/demo.js"],
       "port": 3005,
       "url": "http://localhost:3005"
+    },
+    {
+      "name": "all-demo",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--no-warnings", "src/cli/all.js"],
+      "port": 3020,
+      "url": "http://localhost:3020"
     }
   ]
 }

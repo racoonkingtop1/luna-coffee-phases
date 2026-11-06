@@ -113,11 +113,11 @@
   const GOR = { game: 's-mgr-game', sys: 's-mgr-sys' };
   const goOf = (id, role) => (role === 'mgr' && GOR[id]) || GO[id];
   // Блок аккаунта: один на боковое меню и на ящик «Ещё», обе кнопки выхода
-  const acct = role => `<div class="adm__acct"><div class="who"><span class="avatar avatar--tx">${role === 'mgr' ? 'И' : 'В'}</span><div class="row__main"><b class="t-clip">${role === 'mgr' ? 'irina-luna' : 'kirovgrad-luna'}</b><span class="t-small t-muted">${role === 'mgr' ? 'Управляющий' : 'Владелец'}</span></div></div><button type="button" class="adm__nav" data-go="a-logout">${ic('lock')}Выйти</button></div>`;
+  const acct = role => `<div class="adm__acct"><div class="who"><span class="avatar avatar--tx">${role === 'mgr' ? 'И' : 'В'}</span><div class="row__main"><b class="t-clip">${role === 'mgr' ? 'irina-luna' : 'kirovgrad-luna'}</b><span class="t-small t-muted">${role === 'mgr' ? 'Управляющий' : 'Владелец'}</span></div></div><button type="button" class="adm__nav adm__nav--out" data-go="a-logout">${ic('logout')}<span>Выйти</span></button></div>`;
   const navFor = role => role === 'mgr' ? [[NAV[0][0], NAV[0][1].filter(x => x[0] !== 'counter')], NAV[1], ['Система', [['sys', 'cog', 'Мой пароль']]]] : NAV;
   const critBadge = `<span class="badge badge--danger" aria-label="${crit} критичных">${crit > 9 ? '9+' : crit}</span>`;
   const side = (active, role) => `<div class="adm__side"><div class="adm__sidein"><div class="adm__brand">${ic('moon')}<span>Кабинет</span></div><nav class="adm__navs" aria-label="Разделы кабинета">` +
-    navFor(role).map(([g, items]) => `<div class="adm__grp">${g}</div>` + items.map(([id, i, t]) => `<button type="button" class="adm__nav" data-go="${goOf(id, role)}" ${id === parentOf(active) ? 'aria-current="page"' : ''}>${ic(i)}<span>${t}</span>${id === 'stock' && crit ? critBadge : ''}${role === 'mgr' && id === 'game' ? '<span class="tag">просмотр</span>' : ''}</button>`).join('')).join('') + `</nav>` + acct(role) + `</div></div>`;
+    navFor(role).map(([g, items]) => `<div class="adm__grp">${g}</div>` + items.map(([id, i, t]) => `<button type="button" class="adm__nav" data-go="${goOf(id, role)}" ${id === parentOf(active) ? 'aria-current="page"' : ''}>${ic(i)}<span>${t}</span>${id === 'stock' && crit ? critBadge : ''}${role === 'mgr' && id === 'game' ? '<span class="tag">просмотр</span>' : ''}</button>`).join('')).join('') + `</nav><button type="button" class="adm__nav adm__fold" aria-expanded="true" data-fold>${ic('panel')}<span>Свернуть</span></button>` + acct(role) + `</div></div>`;
   // Нижняя панель знает роль: у управляющего нет «Стойки», панель из четырёх пунктов
   const tabs = (active, role) => { const T = role === 'mgr' ? TABS.filter(t => t[0] !== 'counter') : TABS; return `<nav class="adm__tabs" aria-label="Разделы" style="grid-template-columns:repeat(${T.length},1fr)">${T.map(([id, i, t]) => `<button type="button" class="adm__tab" data-go="${role === 'mgr' && id === 'more' ? 'x-more-mgr' : GOM[id]}" ${id === tabOf(active) ? 'aria-current="page"' : ''}>${ic(i)}<span>${t}</span>${id === 'stock' && crit ? critBadge : ''}</button>`).join('')}</nav>`; };
   // Ящик «Ещё» строится из того же NAV; пометка «на компьютере» берётся из таблицы доступности MATRIX (ниже)
@@ -975,6 +975,20 @@
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-go][role=button]')) { e.preventDefault(); e.target.click(); }
     });
     // меню действий, переключатели, статусы, вкладки, переходы
+    // боковое меню: сворачивание до иконок и подсказка с названием пункта (то же, что в приложении)
+    const foldTip = (adm) => adm.querySelector(':scope > .adm__tip') || adm.appendChild(Object.assign(document.createElement('div'), { className: 'adm__tip', role: 'presentation' }));
+    const tipShow = e => {
+      const item = e.target.closest && e.target.closest('.adm__side .adm__nav'); const adm = item && item.closest('.adm'); if (!adm || !adm.classList.contains('adm--fold')) return;
+      const fb = adm.querySelector('.adm__fold'); if (!fb || getComputedStyle(fb).display === 'none') return;
+      const a = adm.getBoundingClientRect(), r = item.getBoundingClientRect(), t = foldTip(adm), sp = item.querySelector(':scope > span:not(.badge):not(.tag)');
+      t.textContent = sp ? sp.textContent : item.textContent.trim(); t.style.top = (r.top - a.top + r.height / 2) + 'px'; t.style.left = (r.right - a.left + 10) + 'px'; t.classList.add('is-on');
+    };
+    const tipHide = e => { const adm = e.target.closest && e.target.closest('.adm'); const t = adm && adm.querySelector(':scope > .adm__tip'); if (t) t.classList.remove('is-on'); };
+    document.addEventListener('mouseover', tipShow); document.addEventListener('focusin', tipShow);
+    document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('.adm__side .adm__nav')) tipHide(e); }); document.addEventListener('focusout', tipHide);
+    document.addEventListener('click', e => {
+      const fb = e.target.closest('[data-fold]'); if (fb) { const adm = fb.closest('.adm'), on = !adm.classList.contains('adm--fold'); adm.classList.toggle('adm--fold', on); fb.querySelector('span').textContent = on ? 'Развернуть' : 'Свернуть'; fb.setAttribute('aria-label', on ? 'Развернуть меню' : 'Свернуть меню'); fb.setAttribute('aria-expanded', String(!on)); tipHide(e); return; }
+    });
     document.addEventListener('click', e => {
       const mb = e.target.closest('[data-menu]'); if (mb) { toggleMenu(mb); return; }
       if (!e.target.closest('.menu') || e.target.closest('.menu .pop__item')) closeMenus();

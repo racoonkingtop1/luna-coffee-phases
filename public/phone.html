@@ -7,6 +7,7 @@
 <title>Луна Кофе — просмотр в рамке iPhone 16</title>
 <link rel="stylesheet" href="/ds/tokens.css">
 <link rel="stylesheet" href="/phone.css">
+<script src="/phone-live.js"></script>
 <script src="/phone.js" defer></script>
 <script src="/phone-dev.js" defer></script>
 </head>
@@ -25,10 +26,15 @@
         <span class="home" aria-hidden="true"></span>
       </div>
     </div>
+    <button class="puck" id="tag-tap" type="button" aria-label="Приложить телефон к метке на стойке">
+      <span class="puck__disc" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 0 8M10 5.5a10 10 0 0 1 0 13M14 3a14 14 0 0 1 0 18"/></svg></span>
+      <span class="puck__t"><strong>Метка на стойке</strong><small>нажми, как будто приложил телефон</small></span>
+    </button>
     <p class="hint">Просмотр только на localhost · 393 × 852 · <a href="/stand">Стойка</a> · <a href="/cabinet">Кабинет</a> · <button class="dev-toggle" id="dev-toggle" type="button" aria-pressed="true">Панели</button></p>
   </div>
   <aside class="dev dev--right" aria-label="Состояния">
     <h2 class="dev__t">Состояния</h2>
+    <div id="dev-desk"></div>
     <div id="dev-right"></div>
   </aside>
 </main>

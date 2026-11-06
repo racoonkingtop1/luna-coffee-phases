@@ -2,7 +2,10 @@
 // Ник гостя и любой текст сервера попадают в страницу только через textContent.
 'use strict';
 
-const DEVICE_KEY = 'luna.stand.device';
+// В рамке iPhone 16 (/stand-phone на localhost) env() равен нулю: место под Dynamic Island и полосу «домой» ставим сами.
+if (/[?&]frame=1(&|$)/.test(location.search)) { document.documentElement.style.setProperty('--inset-top', '59px'); document.documentElement.style.setProperty('--inset-bottom', '34px'); }
+
+const DEVICE_KEY ='luna.stand.device';
 const SESSION_KEY = 'luna.stand.session';
 const POLL_MS = 3000;
 const GAP_MIN = 30;

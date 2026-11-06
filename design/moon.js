@@ -175,6 +175,6 @@
     });
   }
 
-  window.Luna = { moonSVG, loaderSVG, avatarHTML, burst, toast, go };
+  window.Luna = { moonSVG, loaderSVG, avatarHTML, burst, toast, go, phasePath };
   document.addEventListener('DOMContentLoaded', init);
 })();

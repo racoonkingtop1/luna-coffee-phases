@@ -5,12 +5,12 @@
 (function () {
   'use strict';
   var frame = document.getElementById('app');
-  var KEY = 'luna.phonedev';
+  var KEY = 'luna.phonedev.2';
   var DAY = 86400000, MIN = 60000;
 
   // ── Состояние панелей (запоминается в этом браузере) ──
   var S = {
-    data: 'demo',          // 'demo' — демо-данные, 'server' — настоящий сервер
+    data: 'live',          // 'live' — живая игра (phone-live.js), 'demo' — данные из переключателей панели, 'server' — настоящий сервер
     net: 'ok',             // ok | offline | slow | error | expired (401)
     profile: true,         // в демо есть профиль (токен в памяти); не запоминается
     tagResult: 'ok',       // ответ на метку: ok | replayed | expired | bad | limit
@@ -131,6 +131,71 @@
     });
   }
 
+  // ── Живая игра ──
+  // Ответы «сервера» даёт phone-live.js (window.__lunaLiveApi); ему нужно только состояние панели: режим, сеть, ответ на метку.
+  window.__phoneDevState = function () { return S; };
+  // Касание метки: как в жизни, приложение открывается по ссылке метки (ссылка у каждого касания своя)
+  var tapTimer = null;
+  function tapTag() {
+    if (!ready()) return;
+    var puck = document.getElementById('tag-tap');
+    if (puck) { puck.classList.remove('is-tap'); void puck.offsetWidth; puck.classList.add('is-tap'); clearTimeout(tapTimer); tapTimer = setTimeout(function () { puck.classList.remove('is-tap'); }, 1400); }
+    stopAll(); stopTour();
+    var w = win();
+    if (S.data === 'demo') { go(tagFlow(S.request === 'none' ? 'confirmed' : S.request, S.profile)); return; }
+    S.tapSeq = (S.tapSeq || 0) + 1; persist();
+    try { w.sessionStorage.setItem('luna.tag', JSON.stringify({ picc: 'tag-' + Date.now().toString(36) + '-' + S.tapSeq, cmac: 'live' })); } catch (e) { /* без хранилища метки нет */ }
+    w.takeTagFromUrl();
+    w.start();
+  }
+  document.getElementById('tag-tap').addEventListener('click', tapTag);
+
+  // Консоль бариста (живая игра): заявка, награды, время и сезон
+  var deskBox = document.getElementById('dev-desk'), deskSig = '', deskCount = null;
+  function fmtLeft(ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function fmtAt(t) { return new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
+  function renderDesk() {
+    var L = window.LunaLive;
+    if (!deskBox) return;
+    if (S.data !== 'live' || !L) { deskBox.replaceChildren(); deskSig = ''; return; }
+    var d = L.desk(), sig = JSON.stringify([d.request && [d.request.id, d.request.waitMs > 0], d.rewards, d.mode, d.season, d.current, Math.floor(d.shifted / 60000)]);
+    if (d.request) deskCount && (deskCount.textContent = fmtLeft(d.request.expiresAt - d.at));
+    if (sig === deskSig) return; deskSig = sig;
+    var box = el('div', 'dev-desk');
+    box.append(el('h2', 'dev__t', 'Стойка бариста (имитация)'));
+    box.append(el('p', 'dev-note', d.current ? 'Игрок: ' + d.current.nick + ' · визитов ' + d.current.visits + ' · звёзд ' + d.current.stars + ' · штампов ' + d.current.cardStamps + ' из 8' : 'Профиля нет: создайте его в приложении.'));
+    var req = el('div', 'dev-desk__req');
+    if (d.request) {
+      deskCount = el('b', null, fmtLeft(d.request.expiresAt - d.at));
+      var line = el('p', 'dev-desk__line'); line.append(document.createTextNode('Просит штамп: '), el('strong', null, d.request.nick), document.createTextNode(' · осталось '), deskCount);
+      req.append(line);
+      if (d.request.waitMs > 0) req.append(el('p', 'dev-note', 'Рано: с прошлого штампа меньше 30 минут (ещё ' + Math.ceil(d.request.waitMs / MIN) + ' мин). Перемотайте время ниже.'));
+      var row = el('div', 'dev-list');
+      row.append(button('Подтвердить', function () { L.confirm(); }, 'dev-btn--ok'), button('Отклонить', function () { L.reject(); }, ''));
+      req.append(row);
+    } else { deskCount = null; req.append(el('p', 'dev-note', 'Заявок нет. Приложите телефон к метке под рамкой.')); }
+    box.append(req);
+    var mode = el('div', 'dev-seg'); mode.setAttribute('role', 'group'); mode.setAttribute('aria-label', 'Бариста отвечает');
+    [['confirm', 'Подтверждает'], ['reject', 'Отклоняет'], ['manual', 'Вручную']].forEach(function (o) {
+      var b = el('button', null, o[1]); b.type = 'button'; b.setAttribute('aria-pressed', String(d.mode === o[0])); b.addEventListener('click', function () { L.setMode(o[0]); }); mode.append(b);
+    });
+    box.append(el('p', 'dev-row__l', 'Бариста отвечает (через 4,5 с)'), mode);
+    box.append(el('p', 'dev-row__l', 'Награды, которые ждут выдачи'));
+    if (!d.rewards.length) box.append(el('p', 'dev-note', 'Нет. 8 штампов или полнолуние создадут награду.'));
+    d.rewards.forEach(function (r) {
+      var it = el('div', 'dev-desk__rew'); it.append(el('span', null, r.nick + ' · ' + r.code + ' · ' + r.text));
+      var acts = el('div', 'dev-list'); acts.append(button('Выдать', function () { L.issue(r.id); }, 'dev-btn--ok'), button('Отменить', function () { L.cancelReward(r.id); }, '')); it.append(acts); box.append(it);
+    });
+    box.append(el('p', 'dev-row__l', 'Время в игре: ' + fmtAt(d.at) + ' · день ' + d.season.day + ' сезона ' + d.season.id + (d.season.state === 'active' ? '' : ' (' + (d.season.state === 'between' ? 'между сезонами' : d.season.state) + ')')));
+    var time = el('div', 'dev-list');
+    time.append(button('+30 минут', function () { L.skip(30 * MIN); }), button('+10 минут', function () { L.skip(10 * MIN); }), button('Следующий день', function () { L.nextDay(); }),
+      d.season.state === 'active' ? button('Закончить сезон', function () { L.endSeason(); }) : button('Начать сезон ' + (d.season.id + 1), function () { L.startSeason(); }));
+    box.append(time);
+    deskBox.replaceChildren(box);
+  }
+  if (window.LunaLive) window.LunaLive.onChange(renderDesk);
+  setInterval(renderDesk, 1000);
+
   // ── Подключение к приложению в рамке ──
   var memToken = null;
   function attach() {
@@ -192,9 +257,12 @@
   function pathOf(r) { return r.path.replace(':id', '1'); }
   function openRoute(r) {
     var path = pathOf(r);
-    if (/^\/reward\/\d+$/.test(path) && S.waiting < 1) { S.waiting = 1; persist(); renderRight(); }
-    if (r.path === '/stamp/wait' && S.request === 'none') { S.request = 'pending'; persist(); renderRight(); }
-    if (r.guest) { S.profile = false; memToken = null; renderRight(); }
+    if (S.data !== 'live' && /^\/reward\/\d+$/.test(path) && S.waiting < 1) { S.waiting = 1; persist(); renderRight(); }
+    if (S.data !== 'live' && r.path === '/stamp/wait' && S.request === 'none') { S.request = 'pending'; persist(); renderRight(); }
+    if (S.data === 'live') {
+      if (r.auth && !win().__lunaDev.store.get('luna.token')) win().__lunaDev.store.set('luna.token', window.LunaLive.ensureVeteran());
+      if (/^\/reward\/\d+$/.test(path)) { var wr = window.LunaLive.desk().rewards[0]; path = wr ? '/reward/' + wr.id : '/reward'; }
+    } else if (r.guest) { S.profile = false; memToken = null; renderRight(); }
     else if (r.auth && !S.profile) { S.profile = true; memToken = 'demo-token'; renderRight(); }
     if (r.path === '/code' || r.path === '/profile/code/show') { try { win().sessionStorage.setItem('luna.code', 'K7Q2 M9XA T4WE'); } catch (e) { /* без хранилища кода нет */ } }
     goPath(path);
@@ -241,6 +309,12 @@
       later(function () { if (w.Luna && w.Luna.burst) w.Luna.burst(w.document.getElementById('app'), 22, {}); }, 400);
     }, 2500);
   }
+  var LIVE_SCENARIOS = [
+    ['Касание метки', function () { tapTag(); }],
+    ['Новый игрок: с приветствия', function () { try { var w = win(); w.localStorage.removeItem('luna.token'); w.sessionStorage.clear(); } catch (e) { /* нет доступа */ } reload(); }],
+    ['Ветеран «Звёздочка»: сразу в игру', function () { var w = win(); w.localStorage.setItem('luna.token', window.LunaLive.ensureVeteran()); w.sessionStorage.removeItem('luna.code'); w.start(); }],
+    ['Вход по коду K7Q2 M9XA T4WE', function () { try { var w = win(); w.localStorage.removeItem('luna.token'); w.sessionStorage.clear(); } catch (e) { /* нет доступа */ } pending = function () { setTimeout(function () { ev('nav')('/recover'); }, 700); }; reload(); }]
+  ];
   var SCENARIOS = [
     ['Касание метки: бариста подтвердил', tagFlow('confirmed', true)],
     ['Касание метки: бариста отклонил', tagFlow('rejected', true)],
@@ -257,6 +331,7 @@
     ['Карта: набрать 8 штампов', function (w) { stampTour(w); }]
   ];
   var STORAGE = [
+    ['Сбросить игру (живую)', function () { if (window.LunaLive) window.LunaLive.reset(); try { frame.contentWindow.localStorage.removeItem('luna.token'); frame.contentWindow.sessionStorage.clear(); } catch (e) { /* нет доступа */ } reload(); }],
     ['Сбросить демо-профиль', function () { S.data = 'demo'; S.profile = true; reload(); }],
     ['Очистить хранилище рамки', function () { if (confirm('Очистить хранилище приложения в рамке (настоящий токен профиля и сохранённый рейтинг)? Профиль на сервере останется, вернуться можно по коду восстановления.')) { try { frame.contentWindow.localStorage.clear(); frame.contentWindow.sessionStorage.clear(); } catch (e) { /* нет доступа */ } reload(); } }],
     ['Перезагрузить рамку', function () { reload(); }]
@@ -285,12 +360,13 @@
   // ── Правая панель: состояния ──
   function seg(label, key, options, after) { return { kind: 'seg', label: label, key: key, options: options, after: after }; }
   function step(label, key, min, max) { return { kind: 'step', label: label, key: key, min: min, max: max }; }
-  function flag(label, key, after) { return { kind: 'flag', label: label, key: key, after: after }; }
+  function flag(label, key, after, only) { return { kind: 'flag', label: label, key: key, after: after, only: only }; }
+  var DEMO_ONLY = ['Сезон', 'Игрок', 'Награды', 'Рейтинг и созвездия'];
   var STATES = [
     ['Данные', 'Действуют на все экраны.', [
-      seg('Источник', 'data', [['demo', 'Демо'], ['server', 'Сервер']], function () { reload(); }),
+      seg('Источник', 'data', [['live', 'Живая игра'], ['demo', 'Панель'], ['server', 'Сервер']], function () { reload(); renderDesk(); renderLeft(); }),
       seg('Сеть', 'net', [['ok', 'Есть'], ['slow', 'Медленно'], ['offline', 'Нет'], ['error', '500'], ['expired', '401']]),
-      flag('Профиль создан', 'profile', function () { memToken = S.profile ? 'demo-token' : null; })
+      flag('Профиль создан', 'profile', function () { memToken = S.profile ? 'demo-token' : null; }, 'demo')
     ]],
     ['Сезон', '/home, /rating, /rating/week, /teams, /season, /profile/badges', [
       seg('Состояние', 'season', [['active', 'Идёт'], ['none', 'Нет'], ['paused', 'Пауза'], ['between', 'Между']]),
@@ -317,9 +393,9 @@
       seg('Рейтинг', 'rating', [['full', 'Топ-20'], ['outside', 'Я за топом'], ['empty', 'Пусто']]),
       seg('Смена созвездия', 'teamChange', [['first', 'Первая'], ['open', 'Можно'], ['limit', 'Была'], ['locked', 'Поздно']])
     ]],
-    ['Метка и заявка', 'Метка: старт по ссылке метки (сценарии слева). Заявка: /stamp/wait → /stamp/done.', [
+    ['Метка и заявка', 'Метка: старт по ссылке метки (кнопка под рамкой). Заявка: /stamp/wait → /stamp/done.', [
       seg('Метка', 'tagResult', [['ok', 'Верна'], ['replayed', 'Уже была'], ['expired', 'Устарела'], ['bad', 'Не та'], ['limit', 'Лимит']]),
-      seg('Ответ бариста', 'request', [['none', 'Нет заявки'], ['pending', 'Ждёт'], ['confirmed', 'Да'], ['rejected', 'Нет'], ['expired', 'Время'], ['cancelled', 'Отмена']])
+      { kind: 'seg', label: 'Ответ бариста', key: 'request', only: 'demo', options: [['none', 'Нет заявки'], ['pending', 'Ждёт'], ['confirmed', 'Да'], ['rejected', 'Нет'], ['expired', 'Время'], ['cancelled', 'Отмена']] }
     ]],
     ['Устройство', 'Все экраны.', [
       seg('Тема', 'theme', [['dark', 'Тёмная'], ['light', 'Светлая']]),
@@ -407,9 +483,12 @@
       items.forEach(function (it) { list.append(button(it[0], function () { stopAll(); stopTour(); if (raw) it[1](win()); else go(it[1]); }, cls)); });
       box.append(group(title, list, open, hint));
     }
-    plain('Сценарии', SCENARIOS, 'dev-btn--act', true, 'Цепочка переходов, как у гостя: ответ бариста приходит через 4,5 с.');
-    plain('Сообщения без адреса', MESSAGES, '', false, 'Показываются поверх экрана; адрес остаётся от того, откуда пришли.');
-    plain('Анимации', ANIM, 'dev-btn--act', false);
+    if (S.data === 'live') plain('Сценарии', LIVE_SCENARIOS, 'dev-btn--act', true, 'Игра живая: всё, что вы делаете в приложении, сохраняется, а бариста отвечает справа.');
+    else plain('Сценарии', SCENARIOS, 'dev-btn--act', true, 'Цепочка переходов, как у гостя: ответ бариста приходит через 4,5 с.');
+    if (S.data !== 'live') {
+      plain('Сообщения без адреса', MESSAGES, '', false, 'Показываются поверх экрана; адрес остаётся от того, откуда пришли.');
+      plain('Анимации', ANIM, 'dev-btn--act', false);
+    }
     plain('Профиль и хранилище', STORAGE, 'dev-btn--act', false, '', true);
   }
 
@@ -423,8 +502,10 @@
   function renderRight() {
     var box = document.getElementById('dev-right'); box.replaceChildren();
     STATES.forEach(function (sec) {
+      if (S.data !== 'demo' && DEMO_ONLY.indexOf(sec[0]) > -1) return; // эти переключатели подменяют данные только в режиме «Панель»
       var body = el('div', 'dev-fields');
       sec[2].forEach(function (f) {
+        if (f.only && f.only !== S.data) return;
         var row = el('div', 'dev-row');
         row.append(el('span', 'dev-row__l', f.label));
         if (f.kind === 'seg') {
@@ -460,8 +541,8 @@
       box.append(g);
     });
     var note = el('p', 'dev-note');
-    note.textContent = S.data === 'demo'
-      ? 'Сейчас приложение берёт данные из панели, а не с сервера: база luna.db не меняется.'
+    note.textContent = S.data === 'live' ? 'Живая игра: данные хранятся в этом браузере, сервер и база luna.db не нужны. «Сбросить игру» слева возвращает начало.'
+      : S.data === 'demo' ? 'Сейчас приложение берёт данные из панели, а не с сервера: база luna.db не меняется.'
       : 'Сейчас рамка работает с настоящим сервером. Переключатели данных не действуют.';
     box.append(note);
   }
@@ -469,7 +550,7 @@
   // масштаб: «Авто» считает phone.js, остальные значения задают размер вручную
   window.__phoneDevScale = function () { return S.scale; };
 
-  renderLeft(); renderRight(); applyDevice();
+  renderLeft(); renderRight(); applyDevice(); renderDesk();
   document.getElementById('dev-toggle').addEventListener('click', function () {
     var on = document.body.classList.toggle('dev-hidden');
     this.setAttribute('aria-pressed', String(!on));

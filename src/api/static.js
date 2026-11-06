@@ -17,8 +17,9 @@ export function createStatic(root) {
   const files = {
     '/': ['public/index.html', 'text/html; charset=utf-8'],
     '/t': ['public/index.html', 'text/html; charset=utf-8'],
-    '/phone': ['public/phone.html', 'text/html; charset=utf-8'], '/phone.css': ['public/phone.css'], '/phone.js': ['public/phone.js'], '/phone-dev.js': ['public/phone-dev.js'],
-    '/stand': ['public/stand.html', 'text/html; charset=utf-8'],
+    '/phone': ['public/phone.html', 'text/html; charset=utf-8'], '/phone.css': ['public/phone.css'], '/phone.js': ['public/phone.js'], '/phone-dev.js': ['public/phone-dev.js'], '/phone-live.js': ['public/phone-live.js'],
+    '/stand': ['public/stand.html', 'text/html; charset=utf-8'], '/stand-phone': ['public/stand-phone.html', 'text/html; charset=utf-8'],
+    '/all': ['public/all.html', 'text/html; charset=utf-8'], '/all.js': ['public/all.js'], '/all.css': ['public/all.css'],
     '/stand.js': ['public/stand.js'], '/stand.css': ['public/stand.css'],
     '/cabinet': ['public/cabinet.html', 'text/html; charset=utf-8'],
     '/cabinet.js': ['public/cabinet.js'], '/stock.js': ['public/stock.js'], '/menu.js': ['public/menu.js'], '/shift.js': ['public/shift.js'], '/import.js': ['public/import.js'], '/purchase.js': ['public/purchase.js'], '/reports.js': ['public/reports.js'], '/settings.js': ['public/settings.js'], '/cabinet.css': ['public/cabinet.css'],
@@ -36,18 +37,20 @@ export function createStatic(root) {
     // Запросы без заголовков Sec-Fetch (тесты, curl, метка) и любые не локальные адреса идут как обычно.
     const local = isLocalHost(req.headers.host);
     const inFrame = new URL(req.url, 'http://x').searchParams.get('frame') === '1'; // метка от самой рамки: заголовок Sec-Fetch не везде доходит (service worker)
-    if (local && path === '/' && !inFrame && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME && process.env.ROOT_PAGE !== '/cabinet') {
+    if (local && path === '/' && !inFrame && req.headers['sec-fetch-dest'] === 'document' && !process.env.NO_PHONE_FRAME && !['/cabinet', '/stand', '/all'].includes(process.env.ROOT_PAGE)) {
       res.writeHead(302, { location: '/phone', 'cache-control': 'no-store' }); res.end(); return true;
     }
     // Демо кабинета (порт 3005): ROOT_PAGE=/cabinet ведёт открытие корня сразу в кабинет, без рамки телефона.
-    if (local && path === '/' && process.env.ROOT_PAGE === '/cabinet' && req.headers['sec-fetch-dest'] === 'document') {
-      res.writeHead(302, { location: '/cabinet', 'cache-control': 'no-store' }); res.end(); return true;
+    // Демо «Стойки» (порт 3010): ROOT_PAGE=/stand открывает корень сразу на странице бариста.
+    // Общий прототип (порт 3020): ROOT_PAGE=/all показывает три рамки рядом.
+    if (local && path === '/' && ['/cabinet', '/stand', '/all'].includes(process.env.ROOT_PAGE) && req.headers['sec-fetch-dest'] === 'document') {
+      res.writeHead(302, { location: process.env.ROOT_PAGE === '/stand' ? '/stand-phone' : process.env.ROOT_PAGE, 'cache-control': 'no-store' }); res.end(); return true;
     }
     let body, type;
     if (path === '/ds/icons.svg') { body = cache.get(path) ?? sprite(); type = TYPES.svg; }
     else if (files[path]) { const [f, t] = files[path]; body = read(...f.split('/')); type = t ?? typeOf(f); }
     else return false;
-    const framed = local && (path === '/' || path === '/phone') && (inFrame || req.headers['sec-fetch-dest'] === 'iframe');
+    const framed = local && ((path === '/' || path === '/phone') && (inFrame || req.headers['sec-fetch-dest'] === 'iframe') || ['/stand', '/cabinet', '/t'].includes(path) && inFrame);
     res.writeHead(200, {
       'content-type': type, 'content-length': body.length,
       'cache-control': path.startsWith('/ds/fonts/') ? 'public, max-age=86400' : 'no-cache',

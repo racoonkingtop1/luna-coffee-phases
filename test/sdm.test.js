@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCipheriv } from 'node:crypto';
-import { aesCmac, checkSdm, createTagVerifier } from '../src/tag/sdm.js';
+import { aesCmac, checkSdm, createTagVerifier, signTag } from '../src/tag/sdm.js';
 
 const h = (s) => Buffer.from(s, 'hex');
 
@@ -46,4 +46,14 @@ test('createTagVerifier: ключ обязателен и должен быть 
   const key = '00112233445566778899aabbccddeeff';
   const verify = createTagVerifier({ metaKey: key });
   assert.equal(verify(makeTag(h(key), '04958caa5c5e80', 1)).ok, true);
+});
+
+test('signTag (демо-касание): собранная ссылка совпадает с независимой сборкой теста и проходит проверку; чужой ключ и счётчик не подходят', () => {
+  const key = '00112233445566778899aabbccddeeff';
+  const verify = createTagVerifier({ metaKey: key });
+  const t = signTag({ metaKey: key }, { uid: '04a1b2c3d4e5f6', counter: 70000 });
+  assert.deepEqual(t, makeTag(h(key), '04a1b2c3d4e5f6', 70000));
+  assert.deepEqual(verify(t), { ok: true, uid: '04a1b2c3d4e5f6', counter: 70000 });
+  assert.equal(createTagVerifier({ metaKey: 'ffeeddccbbaa99887766554433221100' })(t).ok, false);
+  assert.throws(() => signTag({ metaKey: key }, { uid: '12', counter: 1 }), /bad-tag-input/);
 });

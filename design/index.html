@@ -63,6 +63,8 @@
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.600" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.600" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.600" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
   <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></symbol>
 </svg>
 
@@ -120,7 +122,7 @@
       <div class="demo"><div class="card" style="box-shadow:var(--shadow-1)"><span class="lbl">shadow-1</span></div><div class="card" style="box-shadow:var(--shadow-2)"><span class="lbl">shadow-2</span></div><div class="card" style="box-shadow:var(--shadow-3)"><span class="lbl">shadow-3</span></div></div>
       <div class="demo"><div class="card" style="box-shadow:var(--glow-sm)"><span class="lbl">glow-sm</span></div><div class="card" style="box-shadow:var(--glow-md)"><span class="lbl">glow-md</span></div><div class="card" style="box-shadow:var(--glow-lg)"><span class="lbl">glow-lg</span></div></div>
       <h3>Движение</h3>
-      <p class="t-small t-num">fast 120 мс (нажатие) · base 220 (смена состояния) · slow 420 (появление) · lunar 1400 (луна). Кривые: out — появление, in-out — смена, spring — «пружинка» для наград. Задержка между соседями 60 мс. Всё отключается при «уменьшить движение» в системе и кнопкой «Без» вверху.</p>
+      <p class="t-small t-num">fast 120 мс (нажатие) · base 220 (смена состояния) · slow 420 (появление) · lunar 1400 (луна). Кривые: out — появление, in-out — смена, spring — «пружинка» для наград. Задержка между соседями 60 мс (stagger). Сдвиг экрана при переходе 32 px (slide). Всё отключается при «уменьшить движение» в системе и кнопкой «Без» вверху.</p>
     </div>
   </div>
 </section>
@@ -649,6 +651,10 @@
   <div class="grid">
     <div class="panel sky" id="delight-burst" style="min-height:260px;position:relative"><h3>Искры (успех, новая фаза)</h3><button class="btn btn--primary" data-burst="#delight-burst">Бабах</button><p class="t-small">Звёзды разлетаются из точки нажатия и гаснут за секунду. Нажми в любом месте кнопки: искры стартуют оттуда.</p></div>
     <div class="panel"><h3>Штамп «ставится»</h3><div class="stamps" id="stamp-demo" style="width:100%"><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp is-full is-new"><svg class="ic"><use href="#i-cup"/></svg></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp"></span><span class="stamp is-reward"><svg class="ic"><use href="#i-gift"/></svg></span></div><button class="btn btn--secondary btn--sm" data-replay="#stamp-demo .is-new" data-cls="is-new">Повторить</button></div>
+    <div class="panel" id="vt-demo"><h3>Переходы между экранами</h3>
+      <div class="demo"><button class="btn btn--secondary btn--sm" type="button" data-vt="forward">Вперёд</button><button class="btn btn--secondary btn--sm" type="button" data-vt="back">Назад</button><button class="btn btn--secondary btn--sm" type="button" data-vt="tab-r">Вкладка →</button><button class="btn btn--secondary btn--sm" type="button" data-vt="tab-l">← Вкладка</button><button class="btn btn--secondary btn--sm" type="button" data-vt="rise">Шаг входа</button></div>
+      <div class="vt-stage" style="position:relative;height:104px;overflow:hidden;border-radius:var(--r-md);border:1px solid var(--border);background:var(--surface-2)"><div class="card vt-card" style="position:absolute;inset:var(--sp-3);display:grid;place-items:center"><strong>Экран</strong></div></div>
+      <p class="t-small t-balance">Вперёд: новый экран приезжает справа на slide (32 px) и проявляется, старый уходит влево на половину и гаснет (slow, 420 мс). Назад: зеркально. Вкладка: сдвиг вдвое короче, в сторону вкладки (base, 220 мс), бегунок под вкладкой переезжает пружинкой. Шаг входа: подъём на 16 px. Та же вкладка (сезон ↔ неделя): смена на месте. Элементы экрана появляются по очереди (stagger 60 мс), полоски заполняются, числа докручиваются, луна плавно меняет фазу (lunar), новые штампы ставятся. Быстрый ответ сервера: лоадер не мигает (показ откладывается на 220 мс). «Уменьшить движение»: всё сразу.</p></div>
     <div class="panel"><h3>Рост числа</h3><p class="t-display t-num t-accent"><span class="count-num" id="count-demo">14</span></p><button class="btn btn--secondary btn--sm" id="count-btn">+1 звезда</button></div>
     <div class="panel"><h3>Появление по очереди</h3><div id="stagger-demo" style="display:grid;gap:var(--sp-2)"><div class="card reveal" style="--i:0">Звёзды</div><div class="card reveal" style="--i:1">Штампы</div><div class="card reveal" style="--i:2">Задания</div></div><button class="btn btn--secondary btn--sm" id="stagger-btn">Повторить</button></div>
     <div class="panel" data-egg-host><h3>Пасхалка: луна подмигивает</h3>
@@ -790,6 +796,12 @@
 
   // Повторы анимаций
   $$('[data-replay]').forEach(b => b.addEventListener('click', () => { const t = $(b.dataset.replay); t.classList.remove(b.dataset.cls); void t.offsetWidth; t.classList.add(b.dataset.cls); }));
+  document.querySelectorAll('[data-vt]').forEach(b => b.addEventListener('click', () => {
+    const card = document.querySelector('.vt-card'), X = 32, k = b.dataset.vt, cs = getComputedStyle(document.documentElement), ms = (n, f) => parseFloat(cs.getPropertyValue(n)) || f;
+    const dx = { forward: X, back: -X, 'tab-r': X / 2, 'tab-l': -X / 2, rise: 0 }[k], dy = k === 'rise' ? X / 2 : 0, d = k.startsWith('tab') ? ms('--dur-base', 220) : ms('--dur-slow', 420);
+    if (document.documentElement.dataset.motion === 'off') return;
+    card.animate([{ transform: `translate(${dx}px, ${dy}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: d, easing: cs.getPropertyValue('--ease-out') || 'ease-out' });
+  }));
   let n = 14; $('#count-btn').addEventListener('click', ev => { const e = $('#count-demo'); e.textContent = ++n; e.classList.remove('count-up'); void e.offsetWidth; e.classList.add('count-up'); Luna.burst($('#count-btn').parentElement, 8, { x: ev.clientX, y: ev.clientY }); });
   $('#stagger-btn').addEventListener('click', () => { const h = $('#stagger-demo'); const c = h.innerHTML; h.innerHTML = ''; requestAnimationFrame(() => { h.innerHTML = c; }); });
 })();

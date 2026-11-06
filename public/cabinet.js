@@ -2,6 +2,8 @@
 // Любой текст сервера (ники, названия, причины) попадает в страницу только через textContent.
 'use strict';
 
+// в рамке iPhone 16 (/all) env() равен нулю, поэтому отступы под вырез и полосу «домой» ставим сами
+if (/[?&]frame=1(&|$)/.test(location.search)) { document.documentElement.style.setProperty('--inset-top', '59px'); document.documentElement.style.setProperty('--inset-bottom', '34px'); }
 const SESSION_KEY = 'luna.cabinet.session'; // sessionStorage: живёт, пока открыта вкладка
 const TZ = 'Asia/Yekaterinburg';
 const root = document.getElementById('root');
@@ -228,19 +230,48 @@ const navLabel = (id, t) => (isMgr() && id === 'sys' ? 'Мой пароль' : t
 
 const lowBadge = () => stockLow > 0 && h('span', { class: 'badge badge--danger', 'aria-label': `Критично: ${stockLow}` }, stockLow > 9 ? '9+' : String(stockLow));
 const acctBlock = () => h('div', { class: 'adm__acct' }, h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, (me?.login ?? '?').slice(0, 1).toUpperCase()), h('div', { class: 'row__main' }, h('b', { class: 't-clip' }, me?.name ?? me?.login ?? ''), h('span', { class: 't-small t-muted' }, isMgr() ? 'Управляющий' : 'Владелец'))),
-  h('button', { type: 'button', class: 'adm__nav', onclick: logoutDialog }, icon('lock'), 'Выйти'));
+  h('button', { type: 'button', class: 'adm__nav adm__nav--out', onclick: logoutDialog }, icon('logout'), h('span', {}, 'Выйти')));
 const navLink = ([id, ic, t, dsk], active) => h('a', { class: 'adm__nav', href: '#/' + id, 'aria-current': id === active ? 'page' : null, 'data-dsk': dsk ? '' : null }, icon(ic), h('span', {}, navLabel(id, t)), id === 'game' && isMgr() && h('span', { class: 'badge badge--soft' }, 'просмотр'), id === 'stock' && lowBadge());
 
+// Свёрнутое боковое меню (кабинет от 1100 px): выбор помнится на этом устройстве
+const FOLD_KEY = 'luna.cabinet.fold';
+const foldRead = () => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } };
+const foldSave = (on) => { try { localStorage.setItem(FOLD_KEY, on ? '1' : '0'); } catch { /* без запоминания тоже работает */ } };
+
+// Подсказка с названием пункта у свёрнутого меню: один элемент на кабинет, слева у неё уголок
+function sideTips(adm, tip) {
+  const show = (e) => {
+    const item = e.target.closest?.('.adm__side .adm__nav');
+    const fold = adm.querySelector('.adm__fold');
+    if (!item || !adm.classList.contains('adm--fold') || getComputedStyle(fold).display === 'none') return;
+    const a = adm.getBoundingClientRect(), r = item.getBoundingClientRect();
+    tip.textContent = item.querySelector(':scope > span:not(.badge):not(.tag)')?.textContent ?? item.textContent.trim();
+    tip.style.top = `${r.top - a.top + r.height / 2}px`; tip.style.left = `${r.right - a.left + 10}px`;
+    tip.classList.add('is-on');
+  };
+  const hide = () => tip.classList.remove('is-on');
+  adm.addEventListener('mouseover', show); adm.addEventListener('focusin', show);
+  adm.addEventListener('mouseout', (e) => { if (e.target.closest?.('.adm__side .adm__nav')) hide(); });
+  adm.addEventListener('focusout', hide);
+}
+
 function shell(active, title, actions, body) {
+  const foldText = h('span', {}, 'Свернуть');
+  const fold = h('button', { type: 'button', class: 'adm__nav adm__fold', 'aria-expanded': 'true' }, icon('panel'), foldText);
   const side = h('div', { class: 'adm__side' }, h('div', { class: 'adm__sidein' },
     h('div', { class: 'adm__brand' }, icon('moon'), h('span', {}, 'Кабинет')),
     h('nav', { class: 'adm__navs', 'aria-label': 'Разделы кабинета' }, navGroups().flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, active))])),
-    acctBlock()));
+    fold, acctBlock()));
   const tabActive = PINNED.includes(active) ? active : 'more';
   const tabs = h('nav', { class: 'adm__tabs', 'aria-label': 'Разделы', style: `grid-template-columns:repeat(${TABS.length},1fr)` },
     TABS.map(([id, ic, t]) => h('a', { class: 'adm__tab', href: '#/' + id, 'aria-current': id === tabActive ? 'page' : null }, icon(ic), h('span', {}, t), id === 'stock' && lowBadge())));
   const main = h('main', { class: 'adm__main' }, h('header', { class: 'adm__head' }, h('h2', { class: 't-h2' }, title), actions && h('div', { class: 'actions' }, actions)), body);
-  const adm = h('div', { class: 'adm adm--fill adm--touch-0' }, h('div', { class: 'adm__in' }, side, main, tabs));
+  const tip = h('div', { class: 'adm__tip', role: 'presentation' });
+  const adm = h('div', { class: 'adm adm--fill adm--touch-0' }, h('div', { class: 'adm__in' }, side, main, tabs), tip);
+  const paintFold = (on) => { adm.classList.toggle('adm--fold', on); foldText.textContent = on ? 'Развернуть' : 'Свернуть'; fold.setAttribute('aria-label', on ? 'Развернуть меню' : 'Свернуть меню'); fold.setAttribute('aria-expanded', String(!on)); tip.classList.remove('is-on'); };
+  paintFold(foldRead());
+  fold.addEventListener('click', () => { const on = !adm.classList.contains('adm--fold'); paintFold(on); foldSave(on); });
+  sideTips(adm, tip);
   host = adm;
   put(root, adm);
   return main;

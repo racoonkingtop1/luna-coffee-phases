@@ -75,6 +75,28 @@ export function checkSdm({ metaKey, fileKey = metaKey }, { picc, cmac }) {
   return { ok: true, uid: uid.toString('hex'), counter: ctr[0] | (ctr[1] << 8) | (ctr[2] << 16) };
 }
 
+/**
+ * Только для демо на localhost: собирает подписанное касание метки (picc и cmac), которое checkSdm примет.
+ * Так в общем прототипе работает кнопка «Коснуться метки»; на настоящем сервере метку подписывает чип.
+ */
+export function signTag(keys, { uid, counter }) {
+  const metaKey = hex(keys?.metaKey, 16);
+  const fileKey = keys?.fileKey ? hex(keys.fileKey, 16) : metaKey;
+  const id = hex(uid, 7);
+  if (!metaKey || !fileKey || !id) throw new Error('bad-tag-input');
+  const plain = Buffer.alloc(16);
+  plain[0] = 0xc7;
+  id.copy(plain, 1);
+  plain[8] = counter & 0xff; plain[9] = (counter >> 8) & 0xff; plain[10] = (counter >> 16) & 0xff;
+  const c = createCipheriv('aes-128-cbc', metaKey, ZERO_IV);
+  c.setAutoPadding(false);
+  const picc = Buffer.concat([c.update(plain), c.final()]);
+  const sv = Buffer.concat([Buffer.from([0x3c, 0xc3, 0x00, 0x01, 0x00, 0x80]), id, plain.subarray(8, 11)]);
+  const full = aesCmac(aesCmac(fileKey, sv), Buffer.alloc(0));
+  const cmac = Buffer.from([1, 3, 5, 7, 9, 11, 13, 15].map(i => full[i]));
+  return { picc: picc.toString('hex'), cmac: cmac.toString('hex') };
+}
+
 /** Готовая функция для createApi({ verifyTag }). */
 export function createTagVerifier(keys) {
   const metaKey = hex(keys?.metaKey, 16);

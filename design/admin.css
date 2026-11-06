@@ -11,13 +11,20 @@
 .adm__brand .ic { color: var(--accent); }
 .adm__grp { display: flex; font: 700 var(--fs-12)/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); padding: var(--sp-4) var(--sp-3) var(--sp-1); }
 .adm__nav, .adm__tab { text-decoration: none; }
+/* Посещённые ссылки меню не окрашиваются (общее a:visited из system.css даёт им жёлтый): цвет у пункта один, у открытого сейчас отдельный */
+a.adm__nav:visited { color: var(--text-muted); }
+a.adm__tab:visited { color: var(--text-faint); }
 .adm__nav { display: flex; align-items: center; gap: var(--sp-3); white-space: normal; overflow-wrap: anywhere; line-height: 1.2; min-height: var(--ctl-md); width: 100%; min-width: 0; padding: var(--sp-2) var(--sp-3); border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-muted); font: 600 var(--fs-14)/1.2 var(--font-body); cursor: pointer; text-align: left; transition: background var(--dur-fast), color var(--dur-fast); }
 .adm__nav .ic { width: 20px; height: 20px; flex: none; }
 .adm__nav > span:not(.badge):not(.tag) { white-space: normal; flex: 1; }
 .adm__nav.is-off { opacity: .6; }
-@media (hover: hover) { .adm__nav:is(:hover, .is-hover) { background: var(--surface-2); color: var(--text); } }
+@media (hover: hover) { .adm__nav:is(:hover, .is-hover), a.adm__nav:is(:hover, .is-hover):visited { background: var(--surface-2); color: var(--text); text-decoration: none; } }
 /* Активный пункт отмечен не только заливкой: цвет, жирность и полоска слева */
-.adm__nav[aria-current="page"] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+.adm__nav[aria-current="page"], a.adm__nav[aria-current="page"]:is(:visited, :hover) { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+/* «Выйти»: значок выхода, красный при наведении и фокусе */
+.adm__nav--out .ic { transition: transform var(--dur-fast); }
+@media (hover: hover) { .adm__nav--out:is(:hover, .is-hover) { background: var(--danger-bg); color: var(--danger); } .adm__nav--out:hover .ic { transform: translateX(2px); } }
+.adm__nav--out:focus-visible { color: var(--danger); }
 .adm__nav:focus-visible, .adm__tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .adm__nav .badge { margin-left: auto; }
 .adm__acct { display: grid; gap: var(--sp-2); margin-top: auto; padding-top: var(--sp-3); flex: none; border-top: 1px solid var(--border); }
@@ -26,7 +33,7 @@
 .adm__sidein .adm__brand { flex: none; }
 .adm__navs { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; }
 .adm__acct .who { padding: var(--sp-2) var(--sp-3); }
-.adm__tabs { display: grid; grid-template-columns: repeat(5, 1fr); padding: var(--sp-1) var(--sp-1) calc(var(--sp-1) + env(safe-area-inset-bottom, 0px)); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--border); position: relative; z-index: 3; }
+.adm__tabs { display: grid; grid-template-columns: repeat(5, 1fr); padding: var(--sp-1) var(--sp-1) calc(var(--sp-1) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); background: var(--glass); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--border); position: relative; z-index: 3; }
 .adm__tab { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: max(56px, var(--tap)); padding: 0; background: none; border: 0; color: var(--text-faint); font: 600 var(--fs-12)/1.1 var(--font-body); cursor: pointer; border-radius: var(--r-md); }
 .adm__tab .ic { width: 24px; height: 24px; }
 .adm__tab[aria-current="page"] { color: var(--accent-text); }
@@ -46,12 +53,50 @@
   .adm__tabs { display: none; }
   .adm__main { padding: var(--sp-6) var(--sp-6) var(--sp-8); }
 }
+/* Сворачивание бокового меню (кабинет от 1100 px): плавно сужается до значков, подписи гаснут, у значка при наведении всплывает подсказка.
+   Кнопка «Свернуть» стоит внизу списка пунктов, над блоком аккаунта. Центры значков в свёрнутом меню совпадают: пункты, «Свернуть», «Выйти», луна сверху, аватар.
+   Плавность: ничего не переключается скачком. Надписи всегда в одну строку и остаются на месте, их гасит прозрачность, а обрезает сужающаяся колонка;
+   высота, поля и цвет у меток групп, отступы луны и аватара, размеры бейджа меняются по переходу с той же длительностью, что и ширина колонки. */
+.adm__fold { display: none; flex: none; margin-bottom: var(--sp-2); }
+.adm__brand { gap: 0; }
+.adm__brand .ic:first-child { width: 24px; height: 24px; flex: none; margin-right: var(--sp-3); }
+.adm__brand span { white-space: nowrap; }
+.adm__tip { position: absolute; z-index: 20; pointer-events: none; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-3); border: 1px solid var(--border-strong); box-shadow: var(--shadow-2); color: var(--text); font: 600 var(--fs-14)/1.2 var(--font-body); white-space: nowrap; opacity: 0; transform: translate(-6px, -50%); transition: opacity var(--dur-fast), transform var(--dur-base) var(--ease-out); }
+.adm__tip.is-on { opacity: 1; transform: translate(0, -50%); }
+.adm__tip::before { content: ""; position: absolute; left: -5px; top: 50%; width: 8px; height: 8px; background: var(--surface-3); border-left: 1px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); transform: translateY(-50%) rotate(45deg); }
+@container (min-width: 1100px) {
+  .adm__fold { display: flex; }
+  .adm__in { transition: grid-template-columns var(--dur-base) var(--ease-inout); }
+  .adm__side .adm__nav { position: relative; white-space: nowrap; }
+  .adm__side .adm__nav > span:not(.badge) { white-space: nowrap; overflow: hidden; text-overflow: clip; transition: opacity var(--dur-base) var(--ease-inout); }
+  .adm__side .adm__nav .badge { position: absolute; top: 50%; right: var(--sp-3); margin: 0; transform: translateY(-50%); transition: top var(--dur-base) var(--ease-inout), right var(--dur-base) var(--ease-inout), transform var(--dur-base) var(--ease-inout), min-width var(--dur-base) var(--ease-inout), height var(--dur-base) var(--ease-inout), padding var(--dur-base) var(--ease-inout), background-color var(--dur-base); }
+  .adm__side .adm__grp { box-sizing: border-box; height: 32px; margin: 0; overflow: hidden; white-space: nowrap; background-color: transparent; transition: height var(--dur-base) var(--ease-inout), padding var(--dur-base) var(--ease-inout), margin var(--dur-base) var(--ease-inout), color var(--dur-base) var(--ease-inout), background-color var(--dur-base) var(--ease-inout); }
+  .adm__brand { transition: padding var(--dur-base) var(--ease-inout); }
+  .adm__brand span { transition: opacity var(--dur-base) var(--ease-inout); }
+  .adm__acct .who { transition: padding var(--dur-base) var(--ease-inout); }
+  .adm__acct .who .avatar { transition: width var(--dur-base) var(--ease-inout), height var(--dur-base) var(--ease-inout); }
+  .adm__acct .who .row__main { white-space: nowrap; transition: opacity var(--dur-base) var(--ease-inout); }
+  .adm--fold .adm__in { grid-template-columns: var(--side-min) minmax(0, 1fr); }
+  /* внутри свёрнутой колонки 44 px (69 минус рамка 1 px и поля 2 × 12): значок 24 px и аватар 32 px встают по центру, как значки пунктов 20 px */
+  .adm--fold .adm__brand { padding-left: calc((var(--side-min) - 1px - 2 * var(--sp-3) - 24px) / 2); }
+  .adm--fold .adm__brand span { opacity: 0; }
+  .adm--fold .adm__side .adm__grp { height: 1px; padding: 0; margin: var(--sp-2) var(--sp-3); color: transparent; background-color: var(--border); }
+  .adm--fold .adm__side .adm__nav > span:not(.badge) { opacity: 0; }
+  /* бейдж в углу значка: меньше обычного и сдвинут вправо-вверх, значок почти не закрывает; подложка непрозрачная, чтобы значок не просвечивал */
+  .adm--fold .adm__side .adm__nav .badge { top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 3px; transform: none; background-color: color-mix(in srgb, var(--danger) 22%, var(--surface)); }
+  .adm--fold .adm__side .adm__nav .tag { opacity: 0; }
+  .adm--fold .adm__acct .who { padding-left: calc((var(--side-min) - 1px - 2 * var(--sp-3) - 32px) / 2); }
+  .adm--fold .adm__acct .who .avatar { width: 32px; height: 32px; }
+  .adm--fold .adm__acct .who .row__main { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .adm__in, .adm__brand, .adm__brand span, .adm__side .adm__grp, .adm__side .adm__nav > span, .adm__side .adm__nav .badge, .adm__acct .who, .adm__acct .who .avatar, .adm__acct .who .row__main, .adm__tip { transition: none; } }
 /* Рейка: кабинет от 760 до 1099 px. Меню не прячется: иконка и подпись 12 px, группы разделены линией, бейдж в углу */
 @container (min-width: 760px) and (max-width: 1099px) {
   .adm__in { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   .adm__side { padding: var(--sp-3) var(--sp-1); }
   .adm__brand { justify-content: center; padding: var(--sp-2) 0 var(--sp-3); }
   .adm__brand span { display: none; }
+  .adm__brand .ic:first-child { margin-right: 0; }
   .adm__grp { height: 1px; padding: 0; margin: var(--sp-2) var(--sp-3); overflow: hidden; white-space: nowrap; color: transparent; background: var(--border); }
   .adm__nav { position: relative; flex-direction: column; justify-content: center; gap: var(--sp-1); min-height: 56px; padding: var(--sp-2) 0; text-align: center; font-size: var(--fs-12); overflow-wrap: normal; }
   .adm__nav > span:not(.badge):not(.tag) { flex: none; }

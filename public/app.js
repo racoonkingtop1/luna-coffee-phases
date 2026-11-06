@@ -7,6 +7,7 @@ const CODE_KEY = 'luna.code'; // выданный код, пока гость н
 const RATING_KEY = 'luna.rating'; // последний рейтинг для показа без сети (ключ + «.season» или «.week»)
 const POLL_MS = 2000;
 const root = document.getElementById('app');
+const FRAMED = /[?&]frame=1(&|$)/.test(location.search); // рамка iPhone 16 на localhost (/phone)
 
 // ── Хранилище (в приватном режиме может не работать) ──
 const store = {
@@ -34,21 +35,147 @@ const icon = (id, cls = '') => {
   u.setAttribute('href', '/ds/icons.svg#' + id); s.append(u);
   return s;
 };
-const moon = (p, size = 120) => {
+const moon = (p, size = 120, from = p) => { // from — фаза, которую гость видел раньше: луна плавно доходит от неё до p
   const d = h('div'); d.style.setProperty('--moon-size', size + 'px');
-  d.innerHTML = window.Luna ? window.Luna.moonSVG(p, { live: true }) : ''; // разметку луны строит наш moon.js, без пользовательских данных
+  d.innerHTML = window.Luna ? window.Luna.moonSVG(from, { live: true }) : ''; // разметку луны строит наш moon.js, без пользовательских данных
+  if (from !== p) moonTween(d, from, p);
   return d;
 };
-const loader = () => { const d = h('div'); d.innerHTML = window.Luna ? window.Luna.loaderSVG(72) : ''; return d; };
+const loader = () => { const d = h('div', { 'data-loader': '1' }); d.innerHTML = window.Luna ? window.Luna.loaderSVG(72) : ''; return d; };
 let timers = [];
 let routed = true; // на экране сейчас экран с адресом (а не сообщение «Время вышло», «Не получилось» и т. п.)
-function render(cls, nodes) { routed = true; timers.forEach(clearInterval); timers = []; tabs.hidden = true; document.body.classList.remove('has-tabs'); root.replaceChildren(h('div', { class: cls }, nodes)); }
+
+// ── Движение (docs/ROUTES.md, «Как двигаются экраны») ──
+// Время, кривые и расстояние берутся из токенов design/tokens.css; при «уменьшить движение» всё появляется сразу.
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off';
+const tokenVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const tokenMs = (name, fallback) => { const v = tokenVar(name); return v.endsWith('ms') ? parseFloat(v) : v.endsWith('s') ? parseFloat(v) * 1000 : fallback; };
+const tokenPx = (name, fallback) => { const v = parseFloat(tokenVar(name)); return Number.isFinite(v) ? v : fallback; };
+const LOADER_DELAY = 220; // быстрый ответ показывается без лунного лоадера: экран сразу меняется на готовый
+let navKind = 'swap'; // как двигается следующий экран: forward, back, tab-r, tab-l, rise или swap (смена на месте)
+let heldLoader = null; // отложенный показ лоадера
+let painted = { path: null, loader: false }; // что нарисовано сейчас: одинаковый экран при обновлении не мигает
+const seen = Object.create(null); // что гость уже видел: от этих значений числа, штампы и фаза плавно переходят к новым
+const seenFrom = (key, now) => { const was = seen[key]; seen[key] = now; return was == null ? now : was; };
+
+function render(cls, nodes, withTabs = false) {
+  clearTimeout(heldLoader); heldLoader = null;
+  const isLoader = nodes.length === 1 && nodes[0]?.dataset?.loader === '1';
+  if (isLoader && root.firstElementChild) { // экран, откуда пришли, остаётся, пока не придёт ответ (или не пройдёт LOADER_DELAY)
+    routed = true;
+    heldLoader = setTimeout(() => { heldLoader = null; paint(cls, nodes, withTabs, true); }, LOADER_DELAY);
+    return;
+  }
+  paint(cls, nodes, withTabs, isLoader);
+}
+function paint(cls, nodes, withTabs, isLoader) {
+  routed = true; timers.forEach(clearInterval); timers = [];
+  const kind = navKind; navKind = 'swap';
+  root.querySelectorAll(':scope > .screen-out').forEach(n => n.remove());
+  const prev = root.firstElementChild;
+  const rect = prev?.getBoundingClientRect();
+  const same = painted.path === current && !painted.loader && !isLoader;
+  painted = { path: current, loader: isLoader };
+  tabs.classList.toggle('is-off', !withTabs); tabs.inert = !withTabs;
+  document.body.classList.toggle('has-tabs', withTabs);
+  const next = h('div', { class: cls }, nodes);
+  [...root.children].forEach(c => { if (c !== prev) c.remove(); });
+  root.append(next);
+  for (const el of next.querySelectorAll('[data-w]')) requestAnimationFrame(() => requestAnimationFrame(() => el.style.setProperty('--w', el.dataset.w))); // полоски заполняются, а не появляются готовыми
+  if (reduceMotion()) { prev?.remove(); return; }
+  if (kind === 'swap' && same) { prev?.remove(); return; } // обновление того же экрана (опрос сервера): без анимации
+  if (kind !== 'swap') { window.scrollTo(0, 0); reveal(next); }
+  const D = tokenMs('--dur-slow', 420), F = tokenMs('--dur-fast', 120), B = tokenMs('--dur-base', 220), X = tokenPx('--slide', 32);
+  const ease = tokenVar('--ease-out') || 'ease-out', easeIo = tokenVar('--ease-inout') || 'ease-in-out';
+  const to = (dx, dy = 0) => ({ transform: `translate(${dx}px, ${dy}px)` });
+  const MOVE = {
+    forward: [[{ ...to(X), opacity: 0 }, { ...to(0), opacity: 1 }], [{ ...to(0), opacity: 1 }, { ...to(-X / 2), opacity: 0 }], D],
+    back: [[{ ...to(-X), opacity: 0 }, { ...to(0), opacity: 1 }], [{ ...to(0), opacity: 1 }, { ...to(X / 2), opacity: 0 }], D],
+    'tab-r': [[{ ...to(X / 2), opacity: 0 }, { ...to(0), opacity: 1 }], [{ ...to(0), opacity: 1 }, { ...to(-X / 4), opacity: 0 }], B],
+    'tab-l': [[{ ...to(-X / 2), opacity: 0 }, { ...to(0), opacity: 1 }], [{ ...to(0), opacity: 1 }, { ...to(X / 4), opacity: 0 }], B],
+    rise: [[{ ...to(0, X / 2), opacity: 0 }, { ...to(0), opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }], D],
+    swap: [[{ opacity: 0 }, { opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }], B],
+  };
+  const [inKeys, outKeys, ms] = MOVE[kind] ?? MOVE.swap;
+  next.animate(inKeys, { duration: ms, easing: ease, fill: 'backwards' });
+  if (!prev) return;
+  for (const n of prev.querySelectorAll('.reveal, .is-new, .count-up')) n.classList.remove('reveal', 'is-new', 'count-up'); // чтобы уходящий экран не проигрывал свои появления заново
+  prev.classList.add('screen-out'); prev.setAttribute('aria-hidden', 'true'); prev.inert = true;
+  prev.style.cssText = `top:${rect.top}px;left:${rect.left}px;width:${rect.width}px`;
+  const out = prev.animate(outKeys, { duration: kind === 'swap' ? F : Math.min(ms, B), easing: easeIo, fill: 'forwards' });
+  out.onfinish = () => prev.remove();
+  setTimeout(() => prev.remove(), ms + 200);
+}
+/** Элементы экрана появляются друг за другом (задержка из токена --stagger). */
+function reveal(node) {
+  Array.from(node.children).forEach((el, i) => { el.classList.add('reveal'); el.style.setProperty('--i', String(Math.min(i, 8))); });
+  node.querySelectorAll('.rating > .row').forEach((el, i) => { el.classList.add('reveal'); el.style.setProperty('--i', String(Math.min(i + 2, 12))); }); // строки рейтинга каскадом
+}
 function show(...nodes) { render('col center', nodes); }
 // Нижняя панель: Луна, Рейтинг, Созвездия, Награда, Профиль (id, значок, подпись, адрес).
 const TABS = [['home', 'i-moon', 'Луна', '/home'], ['rating', 'i-trophy', 'Рейтинг', '/rating'], ['teams', 'i-const', 'Созвездия', '/teams'], ['reward', 'i-gift', 'Награда', '/reward'], ['profile', 'i-user', 'Профиль', '/profile']];
 let rewardsWaiting = 0; // сколько наград ждёт: значок на вкладке «Награда»
-const tabs = h('nav', { class: 'tabbar tabbar--app', 'aria-label': 'Разделы игры', hidden: true });
+let tabActive = null;
+const tabBtns = TABS.map(([id, ic, label, path]) => h('button', { class: 'tab', type: 'button', 'data-tab': id, onclick: () => { if (id !== tabActive) nav(path); } }, icon(ic), label));
+const tabInd = h('i', { class: 'tabbar__ind', 'aria-hidden': 'true' }); // бегунок под выбранной вкладкой
+const tabs = h('nav', { class: 'tabbar tabbar--app is-off', 'aria-label': 'Разделы игры', inert: true }, tabBtns, tabInd);
 document.body.append(tabs);
+/** Подсветка вкладки и значок награды. Вкладки строятся один раз, поэтому бегунок и значок переходят плавно. */
+function paintTabs(active) {
+  const i = TABS.findIndex(t => t[0] === active);
+  tabActive = active;
+  tabBtns.forEach((b, k) => (k === i ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  tabInd.classList.toggle('is-still', tabs.classList.contains('is-off')); // пока панель скрыта, бегунок встаёт на место без перехода
+  tabInd.style.setProperty('--i', String(Math.max(0, i)));
+  const holder = tabBtns[3];
+  let badge = holder.querySelector('.badge');
+  if (rewardsWaiting > 0) {
+    const text = String(rewardsWaiting);
+    if (!badge) { badge = h('span', { class: 'badge is-new' }); holder.append(badge); }
+    else if (badge.textContent !== text) { badge.classList.remove('is-new'); void badge.offsetWidth; badge.classList.add('is-new'); }
+    badge.textContent = text; badge.setAttribute('aria-label', `Наград ждёт: ${rewardsWaiting}`);
+  } else badge?.remove();
+}
+// Подсказки над нижней панелью («Профиль сохранён»)
+const toastHost = h('div', { class: 'toasts', 'aria-live': 'polite' });
+document.body.append(toastHost);
+function toast(text, kind = 'success') {
+  const t = h('div', { class: 'toast toast--' + kind, role: kind === 'error' ? 'alert' : 'status' },
+    icon(kind === 'error' ? 'i-alert' : kind === 'info' ? 'i-info' : 'i-check'), h('div', { class: 'toast__body' }, h('strong', {}, text)));
+  toastHost.append(t);
+  setTimeout(() => { t.classList.add('is-leaving'); setTimeout(() => t.remove(), 260); }, 2600);
+}
+// Звёзды всплеска берёт из спрайта рядом с приложением (moon.js рассчитан на встроенный спрайт холста)
+function sparks(n = 22) {
+  if (!window.Luna?.burst || reduceMotion()) return;
+  window.Luna.burst(root, n, {});
+  root.querySelectorAll('.spark use').forEach(u => u.setAttribute('href', '/ds/icons.svg#i-star-f'));
+}
+/** Число, которое при смене плавно «докручивается» от показанного раньше значения (key — что именно показываем). */
+function countNum(to, key) {
+  const from = seenFrom(key, to);
+  const el = h('span', { class: 'count-num' }, String(from));
+  if (from === to || reduceMotion()) { el.textContent = String(to); return el; }
+  const ms = tokenMs('--dur-lunar', 1400), delay = tokenMs('--dur-slow', 420);
+  const t0 = performance.now() + delay;
+  const step = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); el.textContent = String(Math.round(from + (to - from) * (1 - (1 - k) ** 3))); if (k < 1) requestAnimationFrame(step); else el.classList.add('count-up'); };
+  requestAnimationFrame(step);
+  return el;
+}
+/** Луна плавно переходит от показанной раньше фазы к новой (по токенам --dur-lunar). */
+function moonTween(host, from, to) {
+  const path = host.querySelector('clipPath path');
+  if (!path || !window.Luna?.phasePath || from === to || reduceMotion()) return;
+  const ms = tokenMs('--dur-lunar', 1400), t0 = performance.now() + tokenMs('--dur-slow', 420);
+  const step = (t) => {
+    const k = Math.min(1, Math.max(0, (t - t0) / ms)), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    const { d, flip } = window.Luna.phasePath(from + (to - from) * e);
+    path.setAttribute('d', d);
+    if (flip) path.setAttribute('transform', 'translate(100 0) scale(-1 1)'); else path.removeAttribute('transform');
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 
 // ── Маршруты ──
 // У каждого экрана есть адрес после «#». Кнопки переходят только через nav(адрес): так «Назад» браузера, перезагрузка и журнал переходов (панели рамки)
@@ -111,7 +238,7 @@ function nav(path, { replace = false, force = false, silent = false } = {}) { //
   const back = path !== current && !replace && !force && st.prev === path;
   navLog.push({ by, from: current, to: path, how: back ? 'назад' : replace || m.r.kind !== 'page' ? 'замена' : 'вперёд' });
   if (navLog.length > 30) navLog.shift();
-  if (back) return history.back(); // popstate покажет экран заново
+  if (back) { navKind = 'back'; return history.back(); } // popstate покажет экран заново
   if (path !== current) {
     try {
       if (replace || m.r.kind !== 'page') history.replaceState({ prev: st.prev ?? null }, '', '#' + path);
@@ -119,18 +246,27 @@ function nav(path, { replace = false, force = false, silent = false } = {}) { //
     } catch { /* без истории экран всё равно открывается */ }
   }
   if (silent) { current = path; return true; }
+  navKind = kindFor(path, m);
   return open(path, force);
+}
+const tabIndex = (path) => TABS.findIndex(t => path === t[3] || String(path).startsWith(t[3] + '/'));
+/** Как двигается экран: вкладка — в сторону вкладки, обычный экран — вперёд, возврат — назад, шаг входа — подъём; та же вкладка — смена на месте. */
+function kindFor(path, m) {
+  const from = current ? match(current) : null;
+  if (!from) return 'rise';
+  if (m.r.kind === 'tab') {
+    if (from.r.kind === 'tab') { const a = tabIndex(current), b = tabIndex(path); return a === b ? 'swap' : b > a ? 'tab-r' : 'tab-l'; }
+    return from.r.kind === 'page' ? 'back' : 'rise';
+  }
+  return m.r.kind === 'page' ? 'forward' : 'rise';
 }
 const goto = (path, opts) => () => nav(path, opts); // для onclick
 const goBack = (fallback) => nav(history.state?.prev || fallback); // «Назад»: на экран, откуда пришли
 const retry = () => open(current); // «Повторить»: тот же экран ещё раз
-window.addEventListener('popstate', () => { if (!open(location.hash.slice(1))) start(); });
+window.addEventListener('popstate', () => { navKind = 'back'; if (!open(location.hash.slice(1))) start(); });
 function showTab(active, cls, ...nodes) {
-  render(cls, nodes);
-  tabs.replaceChildren(...TABS.map(([id, ic, label, path]) =>
-    h('button', { class: 'tab', type: 'button', 'aria-current': id === active ? 'page' : false, onclick: () => { if (id !== active) nav(path); } }, icon(ic), label,
-      id === 'reward' && rewardsWaiting > 0 && h('span', { class: 'badge', 'aria-label': `Наград ждёт: ${rewardsWaiting}` }, String(rewardsWaiting)))));
-  tabs.hidden = false; document.body.classList.add('has-tabs');
+  paintTabs(active); // вкладка подсвечивается сразу, не дожидаясь ответа сервера
+  render(cls, nodes, true);
 }
 // Аватар строит наш moon.js по номеру, пользовательского текста в нём нет.
 const avatar = (i, size) => { const s = h('span'); s.innerHTML = window.Luna ? window.Luna.avatarHTML(Number(i) | 0, size) : ''; return s.firstElementChild ?? s; };
@@ -139,6 +275,9 @@ const every = (fn, ms) => { fn(); timers.push(setInterval(fn, ms)); };
 // ── Сеть ──
 async function api(method, path, body) {
   const token = store.get(TOKEN_KEY);
+  if (FRAMED) { // «живая игра» рамки (phone-live.js): панель отвечает вместо сервера; null — режим другой, идёт обычный запрос
+    try { const hook = window.parent.__lunaLiveApi; const live = hook && await hook(method, path, body, token); if (live) return live; } catch { /* без панели — обычная сеть */ }
+  }
   let res;
   try {
     res = await fetch('/api/guest' + path, {
@@ -359,12 +498,12 @@ function waiting(strict = false) {
   const left = h('span', { class: 'timer' });
   let first = strict;
   show(
-    moon(0.25, 120),
+    h('div', { class: 'moon-wrap' }, h('span', { class: 'orbit', 'aria-hidden': 'true' }), moon(0.25, 120)),
     h('h1', { class: 't-h1' }, 'Жду бариста'),
     h('p', { class: 't-body t-muted t-balance' }, 'Бариста увидит твой ник и подтвердит штамп. Покажи, что ты на месте.'),
     h('p', { class: 't-small t-muted' }, 'Заявка действует ещё ', left),
     btn('Назад', goto('/home'), 'btn btn--ghost btn--lg btn--block'),
-    btn('Отменить заявку', async () => { await api('DELETE', '/request'); nav('/home'); }, 'btn btn--ghost btn--lg btn--block'),
+    btn('Отменить заявку', async () => { await api('DELETE', '/request'); nav('/home'); toast('Заявка отменена', 'info'); }, 'btn btn--ghost btn--lg btn--block'),
   );
   every(async () => {
     const r = await api('GET', '/request');
@@ -390,7 +529,7 @@ async function stamped() {
     h('p', { class: 't-script' }, 'до встречи в Луне Кофе'),
     btn('Отлично', goto('/home')),
   );
-  if (window.Luna?.burst) window.Luna.burst(root, 22, {});
+  setTimeout(() => sparks(22), tokenMs('--dur-base', 220));
 }
 
 const phaseP = (n) => (n ?? 0) / 16; // 8 фаз: от новолуния (0) до полнолуния (0.5)
@@ -419,8 +558,11 @@ const CLOSED_TEXT = {
   expired: () => 'Срок вышел',
   cancelled: () => 'Отменена',
 };
-const cardStamps = (n) => h('div', { class: 'stamps', role: 'img', 'aria-label': `Штампов на карте: ${n} из 8` },
-  Array.from({ length: 8 }, (_, i) => h('div', { class: 'stamp' + (i < n ? ' is-full' : '') }, icon('i-cup'))));
+const cardStamps = (n, who = '') => { // штампы, которых гость ещё не видел, ставятся с анимацией
+  const was = who ? Math.min(seenFrom('stamps:' + who, n), n) : n;
+  return h('div', { class: 'stamps', role: 'img', 'aria-label': `Штампов на карте: ${n} из 8` },
+    Array.from({ length: 8 }, (_, i) => h('div', { class: 'stamp' + (i < n ? ' is-full' : '') + (i >= was && i < n ? ' is-new' : '') }, icon('i-cup'))));
+};
 const validUntil = (w) => `Действует до ${fmtDate(w.expiresAt)} · осталось ${daysLeft(w.expiresAt)} дн.`;
 const rewardHowto = () => h('div', { class: 'card stack' },
   h('p', { class: 't-small' }, 'Награду выдаёт бариста вместе с покупкой, приходить можно в любой день до конца срока. Если сегодня награды закончились, бариста попросит прийти завтра: код сохранится. Штампы не сгорают при смене сезона.'),
@@ -446,9 +588,9 @@ async function rewardTab() {
       h('p', { class: 't-small' }, validUntil(w)),
       btn('Показать код бариста', goto(`/reward/${w.id}`)))),
     waiting.length === 0 && h('div', { class: 'card' }, h('p', { class: 't-small t-muted' }, 'Наград, которые ждут, пока нет.')),
-    h('div', { class: 'card stack' }, h('p', { class: 't-cap' }, 'Карта штампов'), cardStamps(me.cardStamps),
+    h('div', { class: 'card stack' }, h('p', { class: 't-cap' }, 'Карта штампов'), cardStamps(me.cardStamps, me.nick),
       h('p', { class: 't-small' }, left === 1 ? '7 из 8 штампов. Ещё один, и награда появится сама' : `${me.cardStamps} из 8 штампов`),
-      h('div', { class: 'progress', style: 'width:100%' }, h('i', { style: `--w:${Math.round(me.cardStamps / 8 * 100)}%` }))),
+      h('div', { class: 'progress', style: 'width:100%' }, h('i', { style: '--w:0%', 'data-w': `${Math.round(me.cardStamps / 8 * 100)}%` }))),
     closed.length > 0 && h('div', { class: 'card' }, h('p', { class: 't-cap' }, 'Прошлые награды'),
       closed.map(w => h('div', { class: 'reward-closed' }, h('span', {}, w.text), h('span', { class: 't-small t-muted' }, CLOSED_TEXT[w.status](w))))),
     rewardHowto(),
@@ -559,12 +701,13 @@ async function home() {
   if (r.status !== 200) return screenMessage('Нет связи', errText(r), btn('Повторить', retry));
   const me = r.json;
   rewardsWaiting = me.rewardsWaiting ?? 0;
-  const stamps = cardStamps(me.cardStamps);
+  const stamps = cardStamps(me.cardStamps, me.nick);
+  const lastPhase = seenFrom('phase:' + me.nick, me.phase ?? 0);
   // Между сезонами показываем итоги последнего закрытого сезона
   const done = me.seasonState === 'between' ? await api('GET', '/season-result') : null;
   const last = done?.status === 200 ? done.json.season : null;
   showTab('home', 'col center',
-    moon(phaseP(me.phase), 140),
+    moon(phaseP(me.phase), 140, phaseP(lastPhase)),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
     me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
@@ -572,8 +715,8 @@ async function home() {
     last && h('div', { class: 'card stack' }, h('p', { class: 't-small' }, `Сезон ${last.id} закончился. Звёзды и визиты начнутся заново в новом сезоне.`),
       h('button', { class: 'link', type: 'button', onclick: goto('/season') }, `Итоги сезона ${last.id}`)),
     h('div', { class: 'stats' },
-      h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), String(me.visits)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
-      h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), String(me.stars)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
+      h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-moon'), countNum(me.visits, 'visits:' + me.nick)), h('span', { class: 't-small t-muted' }, 'визитов в сезоне')),
+      h('div', { class: 'card stat' }, h('span', { class: 'stat__v' }, icon('i-star-f'), countNum(me.stars, 'stars:' + me.nick)), h('span', { class: 't-small t-muted' }, 'звёзд'))),
     h('div', { class: 'card stack' }, h('p', { class: 't-small t-muted' }, `Карта: ${me.cardStamps} из 8 штампов`), stamps),
     rewardsWaiting > 0 && !me.blocked && h('div', { class: 'stack' },
       h('button', { class: 'btn btn--primary btn--lg btn--block', type: 'button', onclick: goto('/reward') }, icon('i-gift'), 'Награда ждёт: показать код'),
@@ -602,6 +745,7 @@ async function profile() {
     flag.disabled = false;
     if (u.status !== 200) { flag.checked = !on; flagHint.textContent = errText(u); return; }
     flagHint.textContent = flagText(on);
+    toast(on ? 'Ник может попасть в пост' : 'Тебя не будет в постах', 'info');
   });
   const link = (label, sub, go) => h('button', { class: 'linkrow', type: 'button', onclick: go }, h('span', {}, label, sub && h('small', {}, sub)), icon('i-chev'));
   showTab('profile', 'col',
@@ -631,7 +775,7 @@ async function teams() {
       h('div', { class: 'row__main' }, h('strong', { class: 't-h3' }, t.name),
         h('span', { class: 't-small' }, t.active ? `${t.active} ${t.active % 10 === 1 && t.active !== 11 ? 'активный игрок' : 'активных'} · счёт ${String(t.score).replace('.', ',')} ★` : 'нет активных игроков · счёт 0')),
       t.mine && h('span', { class: 'tag' }, 'твоё'), t.place && h('span', { class: t.place === 1 ? 'badge' : 'badge badge--soft' }, String(t.place))),
-    h('div', { class: 'team-bar' }, h('i', { style: `--w:${best ? Math.round(t.score / best * 100) : 0}%` })));
+    h('div', { class: 'team-bar' }, h('i', { style: '--w:0%', 'data-w': `${best ? Math.round(t.score / best * 100) : 0}%` })));
   showTab('teams', 'col',
     h('h1', { class: 't-h2' }, 'Созвездия'),
     d.state === 'none' || d.state === 'between' ? h('div', { class: 'banner banner--info', role: 'status' }, 'Сезона сейчас нет. Счёт начнётся вместе с новым сезоном.') : null,
@@ -676,7 +820,7 @@ async function editProfile(me) {
     const r = await api('PATCH', '/profile', body);
     go.removeAttribute('aria-busy');
     if (r.status !== 200) { field.classList.add('is-error'); hint.replaceChildren(icon('i-alert', 'ic--sm'), errText(r)); return; }
-    nav('/profile');
+    nav('/profile'); toast('Профиль сохранён');
   });
   showTab('profile', 'col',
     h('h1', { class: 't-h2' }, 'Изменить профиль'),

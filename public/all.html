@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Луна Кофе — общий прототип</title>
+<link rel="stylesheet" href="/ds/tokens.css">
+<link rel="stylesheet" href="/all.css">
+<script src="/all.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <h1>Луна Кофе · общий прототип</h1>
+  <p>Три «телефона» работают с одним сервером и одной базой, как в жизни. Кнопки под рамками делают то, что нельзя сделать в браузере.</p>
+</header>
+<main class="row" id="row">
+  <section class="col" data-app="guest" aria-label="Гость">
+    <h2>Гость</h2>
+    <div class="slot"><div class="device" role="group" aria-label="Рамка iPhone 16: гость">
+      <span class="btn btn-action"></span><span class="btn btn-up"></span><span class="btn btn-down"></span><span class="btn btn-power"></span>
+      <div class="screen"><iframe title="Гость · Луна Кофе" src="/?frame=1" width="393" height="852"></iframe><span class="island" aria-hidden="true"></span><span class="home" aria-hidden="true"></span></div>
+    </div></div>
+    <div class="emu">
+      <button type="button" class="emu__b emu__b--main" data-act="tap">Коснуться метки</button>
+      <button type="button" class="emu__b" data-act="replay">Повторить то же касание</button>
+      <button type="button" class="emu__b" data-act="guest-new">Новый гость (чужой телефон)</button>
+      <button type="button" class="emu__b" data-act="reload">Обновить экран</button>
+    </div>
+  </section>
+  <section class="col" data-app="stand" aria-label="Стойка бариста">
+    <h2>Стойка бариста</h2>
+    <div class="slot"><div class="device" role="group" aria-label="Рамка iPhone 16: стойка">
+      <span class="btn btn-action"></span><span class="btn btn-up"></span><span class="btn btn-down"></span><span class="btn btn-power"></span>
+      <div class="screen"><iframe title="Стойка · Луна Кофе" src="/stand?frame=1" width="393" height="852"></iframe><span class="island" aria-hidden="true"></span><span class="home" aria-hidden="true"></span></div>
+    </div></div>
+    <div class="emu">
+      <button type="button" class="emu__b emu__b--main" data-act="pair">Привязать «Стойку» без кабинета</button>
+      <button type="button" class="emu__b" data-act="stand-out">Отвязать устройство</button>
+      <button type="button" class="emu__b" data-act="reload">Обновить экран</button>
+    </div>
+  </section>
+  <section class="col" data-app="cabinet" aria-label="Кабинет владельца">
+    <h2>Кабинет владельца</h2>
+    <div class="slot"><div class="device" role="group" aria-label="Рамка iPhone 16: кабинет">
+      <span class="btn btn-action"></span><span class="btn btn-up"></span><span class="btn btn-down"></span><span class="btn btn-power"></span>
+      <div class="screen"><iframe title="Кабинет · Луна Кофе" src="/cabinet?frame=1" width="393" height="852"></iframe><span class="island" aria-hidden="true"></span><span class="home" aria-hidden="true"></span></div>
+    </div></div>
+    <div class="emu">
+      <button type="button" class="emu__b emu__b--main" data-act="owner-in">Войти владельцем</button>
+      <button type="button" class="emu__b" data-act="cabinet-out">Выйти из кабинета</button>
+      <button type="button" class="emu__b" data-act="reload">Обновить экран</button>
+    </div>
+  </section>
+</main>
+<p class="note" id="note" role="status" aria-live="polite">Подсказка: бариста «Мария», PIN 1234. Кабинет можно открыть и отдельно: <a href="/cabinet">/cabinet</a>.</p>
+</body>
+</html>

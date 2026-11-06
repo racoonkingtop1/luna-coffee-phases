@@ -2,6 +2,9 @@
 html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); height: 100%; }
 .cab { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr); overflow: hidden; }
 .cab > .adm { height: 100%; }
+/* на телефоне полоса прокрутки не видна (прокрутка работает); --inset-top ставит cabinet.js в рамке iPhone 16 */
+@media (max-width: 1040px), (pointer: coarse) { * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; } }
+.cab { padding-top: var(--inset-top, 0px); box-sizing: border-box; }
 .cab .adm--bare { display: grid; align-items: stretch; border: 0; border-radius: 0; }
 .cab .adm--bare .adm__in { min-height: 100dvh; }
 .cab .t-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

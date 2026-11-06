@@ -27,6 +27,7 @@ iframe { display: block; width: 393px; height: 852px; border: 0; background: var
 
 /* три колонки: экраны · телефон · состояния; на узком окне панели уходят под телефон */
 .stage { grid-template-columns: minmax(200px, 260px) auto minmax(220px, 300px); place-content: center; align-items: start; gap: var(--sp-6); }
+.stage--solo { grid-template-columns: auto; }
 .center { display: grid; justify-items: center; gap: var(--sp-4); }
 .device.no-island .island { display: none; }
 .dev { width: 100%; max-height: calc(100dvh - 2 * var(--sp-4)); overflow: auto; display: grid; gap: var(--sp-3); align-content: start; padding: var(--sp-3); box-sizing: border-box;
@@ -74,3 +75,25 @@ body.dev-hidden .stage { grid-template-columns: auto; }
   .screen, iframe { width: 100vw; height: 100dvh; border-radius: 0; }
   .btn, .island, .home, .hint { display: none; }
 }
+
+/* Метка на стойке под рамкой: нажатие = «приложил телефон» (живая игра) */
+.puck { display: inline-flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2); border: 1px solid var(--border-strong); border-radius: var(--r-pill); background: var(--surface-2, var(--night-800)); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur-base), transform var(--dur-fast), box-shadow var(--dur-base); }
+.puck:hover { border-color: var(--accent); box-shadow: var(--glow-sm); }
+.puck:active { transform: scale(.97); }
+.puck:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.puck__disc { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent, #000); flex: none; }
+.puck__disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; }
+.puck.is-tap .puck__disc::after { animation: puck-ripple 900ms var(--ease-out); }
+@keyframes puck-ripple { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.9); opacity: 0; } }
+.puck__t { display: grid; gap: 1px; line-height: 1.2; }
+.puck__t strong { font-size: 14px; }
+.puck__t small { font-size: 12px; color: var(--text-muted); }
+body.dev-hidden .puck { display: inline-flex; }
+@media (max-width: 460px) { .puck { display: none; } }
+
+/* Консоль бариста справа */
+.dev-desk { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border); }
+.dev-desk__req { display: grid; gap: var(--sp-1); padding: var(--sp-2); border: 1px dashed var(--border-strong); border-radius: var(--r-md); }
+.dev-desk__line { margin: 0; }
+.dev-desk__rew { display: grid; gap: var(--sp-1); font-size: 12px; color: var(--text-muted); padding: var(--sp-1) 0; }
+.dev-btn--ok { border-color: var(--accent); color: var(--accent-text, var(--accent)); }
