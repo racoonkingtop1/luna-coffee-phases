@@ -923,4 +923,21 @@ async function pageLog(body) {
   return { title: 'Журнал действий' };
 }
 
-if (store.get()) start(); else loginScreen();
+// Прокрутка вкладок: при выборе вкладки страница перерисовывается, и полоса вкладок возвращалась к началу.
+// Запоминаем положение при нажатии и возвращаем его только что построенной полосе (окно ожидания 1,5 с на загрузку данных).
+let tabsKeep = null;
+document.addEventListener('click', (e) => {
+  const b = e.target instanceof Element ? e.target.closest('.tabs > button') : null;
+  if (b) tabsKeep = { left: b.parentElement.scrollLeft, at: Date.now() };
+}, true);
+new MutationObserver((list) => {
+  if (!tabsKeep || Date.now() - tabsKeep.at > 1500) return;
+  for (const m of list) for (const n of m.addedNodes) {
+    if (!(n instanceof Element)) continue;
+    for (const t of n.matches('.tabs') ? [n] : n.querySelectorAll('.tabs')) if (t.scrollWidth > t.clientWidth) t.scrollLeft = tabsKeep.left;
+  }
+}).observe(root, { childList: true, subtree: true });
+
+// Остальные скрипты кабинета (stock.js, menu.js…) подключены с defer и выполняются после этого файла: стартуем, когда все загружены.
+const boot = () => { if (store.get()) start(); else loginScreen(); };
+if (document.readyState === 'complete') boot(); else document.addEventListener('DOMContentLoaded', boot);

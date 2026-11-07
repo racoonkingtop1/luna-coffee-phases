@@ -374,8 +374,8 @@ function tabSuppliers(panel) {
   };
   put(panel, h('div', { class: 'actions' }, btn('Добавить поставщика', addIt, 'primary', 'plus')),
     list.length
-      ? h('div', { class: 'tbl', style: '--cols:2fr 1fr 1fr' }, list.map(s => h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Название' }, s.name, s.archived && h('span', { class: 'muted' }, 'в архиве')),
-        btn('Переименовать', () => rename(s), 'ghost', 'pencil'), btn(s.archived ? 'Вернуть' : 'В архив', () => archive(s), 'ghost', s.archived ? 'refresh' : 'trash'))))
+      ? h('div', { class: 'tbl', style: '--cols:1fr auto' }, list.map(s => h('div', { class: 'tbl__row' }, h('span', { 'data-l': 'Название' }, s.name, s.archived && h('span', { class: 'muted' }, 'в архиве')),
+        h('span', { 'data-l': '', class: 'act act--wide' }, h('span', { class: 'row-act' }, btn('Переименовать', () => rename(s), 'ghost', 'pencil'), btn(s.archived ? 'Вернуть' : 'В архив', () => archive(s), 'ghost', s.archived ? 'refresh' : 'trash'))))))
       : empty('truck', 'Поставщиков пока нет', 'Добавьте тех, у кого покупаете: их можно выбрать в позиции и в накладной.'),
     h('p', { class: 't-small t-muted' }, 'Поставщик из архива не показывается в списках, но остаётся в старых накладных.'));
 }

@@ -199,6 +199,10 @@ a.adm__tab:visited { color: var(--text-faint); }
   .tbl__row > :is(.act, .btn) { grid-column: 2; grid-row: 1; justify-self: end; align-self: center; }
   .tbl__row > span:not(:first-child)::before { content: attr(data-l); display: inline; margin-right: var(--sp-2); font-size: var(--fs-12); color: var(--text-faint); font-weight: 600; }
   .tbl__row > span.act::before { display: none; }
+  /* несколько кнопок в строке: отдельной строкой под названием, слева */
+  .tbl__row > .act--wide { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; }
+  .tbl__row > .act--wide .btn { flex: 1 1 auto; }
+  .tbl__row:has(> .act--wide) > span:first-child { grid-row: auto; padding-inline-end: 0; }
   .tbl .r { text-align: left; }
 }
 
@@ -269,9 +273,11 @@ a.adm__tab:visited { color: var(--text-faint); }
   .actions > .btn:not(.btn--icon) { flex-grow: 1; }
   .fgrid { grid-template-columns: minmax(0, 1fr); }
   .fgrid--keep2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .adm .overlay--center { align-items: flex-end; padding: 0; }
-  .adm .overlay--center > .card { max-width: none; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0; padding: var(--sp-5) var(--gutter) var(--sp-6); }
-  .adm .overlay--center > .card::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border-strong); margin: calc(-1 * var(--sp-2)) auto var(--sp-4); }
+  /* окно — лист снизу на всю ширину (селектор из двух классов, чтобы перебить поля окна из экранных стилей) */
+  .adm .overlay.overlay--center { justify-content: flex-end; align-items: stretch; padding: 0; }
+  .adm .overlay.overlay--center > .card { width: 100%; max-width: none; margin: 0; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0; border-inline: 0; padding: var(--sp-5) var(--gutter) calc(var(--sp-6) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); animation: sheet-up var(--dur-slow) var(--ease-out) both; }
+  .adm .overlay.overlay--center > .card.dlg--art, .adm .overlay.overlay--center > .card.dlg--wide { width: 100%; max-width: none; }
+  .adm .overlay.overlay--center > .card::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border-strong); margin: calc(-1 * var(--sp-2)) auto var(--sp-4); }
   .adm .menu, .adm .combo__list { min-width: min(300px, calc(100% - 2 * var(--gutter))); }
   .filterbar > .seg { width: 100%; grid-auto-columns: 1fr; }
   .filterbar > .seg > button { padding: 0 var(--sp-2); }
@@ -384,3 +390,21 @@ a.adm__tab:visited { color: var(--text-faint); }
 @keyframes art-check { to { stroke-dashoffset: 0; } }
 @keyframes art-text { from { opacity: 0; transform: translateX(calc(-1 * var(--sp-2))); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artpad__smooth.is-done .artpad__ok path { animation: none; stroke-dashoffset: 0; } .artpad__smooth.is-done .artpad__smt { animation: none; } }
+
+/* ── Лёгкое появление блоков (нативные CSS-анимации, без скриптов) ──
+   верхний уровень страницы выезжает снизу по очереди; после показа ничего не остаётся (fill-mode backwards), поэтому не мешает всплывающим меню. */
+.adm__main > *, .adm__main > .stackc > * { animation: fade-up var(--dur-slow) var(--ease-out) backwards; }
+.adm__main > :nth-child(2) { animation-delay: 40ms; } .adm__main > :nth-child(3) { animation-delay: 80ms; }
+.adm__main > .stackc > :nth-child(2) { animation-delay: 50ms; } .adm__main > .stackc > :nth-child(3) { animation-delay: 100ms; }
+.adm__main > .stackc > :nth-child(4) { animation-delay: 150ms; } .adm__main > .stackc > :nth-child(5) { animation-delay: 200ms; }
+.adm__main > .stackc > :nth-child(n+6) { animation-delay: 250ms; }
+.adm__main .tbl__row, .adm__main .kpi, .adm__main .empty { animation: fade-in var(--dur-slow) var(--ease-out) backwards; }
+.adm__main .tbl__row:nth-child(2) { animation-delay: 30ms; } .adm__main .tbl__row:nth-child(3) { animation-delay: 60ms; }
+.adm__main .tbl__row:nth-child(4) { animation-delay: 90ms; } .adm__main .tbl__row:nth-child(n+5) { animation-delay: 120ms; }
+.tabs > button { transition: color var(--dur-base), border-color var(--dur-base); }
+.adm .overlay--center > .card { animation: dlg-in var(--dur-base) var(--ease-out) both; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(var(--sp-2)) scale(.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .adm__main > *, .adm__main > .stackc > *, .adm__main .tbl__row, .adm__main .kpi, .adm__main .empty, .adm .overlay--center > .card, .adm .overlay.overlay--center > .card { animation: none; }
+  .tabs > button { transition: none; }
+}

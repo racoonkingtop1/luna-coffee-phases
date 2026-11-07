@@ -193,3 +193,13 @@ test('глазок пароля: меняет значок, занимает в�
   assert.match(await (await get('/ds/admin.css')).text(), /\.inunit__act > \.btn/);
   assert.match(await (await get('/ds/icons.svg')).text(), /id="i-eye"/);
 });
+
+test('кабинет: вход после загрузки всех скриптов, прокрутка вкладок сохраняется, окна листом снизу, анимации с отключением', async () => {
+  const js = await (await get('/cabinet.js')).text();
+  assert.match(js, /DOMContentLoaded/); assert.match(js, /tabsKeep/);
+  assert.doesNotMatch(js, /^if \(store\.get\(\)\) start\(\)/m);
+  assert.match(await (await get('/cabinet.css')).text(), /\.cab \.overlay \{ position: fixed/);
+  const css = await (await get('/ds/admin.css')).text();
+  assert.match(css, /\.overlay\.overlay--center \{ justify-content: flex-end/);
+  assert.match(css, /\.act--wide/); assert.match(css, /prefers-reduced-motion[^}]*\{[^}]*\.adm__main/s);
+});

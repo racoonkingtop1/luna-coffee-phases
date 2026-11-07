@@ -45,4 +45,5 @@
 | Центр экрана не зависит от выреза | 6 | — | `public/app.css`, `public/stand.css`, `public/cabinet.css` | `test/static.test.js` |
 | Перемотка времени в общем прототипе (+10 минут / +30 минут / +сутки) | — (разработка) | `src/cli/all.js` (`/dev/shift`, `/dev/clock.js`) | `public/all.html`, `public/all.js` | `test/static.test.js` |
 | Смена фазы: волны, вспышка луны, плашка с названием; подпись фазы на главной | 3 | — (сервер не менялся) | `public/app.js` (`phaseNews`, `phaseNodes`, `PHASE_NAMES`), `design/system.css` (`.moon-wrap--new`, `.phase-pill`) | `test/static.test.js` |
+| Окна листом снизу, прокрутка вкладок, кнопки «Поставщиков», анимации появления в кабинете | 3 | — | `public/cabinet.js` (`tabsKeep`, `boot`), `public/cabinet.css`, `public/stock.js` (`tabSuppliers`), `design/admin.css` (`.act--wide`, `dlg-in`) | `test/static.test.js` |
 | Название LunaCRM, кнопка «показать пароль» в поле | 13.1 | — | `public/cabinet.js` (`loginScreen`), `design/admin.css` (`.inunit__act`) | `test/static.test.js` |
