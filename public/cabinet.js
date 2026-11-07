@@ -1,6 +1,7 @@
 // Кабинет владельца: вход, обзор, игра (игроки, «Стойка», сезон, пост ВК), безопасность, журнал. Без зависимостей.
 // Любой текст сервера (ники, названия, причины) попадает в страницу только через textContent.
 'use strict';
+const fmtCode = (c) => { const n = String(c ?? '').replace(/[\s-]/g, ''); return n.length === 6 ? n.slice(0, 3) + '-' + n.slice(3) : n; };
 
 // в рамке iPhone 16 (/all) env() равен нулю, поэтому отступы под вырез и полосу «домой» ставим сами
 if (/[?&]frame=1(&|$)/.test(location.search)) { document.documentElement.style.setProperty('--inset-top', '59px'); document.documentElement.style.setProperty('--inset-bottom', '34px'); }
@@ -58,7 +59,7 @@ const hh = (n) => String(n).padStart(2, '0') + ':00';
 
 const ERR = {
   'bad-credentials': 'Логин или пароль не подошли', locked: 'Слишком много попыток', delay: 'Подождите немного и повторите', 'rate-limit': 'Слишком часто. Подождите минуту',
-  'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: от 4 до 8 цифр', 'bad-name': 'Имя: до 40 знаков',
+  'bad-password': 'Пароль не короче 12 знаков', 'bad-reason': 'Причина обязательна: от 3 до 120 знаков', 'bad-pin-format': 'PIN: ровно 6 цифр', 'bad-name': 'Имя: до 40 знаков',
   'season-overlap': 'Даты сезонов не должны пересекаться', 'season-gap': 'Сезон не может начаться раньше конца предыдущего плюс его интервал', 'season-started': 'Сезон уже начался, его нельзя изменить',
   'bad-gap': 'Интервал: от 0 до 60 дней', 'bad-team-name': 'Название: 2–16 знаков, буквы, цифры, пробел, дефис', 'team-name-taken': 'Такое название уже есть', 'bad-art': 'Рисунок слишком сложный: уберите часть линий', 'bad-team': 'Такого созвездия нет', 'bad-option': 'Такой награды нет в списке', 'not-waiting': 'Награду уже нельзя отменить: её состояние изменилось', 'bad-reason': 'Причина: до 80 знаков', 'bad-k': 'K: целое число от 0 до 200', 'bad-hour': 'Час смены дня: от 00:00 до 06:00', 'bad-zone': 'Такой часовой пояс не подходит', 'bad-query': 'Не получилось применить фильтр', 'bad-dates': 'Дата конца должна быть позже даты начала', 'bad-word': 'Введите слово ЗАВЕРШИТЬ', 'bad-winners': 'Победителей: от 1 до 3', 'bad-bonus': 'Звёзды созвездию: целое число от 0 до 50', 'already-closed': 'Сезон уже закрыт. Откройте его итоги в списке сезонов', 'not-running': 'Сезон ещё не начался: завершить можно только идущий', 'not-closed': 'Сезон ещё не закрыт', 'not-found': 'Не найдено, обновите страницу', offline: 'Нет сети. Попробуйте ещё раз',
 };
@@ -158,7 +159,8 @@ function loginScreen(note) {
   const err = h('div', { role: 'alert' });
   const login = h('input', { class: 'input', autocomplete: 'username', 'aria-label': 'Логин', autocapitalize: 'none', spellcheck: 'false' });
   const pass = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', 'aria-label': 'Пароль' });
-  const eye = h('button', { type: 'button', class: 'btn btn--ghost btn--icon btn--sm', 'aria-label': 'Показать пароль', 'aria-pressed': 'false', onclick: () => { const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(on)); eye.setAttribute('aria-label', on ? 'Скрыть пароль' : 'Показать пароль'); } }, icon('eye-off', 'ic--sm'));
+  const eyeIcon = () => icon(pass.type === 'password' ? 'eye' : 'eye-off', 'ic--sm'); // глазик показывает действие: «показать» (открытый глаз) или «скрыть» (перечёркнутый)
+  const eye = h('button', { type: 'button', class: 'btn btn--ghost btn--icon btn--sm', 'aria-label': 'Показать пароль', 'aria-pressed': 'false', onclick: () => { const on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(on)); eye.setAttribute('aria-label', on ? 'Скрыть пароль' : 'Показать пароль'); put(eye, eyeIcon()); } }, eyeIcon());
   const caps = h('span', { class: 'field__hint' });
   pass.addEventListener('keyup', (e) => { put(caps, ...(e.getModifierState && e.getModifierState('CapsLock') ? [icon('alert', 'ic--sm'), 'Включён Caps Lock'] : [])); });
   const submit = btn('Войти', () => go(), 'primary', null, { class: 'btn btn--primary btn--md btn--block' });
@@ -185,9 +187,9 @@ function loginScreen(note) {
   }
   [login, pass].forEach(i => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); }));
   put(root, h('div', { class: 'adm adm--bare sky' }, h('div', { class: 'adm__in' }, h('div', { class: 'card card--glass stackc', style: 'width:min(100%,340px)' },
-    h('div', { class: 'sp-between' }, h('span', { class: 't-h3' }, icon('moon'), ' Кабинет'), h('span', { class: 'tag' }, icon('lock', 'ic--sm'), 'вход')),
+    h('div', { class: 'sp-between' }, h('span', { class: 't-h3' }, icon('moon'), ' LunaCRM'), h('span', { class: 'tag' }, icon('lock', 'ic--sm'), 'вход')),
     note && banner('info', 'clock', note), err,
-    field('Логин', login), field('Пароль', h('span', { class: 'inunit' }, pass, h('span', {}, eye)), caps), submit))));
+    field('Логин', login), field('Пароль', h('span', { class: 'inunit' }, pass, h('span', { class: 'inunit__act' }, eye)), caps), submit))));
   login.focus();
 }
 
@@ -259,7 +261,7 @@ function shell(active, title, actions, body) {
   const foldText = h('span', {}, 'Свернуть');
   const fold = h('button', { type: 'button', class: 'adm__nav adm__fold', 'aria-expanded': 'true' }, icon('panel'), foldText);
   const side = h('div', { class: 'adm__side' }, h('div', { class: 'adm__sidein' },
-    h('div', { class: 'adm__brand' }, icon('moon'), h('span', {}, 'Кабинет')),
+    h('div', { class: 'adm__brand' }, icon('moon'), h('span', {}, 'LunaCRM')),
     h('nav', { class: 'adm__navs', 'aria-label': 'Разделы кабинета' }, navGroups().flatMap(([g, items]) => [h('div', { class: 'adm__grp' }, g), ...items.map(x => navLink(x, active))])),
     fold, acctBlock()));
   const tabActive = PINNED.includes(active) ? active : 'more';
@@ -461,7 +463,7 @@ async function tabStand(panel) {
   }, 'primary', 'qr');
 
   const name = h('input', { class: 'input', maxlength: '40', autocomplete: 'off', 'aria-label': 'Имя бариста' });
-  const pin = h('input', { class: 'input', inputmode: 'numeric', autocomplete: 'off', maxlength: '8', 'aria-label': 'PIN', type: 'password' });
+  const pin = h('input', { class: 'input', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', pattern: '[0-9]{6}', 'aria-label': 'PIN', type: 'password' });
   const add = btn('Добавить', async () => {
     const a = await api('POST', '/baristas', { name: name.value, pin: pin.value });
     if (a.status === 201) { toast('Бариста добавлен'); route(); } else toast(errText(a.json));
@@ -473,7 +475,7 @@ async function tabStand(panel) {
     h('span', { 'data-l': 'Статус' }, b.disabled ? h('span', { class: 'badge badge--soft' }, 'отключён') : b.lockedUntil ? h('span', { class: 'badge badge--danger' }, `блок до ${dt(b.lockedUntil)}`) : h('span', { class: 'badge badge--success' }, 'работает')),
     h('span', { 'data-l': '', class: 'act' }, h('span', { class: 'row-act' },
       b.lockedUntil && btn('Разблокировать', () => call(`/baristas/${b.id}/unlock`, {}, 'Бариста разблокирован')),
-      btn('Сменить PIN', async () => { const v = await askText({ title: `Новый PIN: ${b.name}`, label: 'PIN, 4–8 цифр', ok: 'Сменить', minLen: 4, maxLen: 8, type: 'password', inputmode: 'numeric', hint: 'PIN: от 4 до 8 цифр' }); if (v) call(`/baristas/${b.id}/pin`, { pin: v }, 'PIN сменён, бариста войдёт заново'); }),
+      btn('Сменить PIN', async () => { const v = await askText({ title: `Новый PIN: ${b.name}`, label: 'PIN, 6 цифр', ok: 'Сменить', minLen: 6, maxLen: 6, type: 'password', inputmode: 'numeric', hint: 'PIN: ровно 6 цифр' }); if (v) call(`/baristas/${b.id}/pin`, { pin: v }, 'PIN сменён, бариста войдёт заново'); }),
       btn(b.disabled ? 'Включить' : 'Отключить', async () => { if (b.disabled || await confirmDialog({ title: `Отключить: ${b.name}?`, text: 'Бариста сразу выйдет из «Стойки» и не сможет войти, пока вы не включите доступ.', ok: 'Отключить', danger: true })) call(`/baristas/${b.id}/disable`, { disabled: !b.disabled }, b.disabled ? 'Бариста включён' : 'Бариста отключён'); }, b.disabled ? 'secondary' : 'ghost')))));
   const dRows = devices.map(d => h('div', { class: 'tbl__row' },
     h('span', { 'data-l': 'Устройство', class: 'nick' }, d.name, h('span', { class: 'muted' }, `привязано ${dt(d.createdAt)}`)),
@@ -482,7 +484,7 @@ async function tabStand(panel) {
   const table = (cols, heads, rows, emptyText) => rows.length ? h('div', { class: 'tbl', style: `--cols:${cols}` }, h('div', { class: 'tbl__head' }, heads.map(x => h('span', {}, x))), rows) : empty('user', emptyText, '');
   put(panel, 
     h('div', { class: 'split2 split2--even' }, card('Привязать устройство', code, codeBtn),
-      card('Добавить бариста', h('div', { class: 'stackc' }, field('Имя', name), field('Личный PIN', pin, 'От 4 до 8 цифр. Бариста вводит его при входе на «Стойку».'), add))),
+      card('Добавить бариста', h('div', { class: 'stackc' }, field('Имя', name), field('Личный PIN', pin, 'Ровно 6 цифр. Бариста вводит его при входе на «Стойку».'), add))),
     card('Бариста', table('1.4fr 1.2fr 2fr', ['Имя', 'Статус', ''], bRows, 'Бариста пока нет')),
     card('Устройства «Стойки»', table('1.6fr 1fr 1fr', ['Устройство', 'Статус', ''], dRows, 'Устройств пока нет')));
 }
@@ -648,13 +650,13 @@ async function writeLaterDialog(w, u) {
       if (r.json.error !== 'cancelled') put(msg, banner('error', 'alert', r.json.error === 'bad-pick' ? 'Выберите позицию из меню' : r.json.error === 'empty' ? 'У этого размера пустой состав: списывать нечего' : errText(r.json)));
     }, 'primary', 'check');
     add(c, h('h3', { class: 't-h3' }, icon('box', 'ic--sm'), ' Списать сейчас'),
-      h('p', { class: 't-small t-muted' }, `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code} · выдана ${dt(w.issuedAt)}. Расход запишется по техкарте на день выдачи, выручка 0.`),
+      h('p', { class: 't-small t-muted' }, `${w.nick} · ${w.kindName} · ${w.text} · код ${fmtCode(w.code)} · выдана ${dt(w.issuedAt)}. Расход запишется по техкарте на день выдачи, выручка 0.`),
       field('Позиция меню и размер', sel, 'В списке только позиции не из архива'), h('p', { class: 't-small' }, 'Остаток склада может уйти в минус, это подсветится.'), msg,
       h('div', { class: 'actions' }, go, btn('Отмена', () => close(undefined), 'ghost')));
   });
 }
 async function skipAckDialog(w, u) {
-  if (!(await confirmDialog({ title: 'Не списывать эту награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code}. Склад не изменится. Запись останется в журнале с пометкой «без списания, проверено», строка уйдёт из «Требует внимания».`, ok: 'Не списывать' }))) return false;
+  if (!(await confirmDialog({ title: 'Не списывать эту награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${fmtCode(w.code)}. Склад не изменится. Запись останется в журнале с пометкой «без списания, проверено», строка уйдёт из «Требует внимания».`, ok: 'Не списывать' }))) return false;
   const r = await api('POST', `/reward-usage/${u.id}/ack`, {});
   if (r.status === 200) return true;
   if (r.json.error === 'not-skipped') { toast('Эта награда уже обработана'); return true; }
@@ -673,7 +675,7 @@ async function tabRewards(panel) {
   chips.append(nowoChip);
   put(panel, h('div', { class: 'filterbar' }, seg, chips, field('Поиск', q)), h('p', { class: 't-small t-muted' }, 'Период считается по дате создания награды. Ни одно состояние не выбрано: показаны все. «Отменить» есть только у наград, которые ждут. «Без списания» показывает награды, по которым часть не списана со склада.'), list);
   async function cancel(w) {
-    const reason = await askText({ title: 'Отменить награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${w.code}. Гость увидит «Награда отменена. Если это ошибка, подойди к бариста». Вернуть награду нельзя.`, label: 'Причина (по желанию, видна только в журнале)', ok: 'Отменить награду', minLen: 0, maxLen: 80 });
+    const reason = await askText({ title: 'Отменить награду?', text: `${w.nick} · ${w.kindName} · ${w.text} · код ${fmtCode(w.code)}. Гость увидит «Награда отменена. Если это ошибка, подойди к бариста». Вернуть награду нельзя.`, label: 'Причина (по желанию, видна только в журнале)', ok: 'Отменить награду', minLen: 0, maxLen: 80 });
     if (reason === undefined) return;
     const x = await api('POST', `/rewards/${w.id}/cancel`, { reason });
     if (x.status === 200) toast('Награда отменена'); else if (x.json.error !== 'cancelled') toast(errText(x.json));
@@ -690,7 +692,7 @@ async function tabRewards(panel) {
     const rows = items.map(w => h('div', { class: 'tbl__row' },
       h('span', { 'data-l': 'Создана' }, dt(w.createdAt)), h('span', { 'data-l': 'Игрок', class: 'nick' }, w.nick),
       h('span', { 'data-l': 'Награда' }, h('b', {}, w.kindName), h('span', { class: 'muted' }, w.text)),
-      h('span', { 'data-l': 'Код', class: 't-num' }, w.code),
+      h('span', { 'data-l': 'Код', class: 't-num' }, fmtCode(w.code)),
       h('span', { 'data-l': 'Статус' }, h('span', { class: `badge badge--${REWARD_STATUS[w.status][1]}` }, REWARD_STATUS[w.status][0])),
       h('span', { 'data-l': 'Срок или выдача' }, when(w), w.status === 'issued' && (w.usage.length ? w.usage.map(u => h('span', { class: 'muted' }, usageText(u))) : h('span', { class: 'muted' }, 'Выдана до подключения склада'))),
       h('span', { class: 'r actions' }, isMgr() ? null : w.status === 'waiting' ? btn('Отменить', () => cancel(w), 'ghost') : w.usage.filter(u => u.state === 'skipped' && !u.checked).flatMap(u => [btn('Списать сейчас', async () => { if (await writeLaterDialog(w, u)) { toast('Списано'); load(offset); } }, 'secondary'), btn('Не списывать', async () => { if (await skipAckDialog(w, u)) { toast('Отмечено: без списания'); load(offset); } }, 'ghost')]))));
@@ -794,7 +796,7 @@ function summaryView(sum, fresh) {
       : `Итоги сезона ${sum.id}: закрыт ${dt(sum.closedAt)}, ${sum.closedBy === 'date' ? 'по дате' : 'досрочно'}`),
     h('div', { class: 'split2 split2--even' },
       card('Победители рейтинга', sum.winners.length
-        ? h('ol', { class: 't-small stackc', style: 'padding-left:20px' }, sum.winners.map(w => h('li', {}, `${w.nick}${w.hidden ? ' (ник скрыт)' : ''} ★ ${w.stars} · код `, h('span', { class: 't-num' }, w.code ?? '—'), w.rewardStatus ? ` · ${REWARD_STATE[w.rewardStatus]}` : '')))
+        ? h('ol', { class: 't-small stackc', style: 'padding-left:20px' }, sum.winners.map(w => h('li', {}, `${w.nick}${w.hidden ? ' (ник скрыт)' : ''} ★ ${w.stars} · код `, h('span', { class: 't-num' }, w.code ? fmtCode(w.code) : '—'), w.rewardStatus ? ` · ${REWARD_STATE[w.rewardStatus]}` : '')))
         : h('p', { class: 't-small t-muted' }, 'Победителей нет: никто не набрал звёзд. Штампы игроков сохранены.')),
       card('Итоги', h('div', { class: 'kpis' }, kpi('Созвездие-победитель', sum.team ? `${sum.team.name} · ${String(sum.team.score).replace('.', ',')} ★` : 'нет'), kpi('Получат бонус звёзд', sum.team ? sum.team.members : 0), kpi('Игроков со звёздами', sum.players), kpi('Значков выдано', sum.badges), kpi('Наград за место создано', sum.placeRewards), kpi('Наград выдано за сезон', sum.issuedRewards), kpi('Визитов за сезон', sum.visits)))),
     h('p', { class: 't-small t-muted' }, 'Награда за место живёт 30 дней с момента закрытия и выдаётся на «Стойке» по коду. Участники победившего созвездия (от 3 визитов в нём) получают значок и бонус звёзд в следующем сезоне.'),

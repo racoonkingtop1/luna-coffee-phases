@@ -32,9 +32,10 @@ export function saveWinnersCount(db, n) {
 }
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // нет 0/O, 1/I/L
-export const REWARD_CODE_LENGTH = 4;
+export const REWARD_CODE_LENGTH = 6; // награды, созданные раньше, имеют код из 4 знаков и ещё находятся
+const LEGACY_CODE_LENGTH = 4;
 export const normalizeRewardCode = (raw) => String(raw ?? '').toUpperCase().replace(/[\s-]/g, '');
-export const isRewardCodeShape = (raw) => new RegExp(`^[${CODE_ALPHABET}]{${REWARD_CODE_LENGTH}}$`).test(normalizeRewardCode(raw));
+export const isRewardCodeShape = (raw) => [LEGACY_CODE_LENGTH, REWARD_CODE_LENGTH].some(n => new RegExp(`^[${CODE_ALPHABET}]{${n}}$`).test(normalizeRewardCode(raw)));
 const newRewardCode = () => Array.from({ length: REWARD_CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
 
 // ── Выбор награды для вида ──────────────────────────────────────────────

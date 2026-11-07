@@ -68,7 +68,7 @@ test('досрочное завершение: победители, значк�
   const s = ok.json.summary;
   assert.deepEqual(s.winners.map(w => [w.place, w.nick, w.stars]), [[1, 'Первая', 10], [2, 'Вторая', 8]], 'при равенстве выше тот, кто набрал раньше; блокированный не участвует');
   assert.deepEqual([s.players, s.badges, s.placeRewards, s.closedBy], [3, 2, 2, 'owner']);
-  assert.match(s.winners[0].code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/);
+  assert.match(s.winners[0].code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/);
   const r = db.prepare("SELECT status, text, expires_at, created_at FROM rewards WHERE kind = 'place' ORDER BY id").all();
   assert.equal(r.length, 2);
   assert.deepEqual([r[0].status, r[0].text], ['waiting', 'Любой напиток']);
@@ -181,10 +181,10 @@ test('значок полнолуния: приз и значок появляю
   const { call, clock, db, guest, sid } = await start();
   const g = await guest('Полная');
   for (let i = 1; i <= 21; i++) db.prepare('INSERT INTO visits (player_id, season_id, day) VALUES (?, ?, ?)').run(g.id, sid, `2026-10-${String(i).padStart(2, '0')}`);
-  const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '4821' } })).json.id;
+  const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '482100' } })).json.id;
   const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
   const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
-  const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
+  const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).json.token;
   const rid = (await call('POST', '/api/guest/stamp-request', { token: g.token, body: { picc: 'good' } })).json.requestId;
   const r = await call('POST', `/api/stand/requests/${rid}/confirm`, { token: stand });
   assert.equal(r.status, 200, JSON.stringify(r.json));

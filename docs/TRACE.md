@@ -40,3 +40,9 @@
 ## Известные пробелы
 - Вкладка «Копии» отложена до выбора хостинга. «Импорт продаж» (CSV и XLSX) сделан без образца файла кассы: формат не зашит, допущения о столбцах, кодировке и датах проверит настоящий файл.
 - `public/sw.js` и `design/` тестами покрыты частично: оболочку проверял только браузер.
+| PIN бариста: ровно 6 цифр, прежние короче 6 дополняются нулями при входе | 4 | `src/db/auth.js` (`addBarista`, `baristaLogin`, `PIN_RE`), `src/db/owner.js` (`setBaristaPin`), `src/db/store.js` (`pin_legacy`) | `public/stand.js` (`pin`), `public/cabinet.js` (бариста) | `test/owner.test.js` |
+| Код награды 6 знаков с дефисом (старые 4 знака находятся) | 4, 13.2 | `src/db/rewards.js` (`isRewardCodeShape`, `normalizeRewardCode`) | `public/stand.js` (`rewardCode`, `fmtCode`), `public/app.js`, `public/cabinet.js` | `test/rewards.test.js`, `test/static.test.js` |
+| Центр экрана не зависит от выреза | 6 | — | `public/app.css`, `public/stand.css`, `public/cabinet.css` | `test/static.test.js` |
+| Перемотка времени в общем прототипе (+10 минут / +30 минут / +сутки) | — (разработка) | `src/cli/all.js` (`/dev/shift`, `/dev/clock.js`) | `public/all.html`, `public/all.js` | `test/static.test.js` |
+| Смена фазы: волны, вспышка луны, плашка с названием; подпись фазы на главной | 3 | — (сервер не менялся) | `public/app.js` (`phaseNews`, `phaseNodes`, `PHASE_NAMES`), `design/system.css` (`.moon-wrap--new`, `.phase-pill`) | `test/static.test.js` |
+| Название LunaCRM, кнопка «показать пароль» в поле | 13.1 | — | `public/cabinet.js` (`loginScreen`), `design/admin.css` (`.inunit__act`) | `test/static.test.js` |

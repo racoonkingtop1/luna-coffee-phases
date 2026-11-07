@@ -163,3 +163,33 @@ test('движение приложения: токен сдвига есть, �
   const canvas = await (await import('node:fs/promises')).readFile('design/index.html', 'utf8');
   assert.match(canvas, /id="vt-demo"/);
 });
+
+test('отступ под вырез: центр экрана не зависит от выреза (строки сетки), «Стойка» вводит 6 знаков с дефисом и PIN из 6 цифр, у прототипа есть кнопки времени', async () => {
+  const css = await (await get('/app.css')).text();
+  assert.match(css, /grid-template-rows: minmax\(var\(--top\), 1fr\) auto minmax\(var\(--bottom\), 1fr\)/);
+  assert.match(await (await get('/cabinet.css')).text(), /\.cab:has\(> \.adm--bare\) \{ padding-top: 0; \}/);
+  const js = await (await get('/stand.js')).text();
+  assert.match(js, /PIN_MIN = 6, PIN_MAX = 6/);
+  assert.match(js, /slice\(0, 3\) \+ '-' \+ n\.slice\(3\)/);
+  assert.match(js, /if \(n\.length === 6\) submit\(\)/);
+  const fs = await import('node:fs/promises');
+  const html = await fs.readFile('public/all.html', 'utf8');
+  assert.match(html, /data-act="time10"/);
+  assert.match(html, /data-act="time30"/);
+  assert.match(html, /data-act="time1440"/);
+  assert.match(await fs.readFile('public/all.js', 'utf8'), /\/dev\/shift\?min=/);
+});
+
+test('смена фазы: событие показывается один раз, есть волны, плашка, название и главная с подписью фазы', async () => {
+  const js = await (await get('/app.js')).text();
+  for (const re of [/luna\.phase\.seen/, /function phaseNews/, /Новая фаза!/, /class: 'wave'/, /moon-wrap--new/, /phase-pill/, /phase-label/, /phaseNews\(r\.json\)/, /phaseNews\(me\)/, /'полнолуние'/]) assert.match(js, re, String(re));
+  const css = await (await get('/ds/system.css')).text();
+  for (const re of [/\.moon-wrap--new \.wave/, /@keyframes phase-wave/, /@keyframes phase-flash/, /\.phase-pill/]) assert.match(css, re, String(re));
+});
+
+test('глазок пароля: меняет значок, занимает весь правый блок поля', async () => {
+  const js = await (await get('/cabinet.js')).text();
+  assert.match(js, /eyeIcon/); assert.match(js, /inunit__act/);
+  assert.match(await (await get('/ds/admin.css')).text(), /\.inunit__act > \.btn/);
+  assert.match(await (await get('/ds/icons.svg')).text(), /id="i-eye"/);
+});

@@ -38,13 +38,13 @@ async function start() {
   };
   const setup = async () => {
     const season = (await call('POST', '/api/owner/seasons', { owner: true, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00'), gapAfterDays: 3 } })).json.id;
-    const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '4821' } })).json.id;
+    const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '482100' } })).json.id;
     const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
     const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
-    const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
+    const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).json.token;
     const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка', team: 1 } })).json.token;
     // сессия «Стойки» живёт 12 часов: после больших прыжков часов бариста входит заново
-    const relogin = async () => (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
+    const relogin = async () => (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).json.token;
     return { season, stand, guest, relogin };
   };
   const ask = async (guest) => (await call('POST', '/api/guest/stamp-request', { token: guest, body: { picc: 'good' } })).json.requestId;

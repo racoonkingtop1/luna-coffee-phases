@@ -108,6 +108,7 @@ a.is-visited { color: var(--text-muted); }
 .code-slot.is-active { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow-accent-22); }
 .code-slot.is-active::after { content: ""; width: 2px; height: 28px; background: var(--accent); animation: blink 1s steps(2) infinite; }
 .code-slots.is-error .code-slot { border-color: var(--danger); background: var(--danger-bg); }
+.code-sep { flex: none; align-self: center; font: 700 var(--fs-22)/1 var(--font-mono); color: var(--text-faint); }
 
 .switch { position: relative; display: inline-flex; align-items: center; gap: var(--sp-3); min-height: var(--tap); cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: inherit; }
@@ -280,6 +281,11 @@ a.is-visited { color: var(--text-muted); }
 .moon-wrap::before { content: ""; position: absolute; inset: -22%; border-radius: 50%; background: radial-gradient(closest-side, var(--glow-accent-22), transparent); animation: glow-breathe 4s ease-in-out infinite; z-index: -1; }
 .moon-wrap .orbit { position: absolute; inset: -12%; border-radius: 50%; border: 1px dashed var(--border-strong); animation: spin 60s linear infinite; }
 .moon-wrap .orbit::after { content: ""; position: absolute; top: 8%; left: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--moon-300); box-shadow: var(--glow-sm); }
+/* Новая фаза Луны (SPEC 3, «Смена фазы»): три волны от диска, вспышка луны и плашка с номером и названием фазы. Без анимации остаётся только плашка. */
+.moon-wrap--new .wave { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); box-shadow: var(--glow-sm); opacity: 0; pointer-events: none; animation: phase-wave calc(var(--dur-lunar) * 1.3) var(--ease-out) calc(var(--dur-slow) + var(--i, 0) * var(--dur-lunar) * .35) 3 both; }
+.moon-wrap--new .moon { animation: phase-flash var(--dur-lunar) var(--ease-spring) var(--dur-slow) both, moon-glow 5s ease-in-out calc(var(--dur-slow) + var(--dur-lunar)) infinite; }
+.phase-pill { display: inline-flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-pill); border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-size: var(--fs-16); font-weight: 700; box-shadow: var(--glow-md); animation: pop var(--dur-slow) var(--ease-spring) calc(var(--dur-slow) + var(--dur-lunar) * .5) both, phase-pill-glow calc(var(--dur-lunar) * 1.2) ease-in-out calc(var(--dur-slow) + var(--dur-lunar) * 1.2) 3; }
+.phase-label { color: var(--text-muted); font-size: var(--fs-14); }
 .egg { position: relative; display: inline-grid; place-items: center; padding: 0; background: none; border: 0; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .egg:focus-visible { outline: 2px solid var(--focus); outline-offset: 6px; }
 .egg.is-tap .moon { animation: moon-tap 320ms var(--ease-spring); }
@@ -333,6 +339,9 @@ a.is-visited { color: var(--text-muted); }
 @keyframes count-pop { 0% { transform: scale(.85); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
 @keyframes ripple-nfc { 0% { transform: scale(1); opacity: .75; } 100% { transform: scale(1.85); opacity: 0; } }
 @keyframes glow-breathe { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
+@keyframes phase-wave { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2.3); opacity: 0; } }
+@keyframes phase-flash { 0% { transform: scale(1); filter: brightness(1); } 35% { transform: scale(1.22); filter: brightness(1.6) drop-shadow(0 0 28px var(--glow-accent-70)); } 100% { transform: scale(1); filter: brightness(1); } }
+@keyframes phase-pill-glow { 0%, 100% { box-shadow: var(--glow-md); } 50% { box-shadow: var(--glow-lg); } }
 @keyframes me-pulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--glow-accent-14); } }
 @keyframes ripple { 0% { transform: scale(.6); opacity: .8; } 100% { transform: scale(1.7); opacity: 0; } }
 @keyframes stamp-in { 0% { transform: scale(2.4) rotate(-24deg); opacity: 0; } 60% { transform: scale(.9) rotate(4deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }

@@ -3,6 +3,7 @@
 
 const TOKEN_KEY = 'luna.token';
 const TAG_KEY = 'luna.tag';
+const fmtCode = (c) => { const n = String(c ?? '').replace(/[\s-]/g, ''); return n.length === 6 ? n.slice(0, 3) + '-' + n.slice(3) : n; };
 const CODE_KEY = 'luna.code'; // выданный код, пока гость не подтвердил, что сохранил его (sessionStorage)
 const RATING_KEY = 'luna.rating'; // последний рейтинг для показа без сети (ключ + «.season» или «.week»)
 const POLL_MS = 2000;
@@ -523,6 +524,8 @@ function waiting(strict = false) {
 
 async function stamped() {
   const r = await api('GET', '/me');
+  const news = r.status === 200 ? phaseNews(r.json) : null;
+  if (news) return show(...phaseNodes(r.json, news, false, goto('/home')));
   show(
     moon(phaseP(r.json.phase), 140),
     h('h1', { class: 't-h1' }, 'Штамп поставлен!'),
@@ -533,6 +536,31 @@ async function stamped() {
 }
 
 const phaseP = (n) => (n ?? 0) / 16; // 8 фаз: от новолуния (0) до полнолуния (0.5)
+const PHASE_NAMES = ['', 'новолуние', 'молодая', 'серп', 'первая четверть', 'растущая', 'прибывающая', 'почти полная', 'полнолуние']; // SPEC 3
+const PHASE_KEY = 'luna.phase.seen'; // последняя показанная фаза и звёзды на этом телефоне: {nick, phase, stars}
+const phaseText = (n) => 'Фаза ' + n + ' из 8 · ' + PHASE_NAMES[n];
+/** Новая фаза с прошлого показа или null (SPEC 3, «Смена фазы»). Первое открытие, новый сезон (фаза стала меньше) и пауза между сезонами: тихо. */
+function phaseNews(me) {
+  let saved = null; try { saved = JSON.parse(store.get(PHASE_KEY)); } catch { /* нет записи */ }
+  const to = me.phase ?? 0, prev = saved && saved.nick === me.nick ? Number(saved.phase) : null;
+  store.set(PHASE_KEY, JSON.stringify({ nick: me.nick, phase: to, stars: me.stars ?? 0 }));
+  return prev !== null && to > prev && me.seasonState === 'running' ? { from: prev, to, stars: Math.max(0, (me.stars ?? 0) - Number(saved.stars ?? 0)) } : null;
+}
+/** Событие «новая фаза»: волны, вспышка луны, плашка с названием. away — гость узнал о ней позже, при открытии игры. */
+function phaseNodes(me, n, away, onDone) {
+  const chips = h('div', { class: 'chips reveal', style: '--i:3;justify-content:center' },
+    n.stars > 0 && h('span', { class: 'chip' }, icon('i-star', 'ic--sm'), '+' + starsText(n.stars)),
+    !away && h('span', { class: 'chip' }, icon('i-cup', 'ic--sm'), '+1 штамп'));
+  setTimeout(() => sparks(22), tokenMs('--dur-base', 220));
+  return [
+    h('div', { class: 'moon-wrap moon-wrap--new' }, [0, 1, 2].map(i => h('span', { class: 'wave', style: '--i:' + i })), moon(phaseP(n.to), 140, phaseP(n.from))),
+    away ? h('p', { class: 'phase-pill', role: 'status' }, icon('i-moon', 'ic--sm'), 'Новая фаза: ' + PHASE_NAMES[n.to]) : h('h1', { class: 't-h1 reveal', style: '--i:1' }, 'Новая фаза!'),
+    away ? h('h1', { class: 't-h1 reveal', style: '--i:1' }, 'Фаза ' + n.to + ' из 8') : h('p', { class: 'phase-pill', role: 'status' }, icon('i-moon', 'ic--sm'), phaseText(n.to)),
+    h('p', { class: 't-script reveal', style: '--i:2' }, away ? 'пока тебя не было, бариста подтвердил визит' : (me.visits ?? 0) + '-й визит засчитан'),
+    chips,
+    btn(away ? 'Смотреть' : 'Отлично', onDone),
+  ];
+}
 
 const SEASON = {
   none: 'Сезон ещё не начался. Штампы пока не ставятся.',
@@ -583,7 +611,7 @@ async function rewardTab() {
     ...waiting.map(w => h('div', { class: 'card card--glow reward' },
       icon('i-gift', 'ic--lg'),
       h('p', { class: 't-cap' }, REWARD_CAP[w.kind] ?? w.kindName),
-      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, w.code),
+      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, fmtCode(w.code)),
       h('h2', { class: 't-h2' }, w.text),
       h('p', { class: 't-small' }, validUntil(w)),
       btn('Показать код бариста', goto(`/reward/${w.id}`)))),
@@ -615,7 +643,7 @@ async function rewardShow(id) {
     offline,
     h('div', { class: 'card card--glow reward' }, avatar(me.avatar, 'lg'), h('strong', { class: 't-h3 nick-big' }, me.nick),
       h('p', { class: 't-cap' }, 'Покажи бариста'),
-      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, w.code),
+      h('div', { class: 'reward__code', 'aria-label': 'Код награды' }, fmtCode(w.code)),
       h('p', { class: 't-small t-balance' }, h('strong', {}, 'Награда: '), w.text),
       h('p', { class: 't-small' }, validUntil(w)),
       h('p', { class: 't-small' }, 'Бариста введёт код на своём телефоне. Вводить PIN на этом экране не нужно.')),
@@ -702,6 +730,8 @@ async function home() {
   const me = r.json;
   rewardsWaiting = me.rewardsWaiting ?? 0;
   const stamps = cardStamps(me.cardStamps, me.nick);
+  const news = phaseNews(me);
+  if (news) return showTab('home', 'col center', ...phaseNodes(me, news, true, () => home()));
   const lastPhase = seenFrom('phase:' + me.nick, me.phase ?? 0);
   // Между сезонами показываем итоги последнего закрытого сезона
   const done = me.seasonState === 'between' ? await api('GET', '/season-result') : null;
@@ -709,6 +739,7 @@ async function home() {
   showTab('home', 'col center',
     moon(phaseP(me.phase), 140, phaseP(lastPhase)),
     h('h1', { class: 't-h1 nick-big' }, me.nick),
+    h('p', { class: 'phase-label' }, me.phase > 0 ? phaseText(me.phase) : 'Первый визит откроет первую фазу'),
     SEASON[me.seasonState] && h('div', { class: 'banner banner--info', role: 'status' }, SEASON[me.seasonState]),
     me.blocked && h('div', { class: 'banner banner--warning', role: 'status' }, BLOCKED),
     me.nickReset && h('div', { class: 'banner banner--info', role: 'status' }, NICK_RESET, ' ', h('a', { href: '#/profile', onclick: (e) => { e.preventDefault(); nav('/profile'); } }, 'Выбрать')),

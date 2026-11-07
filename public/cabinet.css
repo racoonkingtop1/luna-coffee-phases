@@ -4,7 +4,11 @@ html, body { margin: 0; background: var(--bg); color: var(--text); font-family: 
 .cab > .adm { height: 100%; }
 /* на телефоне полоса прокрутки не видна (прокрутка работает); --inset-top ставит cabinet.js в рамке iPhone 16 */
 @media (max-width: 1040px), (pointer: coarse) { * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; } }
-.cab { padding-top: var(--inset-top, 0px); box-sizing: border-box; }
+.cab { padding-top: max(env(safe-area-inset-top, 0px), var(--inset-top, 0px)); box-sizing: border-box; }
+/* вход: карточка по центру экрана; вырез сдвигает её, только если без сдвига она зашла бы под него */
+.cab:has(> .adm--bare) { padding-top: 0; }
+.cab .adm--bare .adm__in { grid-template-rows: minmax(calc(var(--sp-6) + max(env(safe-area-inset-top, 0px), var(--inset-top, 0px))), 1fr) auto minmax(var(--sp-6), 1fr); padding: 0 var(--gutter); }
+.cab .adm--bare .adm__in > * { grid-row: 2; }
 .cab .adm--bare { display: grid; align-items: stretch; border: 0; border-radius: 0; }
 .cab .adm--bare .adm__in { min-height: 100dvh; }
 .cab .t-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

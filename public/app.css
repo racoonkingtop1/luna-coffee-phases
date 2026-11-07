@@ -2,7 +2,11 @@
 html, body { margin: 0; background: var(--night-950); color: var(--text); font-family: var(--font-body); min-height: 100%; }
 /* на телефоне полоса прокрутки не видна (прокрутка работает) */
 @media (max-width: 1040px), (pointer: coarse) { * { scrollbar-width: none; } *::-webkit-scrollbar { display: none; } }
-.app-root { position: relative; z-index: 1; overflow-x: clip; min-height: 100dvh; display: grid; align-content: center; padding: calc(var(--sp-6) + max(env(safe-area-inset-top, 0px), var(--inset-top, 0px))) var(--gutter) var(--sp-6); padding-bottom: calc(var(--sp-6) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); }
+/* Центр экрана не зависит от выреза: верхняя и нижняя строки делят свободное место поровну, а верхняя не уже «вырез + отступ».
+   Пока содержимое с вырезом помещается, оно стоит ровно по центру; иначе сдвигается вниз только на нужную величину. */
+.app-root { --top: calc(var(--sp-6) + max(env(safe-area-inset-top, 0px), var(--inset-top, 0px))); --bottom: calc(var(--sp-6) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px)));
+  position: relative; z-index: 1; overflow-x: clip; min-height: 100dvh; box-sizing: border-box; display: grid; grid-template-rows: minmax(var(--top), 1fr) auto minmax(var(--bottom), 1fr); padding: 0 var(--gutter); }
+.app-root > :not(.screen-out) { grid-row: 2; }
 /* --inset-top и --inset-bottom ставит app.js в рамке iPhone 16 (там env() равен нулю): место под Dynamic Island и полосу «домой» */
 .col { width: 100%; max-width: var(--col-max); margin: 0 auto; display: grid; gap: var(--sp-5); }
 .center { justify-items: center; text-align: center; }
@@ -13,7 +17,7 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .stat__v { font: 800 var(--fs-28)/1 var(--font-display); display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
 .stat__v .ic { color: var(--accent); }
 .reward { display: grid; gap: var(--sp-3); padding: var(--sp-5); text-align: center; justify-items: center; }
-.reward__code { font: 800 var(--fs-48)/1 var(--font-mono); letter-spacing: .2em; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
+.reward__code { font: 800 var(--fs-36)/1 var(--font-mono); letter-spacing: .12em; padding: var(--sp-3) var(--sp-4); max-width: 100%; box-sizing: border-box; border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
 .ic--flip { transform: scaleX(-1); }
 .reward-closed { display: flex; justify-content: space-between; gap: var(--sp-3); align-items: baseline; padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
 .reward-closed:last-child { border-bottom: 0; }
@@ -30,7 +34,7 @@ html, body { margin: 0; background: var(--night-950); color: var(--text); font-f
 .tabbar--app.is-off { transform: translateY(110%); opacity: 0; pointer-events: none; }
 .tabbar--app .tab[aria-current="page"]::before { content: none; }
 .tab[aria-current="page"] { color: var(--accent-text); }
-body.has-tabs .app-root { align-content: start; padding-bottom: calc(var(--sp-6) + 56px + var(--sp-4) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))); }
+body.has-tabs .app-root { grid-template-rows: var(--top) auto minmax(calc(var(--sp-6) + 56px + var(--sp-4) + max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px))), 1fr); }
 .col:not(.center) { justify-items: stretch; }
 .who { display: flex; align-items: center; gap: var(--sp-4); }
 .rating { padding: var(--sp-2); }

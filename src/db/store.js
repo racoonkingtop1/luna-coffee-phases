@@ -30,10 +30,13 @@ export function openDb(path = ':memory:') {
     ['rewards', 'status', "TEXT NOT NULL DEFAULT 'waiting'"], ['rewards', 'cancelled_at', 'INTEGER'], ['rewards', 'cancel_reason', 'TEXT'],
     ['menu_items', 'kind', "TEXT NOT NULL DEFAULT 'drink'"], ['stock_moves', 'reward_usage_id', 'INTEGER'], ['stock_moves', 'production_id', 'INTEGER'], ['stock_moves', 'shift_id', 'INTEGER'], ['semi_moves', 'shift_id', 'INTEGER'], ['stock_items', 'ordered_milli', 'INTEGER NOT NULL DEFAULT 0'], ['stock_items', 'min_order', 'INTEGER NOT NULL DEFAULT 1'],
     ['shifts', 'source', "TEXT NOT NULL DEFAULT 'manual'"], ['shifts', 'file_hash', 'TEXT'],
+    ['baristas', 'pin_legacy', 'INTEGER'],
     ['owners', 'role', "TEXT NOT NULL DEFAULT 'owner'"], ['owners', 'name', 'TEXT'], ['owners', 'must_change', 'INTEGER NOT NULL DEFAULT 0'], ['owners', 'invite_until', 'INTEGER'], ['owners', 'disabled_at', 'INTEGER'], ['owners', 'last_login', 'INTEGER'],
   ]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+  // PIN бариста теперь ровно 6 цифр. Прежние PIN короче считаются дополненными нулями справа (pin_legacy = 1 до первого входа).
+  db.exec('UPDATE baristas SET pin_legacy = 1 WHERE pin_legacy IS NULL');
   // Награды прежней модели (без кода) не показываются: выданные закрываются, остальные отменяются.
   db.exec("UPDATE rewards SET status = CASE WHEN issued_at IS NOT NULL THEN 'issued' ELSE 'cancelled' END WHERE code IS NULL AND status = 'waiting'");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS rewards_code_waiting ON rewards(code) WHERE status = 'waiting' AND code IS NOT NULL");

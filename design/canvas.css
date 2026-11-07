@@ -67,7 +67,7 @@ body { min-width: 320px; }
 .task__mark { width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--border-strong); display: grid; place-items: center; color: transparent; }
 .task.is-done .task__mark { border: 0; background: var(--success); color: var(--on-accent); }
 .reward { display: grid; gap: var(--sp-3); padding: var(--sp-5); text-align: center; justify-items: center; }
-.reward__code { font: 800 var(--fs-48)/1 var(--font-mono); letter-spacing: .2em; padding: var(--sp-3) var(--sp-5); border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
+.reward__code { font: 800 var(--fs-36)/1 var(--font-mono); letter-spacing: .12em; padding: var(--sp-3) var(--sp-4); max-width: 100%; box-sizing: border-box; border-radius: var(--r-lg); background: var(--surface-2); border: 1px dashed var(--accent); color: var(--accent-text); text-shadow: var(--glow-sm); }
 .timer { font: 700 var(--fs-22)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
 .welcome { display: grid; gap: var(--sp-5); justify-items: center; text-align: center; padding-top: var(--sp-7); }
 .logo-ring { width: 120px; height: 120px; border-radius: 50%; background: var(--night-950); border: 2px solid var(--moon-500); display: grid; place-items: center; box-shadow: var(--glow-md); }

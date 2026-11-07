@@ -20,7 +20,7 @@ import { issueReward } from '../db/rewards.js';
 
 export const DEMO_OWNER = { login: 'demo-owner', password: 'luna-demo-2026' };
 export const DEMO_MANAGER = { login: 'demo-manager', password: 'luna-manager-2026', name: 'Анна Смирнова' };
-export const DEMO_BARISTA = { name: 'Мария', pin: '1234' };
+export const DEMO_BARISTA = { name: 'Мария', pin: '123400' };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY = 86_400_000, TZ = 5 * 3_600_000;
@@ -47,7 +47,7 @@ export function seedDemo(path) {
   const ownerId = createOwner(db, { ...DEMO_OWNER, now: t0 });
   const inv = inviteUser(db, { name: DEMO_MANAGER.name, login: DEMO_MANAGER.login, ownerId, now: t0 });
   db.prepare('UPDATE owners SET pass_hash = ?, must_change = 0, invite_until = NULL, last_login = ? WHERE id = ?').run(passHash(DEMO_MANAGER.password), real - 3 * 3_600_000, inv.id);
-  const baristas = [addBarista(db, DEMO_BARISTA), addBarista(db, { name: 'Игорь', pin: '4321' })];
+  const baristas = [addBarista(db, DEMO_BARISTA), addBarista(db, { name: 'Игорь', pin: '432100' })];
   pairDevice(db, { code: createPairingCode(db, { now: t0 }), name: 'Планшет на стойке', now: t0 });
 
   // ── Склад ──

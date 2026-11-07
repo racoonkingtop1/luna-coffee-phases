@@ -40,10 +40,10 @@ async function start() {
     return { status: res.status, json: await res.json() };
   };
   await call('POST', '/api/owner/seasons', { owner: true, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2027-03-01T00:00:00') } });
-  const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '4821' } })).json.id;
+  const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '482100' } })).json.id;
   const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
   const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
-  const login = async () => (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
+  const login = async () => (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).json.token;
   let stand = await login();
   const relogin = async () => { stand = await login(); return stand; };
   const guest = async (nick) => {
@@ -74,7 +74,7 @@ test('карта штампов: на восьмом штампе появляе
   const r = await rewards(h);
   assert.equal(r.waiting.length, 1);
   const w = r.waiting[0];
-  assert.match(w.code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/);
+  assert.match(w.code, /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/);
   assert.equal(w.text, 'Любой напиток');
   assert.equal(w.kind, 'card');
   assert.ok(Math.abs(w.expiresAt - w.createdAt - 30 * DAY) < 1);
@@ -284,10 +284,11 @@ test('обзор показывает выдано, K и сколько ждёт
   assert.deepEqual(o.rewards, { issuedToday: 1, k: 15, waiting: 1, noUsage: 1 });
 });
 
-test('код награды: алфавит без O, I, L, 0, 1; форма проверяется', () => {
-  assert.equal(isRewardCodeShape('7k2q'), true);
-  assert.equal(isRewardCodeShape('7 K2Q'), true);
-  for (const bad of ['7K2', '7K2QQ', '0K2Q', 'OK2Q', '1K2Q', 'IK2Q', 'LK2Q', '', null]) assert.equal(isRewardCodeShape(bad), false, String(bad));
+test('код награды: 6 знаков (старые 4 тоже находятся), алфавит без O, I, L, 0, 1; дефис и регистр не важны', () => {
+  assert.equal(isRewardCodeShape('7k2qm9'), true);
+  assert.equal(isRewardCodeShape('7K2-QM9'), true);
+  assert.equal(isRewardCodeShape('7 K2Q'), true, 'старый код из 4 знаков');
+  for (const bad of ['7K2', '7K2QQ', '7K2QM9X', '0K2QM9', 'OK2QM9', '1K2QM9', 'IK2QM9', 'LK2QM9', '', null]) assert.equal(isRewardCodeShape(bad), false, String(bad));
 });
 
 test('связка со складом через сервер: меню для бариста без цен, выбор напитка, позиция учёта, журнал, «списать сейчас» и «не списывать»', async () => {

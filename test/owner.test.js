@@ -168,31 +168,31 @@ test('блок отменяет ждущую заявку', async () => {
 test('«Стойка» в кабинете: код, бариста, отключение, PIN и разблокировка просят пароль заново', async () => {
   const { call, login, clock } = await api();
   const t = await login();
-  const b = (await call('POST', '/api/owner/baristas', { token: t, body: { name: 'Аня', pin: '4821' } })).json.id;
+  const b = (await call('POST', '/api/owner/baristas', { token: t, body: { name: 'Аня', pin: '482100' } })).json.id;
   const code = (await call('POST', '/api/owner/pairing-code', { token: t })).json.code;
   const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).status, 200);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).status, 200);
   const info = (await call('GET', '/api/owner/stand', { token: t })).json;
   assert.deepEqual([info.baristas.length, info.devices.length, info.baristas[0].disabled], [1, 1, false]);
 
   assert.equal((await call('POST', `/api/owner/baristas/${b}/disable`, { token: t, body: { disabled: true } })).status, 200);
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).status, 401);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).status, 401);
   await call('POST', `/api/owner/baristas/${b}/disable`, { token: t, body: { disabled: false } });
 
   // пять неверных PIN блокируют бариста; владелец разблокирует (пароль не старше 5 минут)
-  for (let i = 0; i < 5; i++) await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } });
+  for (let i = 0; i < 5; i++) await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '000000' } });
   assert.ok((await call('GET', '/api/owner/stand', { token: t })).json.baristas[0].lockedUntil);
   clock.t += 6 * MIN;
   assert.equal((await call('POST', `/api/owner/baristas/${b}/unlock`, { token: t })).json.error, 'reauth');
   await call('POST', '/api/owner/reauth', { token: t, body: { password: PW } });
   assert.equal((await call('POST', `/api/owner/baristas/${b}/unlock`, { token: t })).status, 200);
   assert.equal((await call('POST', `/api/owner/baristas/${b}/pin`, { token: t, body: { pin: 'abc' } })).json.error, 'bad-pin-format');
-  assert.equal((await call('POST', `/api/owner/baristas/${b}/pin`, { token: t, body: { pin: '9137' } })).status, 200);
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).status, 401);
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '9137' } })).status, 200);
+  assert.equal((await call('POST', `/api/owner/baristas/${b}/pin`, { token: t, body: { pin: '913700' } })).status, 200);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).status, 401);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '913700' } })).status, 200);
 
   assert.equal((await call('POST', `/api/owner/devices/${info.devices[0].id}/disable`, { token: t, body: { disabled: true } })).status, 200);
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '9137' } })).status, 401);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '913700' } })).status, 401);
 });
 
 test('метка: выключение закрывает касания гостей, включение возвращает', async () => {
@@ -236,4 +236,26 @@ test('сезон: список, пересечение дат — 409, пауз�
   assert.equal((await call('POST', '/api/owner/seasons/99/pause', { token: t, body: { paused: true } })).status, 404);
   const acts = (await call('GET', '/api/owner/audit', { token: t })).json.items.map(i => i.action);
   assert.ok(acts.includes('season-pause') && acts.includes('season-resume'));
+});
+
+test('PIN бариста: ровно 6 цифр; прежний PIN короче 6 цифр считается дополненным нулями и пересохраняется при входе', async () => {
+  const { openDb } = await import('../src/db/store.js');
+  const { addBarista, baristaLogin, createPairingCode, pairDevice, hashPin } = await import('../src/db/auth.js');
+  const { setBaristaPin } = await import('../src/db/owner.js');
+  const db = openDb();
+  for (const bad of ['1234', '12345', '1234567', 'abcdef', '12 456', '']) assert.throws(() => addBarista(db, { name: 'Х', pin: bad }), /bad-pin-format/, bad);
+  const dev = pairDevice(db, { code: createPairingCode(db, { now: 1000 }), name: 'т', now: 1000 }).token;
+  const legacy = Number(db.prepare('INSERT INTO baristas (name, pin_hash, pin_legacy) VALUES (?, ?, 1)').run('Старая', hashPin('1234')).lastInsertRowid);
+  const login = (id, pin, now = 2000) => baristaLogin(db, { deviceToken: dev, baristaId: id, pin, now });
+  assert.equal(login(legacy, '1234').ok, false, 'четыре цифры уже не принимаются');
+  assert.equal(login(legacy, '123401').ok, false, 'чужие цифры не подходят');
+  assert.equal(login(legacy, '123400').ok, true, '1234 + 00');
+  assert.equal(db.prepare('SELECT pin_legacy FROM baristas WHERE id = ?').get(legacy).pin_legacy, 0, 'пересохранён как 6 цифр');
+  assert.equal(login(legacy, '123400').ok, true, 'и после пересохранения тот же PIN');
+  const five = Number(db.prepare('INSERT INTO baristas (name, pin_hash, pin_legacy) VALUES (?, ?, 1)').run('Пять', hashPin('12300')).lastInsertRowid);
+  assert.equal(login(five, '123000').ok, true, 'PIN из пяти цифр с нулём на конце');
+  const fresh = addBarista(db, { name: 'Новая', pin: '482100' });
+  assert.equal(login(fresh, '4821').ok, false);
+  assert.equal(setBaristaPin(db, { id: fresh, pin: '4821', ownerId: 1, now: 3000 }).reason, 'bad-pin-format');
+  assert.equal(setBaristaPin(db, { id: fresh, pin: '1234567', ownerId: 1, now: 3000 }).reason, 'bad-pin-format');
 });

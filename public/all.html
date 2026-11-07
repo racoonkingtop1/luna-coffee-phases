@@ -13,6 +13,12 @@
 <header class="top">
   <h1>Луна Кофе · общий прототип</h1>
   <p>Три «телефона» работают с одним сервером и одной базой, как в жизни. Кнопки под рамками делают то, что нельзя сделать в браузере.</p>
+  <div class="emu" role="group" aria-label="Внутриигровое время">
+    <button type="button" class="emu__b emu__b--main" data-act="time10">Перемотать на 10 минут</button>
+    <button type="button" class="emu__b emu__b--main" data-act="time30">Перемотать на 30 минут</button>
+    <button type="button" class="emu__b emu__b--main" data-act="time1440">Перемотать на сутки</button>
+    <span class="clock" id="clock" role="status" aria-live="polite"></span>
+  </div>
 </header>
 <main class="row" id="row">
   <section class="col" data-app="guest" aria-label="Гость">
@@ -53,6 +59,6 @@
     </div>
   </section>
 </main>
-<p class="note" id="note" role="status" aria-live="polite">Подсказка: бариста «Мария», PIN 1234. Кабинет можно открыть и отдельно: <a href="/cabinet">/cabinet</a>.</p>
+<p class="note" id="note" role="status" aria-live="polite">Подсказка: бариста «Мария», PIN 123400. Кабинет можно открыть и отдельно: <a href="/cabinet">/cabinet</a>.</p>
 </body>
 </html>

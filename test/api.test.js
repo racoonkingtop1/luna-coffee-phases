@@ -44,10 +44,10 @@ async function start(opts = {}) {
   // Полная подготовка: сезон, бариста, привязанная «Стойка», вошедший бариста, гость.
   const setup = async () => {
     await call('POST', '/api/owner/seasons', { owner: true, body: { startsAt: at('2026-11-01T00:00:00'), endsAt: at('2026-12-01T00:00:00') } });
-    const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '4821' } })).json.id;
+    const b = (await call('POST', '/api/owner/baristas', { owner: true, body: { name: 'Аня', pin: '482100' } })).json.id;
     const code = (await call('POST', '/api/owner/pairing-code', { owner: true })).json.code;
     const device = (await call('POST', '/api/stand/pair', { body: { code, name: 'Планшет' } })).json.token;
-    const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).json.token;
+    const stand = (await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).json.token;
     const guest = (await call('POST', '/api/guest/join', { body: { nick: 'Звёздочка', team: 1 } })).json.token;
     return { b, code, device, stand, guest };
   };
@@ -109,19 +109,19 @@ test('код привязки одноразовый', async () => {
 test('5 неверных PIN закрывают вход бариста на 15 минут', async () => {
   const { call, clock, setup } = await start();
   const { b, device } = await setup();
-  for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } })).status, 401);
-  const fifth = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } });
+  for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '000000' } })).status, 401);
+  const fifth = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '000000' } });
   assert.deepEqual([fifth.status, fifth.json.error, fifth.json.waitMs], [429, 'locked', 15 * MIN]);
-  const locked = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } });
+  const locked = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } });
   assert.deepEqual([locked.status, locked.json.error], [429, 'locked']);
   clock.t += 15 * MIN + 1;
-  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '4821' } })).status, 200);
+  assert.equal((await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '482100' } })).status, 200);
 });
 
 test('неверный PIN сообщает, сколько попыток осталось; выход закрывает сессию', async () => {
   const { call, setup } = await start();
   const { b, device, stand } = await setup();
-  const bad = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '0000' } });
+  const bad = await call('POST', '/api/stand/login', { token: device, body: { baristaId: b, pin: '000000' } });
   assert.deepEqual([bad.status, bad.json.error, bad.json.left], [401, 'bad-pin', 4]);
   assert.equal((await call('GET', '/api/stand/requests', { token: stand })).status, 200);
   assert.equal((await call('POST', '/api/stand/logout', { token: stand })).status, 200);

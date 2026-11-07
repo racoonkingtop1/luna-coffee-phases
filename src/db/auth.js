@@ -20,9 +20,16 @@ function checkPin(pin, stored) {
   return timingSafeEqual(got, Buffer.from(hash, 'hex'));
 }
 
+export const PIN_RE = /^\d{6}$/;
+/** Старый PIN (4–8 цифр) = первые знаки введённого, остаток — нули: 123400 → 1234, 123000 → 1230, 123. */
+function legacyOk(pin, stored) {
+  for (let k = 4; k <= 5; k++) if (/^0*$/.test(pin.slice(k)) && checkPin(pin.slice(0, k), stored)) return true;
+  return false;
+}
+
 export function addBarista(db, { name, pin }) {
-  if (!/^\d{4,8}$/.test(pin)) throw new Error('bad-pin-format');
-  return Number(db.prepare('INSERT INTO baristas (name, pin_hash) VALUES (?, ?)').run(name, hashPin(pin)).lastInsertRowid);
+  if (!PIN_RE.test(String(pin ?? ''))) throw new Error('bad-pin-format');
+  return Number(db.prepare('INSERT INTO baristas (name, pin_hash, pin_legacy) VALUES (?, ?, 0)').run(name, hashPin(pin)).lastInsertRowid);
 }
 
 export function setBaristaBlocked(db, id, blocked) {
@@ -66,13 +73,16 @@ export function baristaLogin(db, { deviceToken, baristaId, pin, now }) {
   if (!b || b.blocked) return { ok: false, reason: 'bad-barista' };
   if (b.locked_until && b.locked_until > now) return { ok: false, reason: 'locked', waitMs: b.locked_until - now };
 
-  if (!/^\d{4,8}$/.test(String(pin ?? '')) || !checkPin(String(pin), b.pin_hash)) {
+  const p = String(pin ?? '');
+  const good = PIN_RE.test(p) && (checkPin(p, b.pin_hash) || (b.pin_legacy === 1 && legacyOk(p, b.pin_hash)));
+  if (!good) {
     const fails = b.failed_pins + 1;
     const lock = fails >= MAX_FAILED_PINS ? now + PIN_LOCK_MS : null;
     db.prepare('UPDATE baristas SET failed_pins = ?, locked_until = ? WHERE id = ?').run(lock ? 0 : fails, lock, b.id);
     return lock ? { ok: false, reason: 'locked', waitMs: PIN_LOCK_MS } : { ok: false, reason: 'bad-pin', left: MAX_FAILED_PINS - fails };
   }
   db.prepare('UPDATE baristas SET failed_pins = 0, locked_until = NULL WHERE id = ?').run(b.id);
+  if (b.pin_legacy === 1) db.prepare('UPDATE baristas SET pin_hash = ?, pin_legacy = 0 WHERE id = ?').run(hashPin(p), b.id); // PIN пересохранён как 6 цифр
   const token = newToken();
   db.prepare('INSERT INTO sessions (token_hash, barista_id, device_id, expires_at) VALUES (?, ?, ?, ?)').run(sha(token), b.id, device.id, now + SESSION_TTL_MS);
   return { ok: true, token, baristaId: Number(b.id), name: b.name };

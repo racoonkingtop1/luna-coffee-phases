@@ -280,8 +280,8 @@ export function unlockBarista(db, { id, ownerId, now }) {
 export function setBaristaPin(db, { id, pin, ownerId, now }) {
   const b = db.prepare('SELECT name FROM baristas WHERE id = ?').get(id);
   if (!b) return { ok: false, reason: 'not-found' };
-  if (!/^\d{4,8}$/.test(String(pin ?? ''))) return { ok: false, reason: 'bad-pin-format' };
-  db.prepare('UPDATE baristas SET pin_hash = ?, failed_pins = 0, locked_until = NULL WHERE id = ?').run(hashPin(String(pin)), id);
+  if (!/^\d{6}$/.test(String(pin ?? ''))) return { ok: false, reason: 'bad-pin-format' };
+  db.prepare('UPDATE baristas SET pin_legacy = 0, pin_hash = ?, failed_pins = 0, locked_until = NULL WHERE id = ?').run(hashPin(String(pin)), id);
   db.prepare('DELETE FROM sessions WHERE barista_id = ?').run(id);
   audit(db, { now, ownerId, action: 'barista-pin', target: b.name });
   return { ok: true };

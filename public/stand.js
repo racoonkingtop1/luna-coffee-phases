@@ -10,7 +10,7 @@ const SESSION_KEY = 'luna.stand.session';
 const POLL_MS = 3000;
 const GAP_MIN = 30;
 const CARD_SIZE = 8;
-const PIN_MIN = 4, PIN_MAX = 8, PIN_DOTS = 6;
+const PIN_MIN = 6, PIN_MAX = 6, PIN_DOTS = 6;
 
 const app = document.getElementById('app');
 const titleEl = document.getElementById('title');
@@ -255,14 +255,15 @@ async function logout() {
 }
 
 // ── Код награды (SPEC 4, 14.8а) ──
-const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$/;
-const CODE_TEXT = 'Четыре символа. Нет букв O, I, L и цифр 0, 1';
-const normCode = (s) => String(s).toUpperCase().replace(/[\s-]/g, '');
+const CODE_RE = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{4}$|^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{6}$/;   // 4 знака — награды старого образца
+const CODE_TEXT = 'Шесть знаков, дефис ставится сам. Нет букв O, I, L и цифр 0, 1';
+const normCode = (s) => String(s).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 6);
+const fmtCode = (c) => { const n = String(c ?? '').replace(/[\s-]/g, ''); return n.length === 6 ? n.slice(0, 3) + '-' + n.slice(3) : n; };
 
 function rewardCode(error = '', value = '') {
   const me = session();
   if (!me) return start();
-  const input = h('input', { class: 'input code-in', id: 'rcode', maxlength: '5', inputmode: 'text', autocapitalize: 'characters', autocomplete: 'off', value, 'aria-label': 'Код награды', 'aria-describedby': 'rcode-hint', 'aria-invalid': error ? 'true' : false });
+  const input = h('input', { class: 'input code-in', id: 'rcode', maxlength: '7', inputmode: 'text', autocapitalize: 'characters', autocomplete: 'off', value: fmtCode(value), 'aria-label': 'Код награды', 'aria-describedby': 'rcode-hint', 'aria-invalid': error ? 'true' : false });
   const hint = h('span', { class: 'field__hint', id: 'rcode-hint' }, error ? [icon('alert', 'ic--sm'), error] : CODE_TEXT);
   const go = btn('Найти', () => submit(), 'btn btn--primary btn--lg btn--block');
   const sync = () => { go.disabled = normCode(input.value).length < 4; };
@@ -271,7 +272,11 @@ function rewardCode(error = '', value = '') {
     if (!CODE_RE.test(code)) return rewardCode('Код не найден. Проверь код на экране гостя', input.value);
     findReward(code);
   };
-  input.addEventListener('input', () => { sync(); if (normCode(input.value).length === 4) submit(); });   // поиск стартует на 4-м знаке
+  input.addEventListener('input', () => {   // дефис ставится сам после 3-го знака; поиск стартует на 6-м знаке
+    const n = normCode(input.value);
+    input.value = n.length > 3 ? n.slice(0, 3) + '-' + n.slice(3) : n;
+    sync(); if (n.length === 6) submit();
+  });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
   screen('Код награды', btn('Выйти', logout, 'btn btn--ghost btn--sm'),
     h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...me.name][0] ?? ''), h('div', {}, h('b', {}, me.name))),
@@ -357,7 +362,7 @@ function rewardCard(w, notice = '') {
       cancelled && h('div', { class: 'banner banner--offline', role: 'status' }, icon('alert'), 'Награда отменена владельцем. Выдавать не нужно'),
       notice && h('div', { class: 'banner banner--offline', role: 'alert' }, icon('alert'), notice),
       h('div', { class: 'who' }, h('span', { class: 'avatar avatar--tx' }, [...w.nick][0] ?? ''),
-        h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, w.nick), h('span', { class: 't-small' }, `${w.kindName} · код ${w.code}`))),
+        h('div', { class: 'row__main' }, h('strong', { class: 't-h3 t-clip' }, w.nick), h('span', { class: 't-small' }, `${w.kindName} · код ${fmtCode(w.code)}`))),
       h('div', { class: 'divider' }),
       h('div', { class: 'chips' }, icon('gift'), h('strong', {}, `Награда: ${w.text}`)),
       needDrink && drinkBox, preset,

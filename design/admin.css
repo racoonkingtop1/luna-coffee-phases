@@ -226,6 +226,12 @@ a.adm__tab:visited { color: var(--text-faint); }
 .inunit { display: flex; align-items: stretch; min-width: 0; }
 .inunit .input { border-top-right-radius: 0; border-bottom-right-radius: 0; min-width: 0; font-variant-numeric: tabular-nums; }
 .inunit > span:not(.select) { display: inline-flex; align-items: center; padding: 0 var(--sp-3); border: 1px solid var(--border-strong); border-left: 0; border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--surface-3); color: var(--text-muted); font-size: var(--fs-14); white-space: nowrap; }
+/* Кнопка внутри поля («показать пароль»): занимает весь правый блок поля, наведение и фокус закрашивают его целиком */
+.inunit > span.inunit__act { padding: 0; overflow: hidden; flex: none; }
+.inunit__act > .btn { height: auto; align-self: stretch; width: var(--ctl-md); border-radius: 0; }
+.inunit__act > .btn:focus-visible { outline-offset: -4px; }
+@media (hover: hover) { .inunit__act > .btn:is(:hover, .is-hover) { background: transparent; color: var(--accent-hover); } }
+.inunit__act > .btn:active { background: transparent; color: var(--accent-press); }
 .calc { display: grid; gap: var(--sp-2); padding: var(--sp-4); border-radius: var(--r-md); background: var(--surface-2); border: 1px dashed var(--border-strong); font-size: var(--fs-14); }
 .calc > div { display: flex; justify-content: space-between; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
 .calc > div b { font-weight: 800; }
